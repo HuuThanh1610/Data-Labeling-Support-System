@@ -1,0 +1,44 @@
+import { call, put, takeLatest } from "redux-saga/effects";
+import { toast } from "react-toastify";
+import {
+  loginFailure,
+  loginRequest,
+  loginSuccess,
+  logoutRequest,
+  logoutSuccess,
+} from "./authSlice";
+import { loginAPI, logoutAPI } from "./authAPI";
+import { deleteCookie, getCookie, setCookie } from "../../helper/cookie";
+
+function* loginSaga(action) {
+  const { gmail, password } = action.payload || {};
+  try {
+    const data = yield call(loginAPI, gmail, password);
+    if (data.token) {
+      setCookie("token", data.token);
+    }
+    yield put(loginSuccess(data));
+    toast.success("Login successful!");
+  } catch (error) {
+    yield put(loginFailure(error.message || "Login failed"));
+    toast.error(error.message || "Login failed!");
+  }
+}
+
+function* logoutSaga() {
+  try {
+    const token = getCookie("token");
+    if (token) {
+      yield call(logoutAPI, token);
+    }
+     deleteCookie("token");
+    yield put(logoutSuccess());
+    toast.success("Logout successful!");
+  } catch (error) {
+    toast.error("Logout failed!");
+  }
+}
+export function* watchAuth() {
+  yield takeLatest(loginRequest.type, loginSaga);
+  yield takeLatest(logoutRequest.type, logoutSaga);
+}
