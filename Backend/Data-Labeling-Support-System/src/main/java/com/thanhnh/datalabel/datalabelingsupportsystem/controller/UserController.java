@@ -1,27 +1,151 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.controller;
 
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.ApiResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.CreateUserRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.UpdateUserRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.UserDTO;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.UserStatus;
+import com.thanhnh.datalabel.datalabelingsupportsystem.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/user")
+@RequestMapping("/api")
+@RequiredArgsConstructor
 @Tag(name = "User Management", description = "User management APIs with role-based access")
 @SecurityRequirement(name = "bearerAuth")
 public class UserController {
 
-    @GetMapping("/profile")
+    private final UserService userService;
+
+    @GetMapping("/user/profile")
     @Operation(summary = "Get current user profile", description = "Get the profile of the currently authenticated user")
     public ResponseEntity<?> getCurrentUser(@AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(userDetails);
     }
+
+    // ====================== ADMIN CRUD OPERATIONS ======================
+    
+    @GetMapping("/admin/users")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Get all users", description = "Get all users with pagination - ADMIN role required")
+    public ResponseEntity<ApiResponse<Page<UserDTO>>> getAllUsers(
+            @Parameter(description = "Page number (0-based)")
+            @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "Page size")
+            @RequestParam(defaultValue = "10") int size,
+            @Parameter(description = "Sort field")
+            @RequestParam(defaultValue = "id") String sortBy,
+            @Parameter(description = "Sort direction (ASC/DESC)")
+            @RequestParam(defaultValue = "ASC") String direction
+    ) {
+        try {
+            Sort.Direction sortDirection = Sort.Direction.fromString(direction);
+            Pageable pageable = PageRequest.of(page, size, Sort.by(sortDirection, sortBy));
+            Page<UserDTO> users = userService.getAllUsers(pageable);
+            return ResponseEntity.ok(ApiResponse.success("Users retrieved successfully", users));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to retrieve users: " + e.getMessage()));
+        }
+    }
+
+    @GetMapping("/admin/users/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Get user by ID", description = "Get a specific user by ID - ADMIN role required")
+    public ResponseEntity<ApiResponse<UserDTO>> getUserById(
+            @Parameter(description = "User ID")
+            @PathVariable Long id
+    ) {
+        try {
+            UserDTO user = userService.getUserById(id);
+            return ResponseEntity.ok(ApiResponse.success("User retrieved successfully", user));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiResponse.error(e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to retrieve user: " + e.getMessage()));
+        }
+    }
+
+    @PostMapping("/admin/users")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Create new user", description = "Create a new user - ADMIN role required")
+    public ResponseEntity<ApiResponse<UserDTO>> createUser(
+            @Parameter(description = "User creation request")
+            @Valid @RequestBody CreateUserRequest request
+    ) {
+        try {
+            UserDTO createdUser = userService.createUser(request);
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(ApiResponse.success("User created successfully", createdUser));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error(e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to create user: " + e.getMessage()));
+        }
+    }
+
+    @PutMapping("/admin/users/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Update user", description = "Update an existing user - ADMIN role required")
+    public ResponseEntity<ApiResponse<UserDTO>> updateUser(
+            @Parameter(description = "User ID")
+            @PathVariable Long id,
+            @Parameter(description = "User update request")
+            @Valid @RequestBody UpdateUserRequest request
+    ) {
+        try {
+            UserDTO updatedUser = userService.updateUser(id, request);
+            return ResponseEntity.ok(ApiResponse.success("User updated successfully", updatedUser));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error(e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to update user: " + e.getMessage()));
+        }
+    }
+
+    @PatchMapping("/admin/users/{id}/status")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Update user status", description = "Update user status (ACTIVE/DISABLED) - ADMIN role required. This replaces the delete operation.")
+    public ResponseEntity<ApiResponse<UserDTO>> updateUserStatus(
+            @Parameter(description = "User ID")
+            @PathVariable Long id,
+            @Parameter(description = "New user status (ACTIVE/DISABLED)")
+            @RequestParam UserStatus status
+    ) {
+        try {
+            UserDTO updatedUser = userService.updateUserStatus(id, status);
+            return ResponseEntity.ok(ApiResponse.success("User status updated successfully", updatedUser));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiResponse.error(e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to update user status: " + e.getMessage()));
+        }
+    }
+
+    // ====================== OTHER ROLE-BASED ENDPOINTS ======================
 
     @GetMapping("/admin/dashboard")
     @PreAuthorize("hasRole('ADMIN')")
