@@ -151,6 +151,47 @@ public class DatasetService {
     }
 
     @Transactional
+    public DatasetResponse uploadFilesToDataset(Long datasetId, List<MultipartFile> files) {
+        Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(datasetId)
+                .orElseThrow(() -> new RuntimeException("Dataset not found with id: " + datasetId));
+        
+        log.info("=== uploadFilesToDataset called ===");
+        log.info("Dataset ID: {}", datasetId);
+        log.info("Files parameter is null? {}", files == null);
+        if (files != null) {
+            log.info("Files count: {}", files.size());
+            for (int i = 0; i < files.size(); i++) {
+                MultipartFile f = files.get(i);
+                log.info("File[{}]: name={}, size={}, isEmpty={}", 
+                    i, f.getOriginalFilename(), f.getSize(), f.isEmpty());
+            }
+        }
+        
+        if (files != null && !files.isEmpty()) {
+            for (MultipartFile file : files) {
+                if (!file.isEmpty()) {
+                    try {
+                        // Check if it's a ZIP file
+                        if (file.getOriginalFilename() != null && 
+                            file.getOriginalFilename().toLowerCase().endsWith(".zip")) {
+                            // Extract ZIP and create DataItems
+                            extractAndCreateDataItems(dataset, file);
+                        } else {
+                            // Single file upload
+                            createDataItem(dataset, file);
+                        }
+                    } catch (IOException e) {
+                        log.error("Error processing file: {}", file.getOriginalFilename(), e);
+                        throw new RuntimeException("Error uploading file: " + file.getOriginalFilename(), e);
+                    }
+                }
+            }
+        }
+        
+        return mapToResponse(dataset);
+    }
+
+    @Transactional
     public void deleteDataset(Long id) {
         Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new RuntimeException("Dataset not found with id: " + id));

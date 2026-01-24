@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -21,12 +22,25 @@ import java.util.List;
 public class DatasetController {
     private final DatasetService datasetService;
 
-    @PostMapping
+    @PostMapping(consumes = "multipart/form-data")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
-    @Operation(summary = "Upload dataset to project", description = "Create a new dataset and upload data items")
+    @Operation(summary = "Upload dataset to project", description = "Create a new dataset and upload data items (ZIP or multiple images)")
     public ResponseEntity<DatasetResponse> createDataset(
             @PathVariable Long projectId,
-            @Valid @ModelAttribute CreateDatasetRequest request) {
+            @RequestParam @io.swagger.v3.oas.annotations.Parameter(description = "Dataset name") String name,
+            @RequestParam(required = false) @io.swagger.v3.oas.annotations.Parameter(description = "Storage URL") String storageUrl,
+            @RequestParam(required = false) @io.swagger.v3.oas.annotations.Parameter(
+                description = "Upload files (ZIP or multiple images)", 
+                content = @io.swagger.v3.oas.annotations.media.Content(
+                    mediaType = "multipart/form-data"
+                )
+            ) List<MultipartFile> files) {
+        
+        CreateDatasetRequest request = new CreateDatasetRequest();
+        request.setName(name);
+        request.setStorageUrl(storageUrl);
+        request.setFiles(files);
+        
         DatasetResponse response = datasetService.createDataset(projectId, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -55,6 +69,27 @@ public class DatasetController {
         List<com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse> dataItems = 
             datasetService.getDataItemsByDataset(datasetId);
         return ResponseEntity.ok(dataItems);
+    }
+
+    @PostMapping(value = "/{datasetId}/upload-files", consumes = "multipart/form-data")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(
+        summary = "Upload files to existing dataset", 
+        description = "Upload files (ZIP or multiple images) to a dataset that was already created"
+    )
+    public ResponseEntity<DatasetResponse> uploadFilesToDataset(
+            @PathVariable Long projectId,
+            @PathVariable Long datasetId,
+            @RequestPart(value = "files", required = false) 
+            @io.swagger.v3.oas.annotations.Parameter(
+                description = "Upload files (ZIP file or multiple image files)",
+                content = @io.swagger.v3.oas.annotations.media.Content(
+                    mediaType = "multipart/form-data"
+                )
+            ) List<MultipartFile> files) {
+        
+        DatasetResponse response = datasetService.uploadFilesToDataset(datasetId, files);
+        return ResponseEntity.ok(response);
     }
 
     @DeleteMapping("/{datasetId}")

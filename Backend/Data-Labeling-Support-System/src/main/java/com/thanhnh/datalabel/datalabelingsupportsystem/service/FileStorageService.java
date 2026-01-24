@@ -30,28 +30,50 @@ public class FileStorageService {
     public List<String> extractZipFile(MultipartFile zipFile, String projectId, String datasetId) throws IOException {
         List<String> extractedFiles = new ArrayList<>();
         
+        log.info("Starting ZIP extraction: {} (size: {} bytes)", zipFile.getOriginalFilename(), zipFile.getSize());
+        
         // Create upload directory if it doesn't exist
         Path uploadPath = Paths.get(uploadDir, "projects", projectId, "datasets", datasetId);
         Files.createDirectories(uploadPath);
+        log.info("Upload directory created: {}", uploadPath.toAbsolutePath());
 
         // Save the uploaded ZIP file temporarily
         File tempZipFile = File.createTempFile("upload_", ".zip");
         zipFile.transferTo(tempZipFile);
+        log.info("Temporary ZIP file created: {}", tempZipFile.getAbsolutePath());
 
         try (ZipFile zip = new ZipFile(tempZipFile)) {
             Enumeration<? extends ZipEntry> entries = zip.entries();
+            int totalEntries = 0;
+            int processedFiles = 0;
+            int skippedFiles = 0;
             
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
+                totalEntries++;
+                
+                log.debug("Processing entry: {} (isDir: {}, size: {})", 
+                    entry.getName(), entry.isDirectory(), entry.getSize());
                 
                 // Skip directories and hidden files
-                if (entry.isDirectory() || entry.getName().startsWith("__MACOSX") || 
-                    entry.getName().contains("/.") || entry.getName().startsWith(".")) {
+                if (entry.isDirectory()) {
+                    log.debug("Skipping directory: {}", entry.getName());
+                    skippedFiles++;
+                    continue;
+                }
+                
+                if (entry.getName().startsWith("__MACOSX") || 
+                    entry.getName().contains("/.") || 
+                    entry.getName().startsWith(".")) {
+                    log.debug("Skipping hidden/system file: {}", entry.getName());
+                    skippedFiles++;
                     continue;
                 }
                 
                 // Only process image files
                 String fileName = getFileName(entry.getName());
+                log.debug("Extracted filename: {} from path: {}", fileName, entry.getName());
+                
                 if (isImageFile(fileName)) {
                     Path filePath = uploadPath.resolve(fileName);
                     
@@ -61,20 +83,31 @@ public class FileStorageService {
                         
                         byte[] buffer = new byte[1024];
                         int length;
+                        long totalBytes = 0;
                         while ((length = inputStream.read(buffer)) > 0) {
                             outputStream.write(buffer, 0, length);
+                            totalBytes += length;
                         }
                         
                         // Store relative path
                         String relativePath = Paths.get("projects", projectId, "datasets", datasetId, fileName).toString();
                         extractedFiles.add(relativePath);
-                        log.info("Extracted file: {}", fileName);
+                        processedFiles++;
+                        log.info("✓ Extracted file: {} ({} bytes) -> {}", fileName, totalBytes, relativePath);
                     }
+                } else {
+                    log.warn("Skipping non-image file: {}", fileName);
+                    skippedFiles++;
                 }
             }
+            
+            log.info("ZIP extraction completed: Total entries={}, Processed={}, Skipped={}, Extracted files={}", 
+                totalEntries, processedFiles, skippedFiles, extractedFiles.size());
+            
         } finally {
             // Delete temporary ZIP file
-            tempZipFile.delete();
+            boolean deleted = tempZipFile.delete();
+            log.info("Temporary ZIP file deleted: {}", deleted);
         }
 
         return extractedFiles;
