@@ -1,0 +1,60 @@
+package com.thanhnh.datalabel.datalabelingsupportsystem.controller;
+
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.CreateProjectRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.service.ProjectService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/projects")
+@RequiredArgsConstructor
+@Tag(name = "Projects", description = "Project management endpoints")
+public class ProjectController {
+    private final ProjectService projectService;
+
+    @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(summary = "Create a new project", description = "Create a new project (Manager role required)")
+    public ResponseEntity<ProjectResponse> createProject(@Valid @RequestBody CreateProjectRequest request) {
+        ProjectResponse response = projectService.createProject(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @GetMapping
+    @Operation(summary = "Get all projects", description = "Retrieve all active projects")
+    public ResponseEntity<List<ProjectResponse>> getAllProjects() {
+        List<ProjectResponse> projects = projectService.getAllProjects();
+        return ResponseEntity.ok(projects);
+    }
+
+    @GetMapping("/{projectId}")
+    @Operation(summary = "Get project by ID", description = "Retrieve a project by its ID")
+    public ResponseEntity<ProjectResponse> getProjectById(@PathVariable Long projectId) {
+        ProjectResponse project = projectService.getProjectById(projectId);
+        return ResponseEntity.ok(project);
+    }
+
+    @GetMapping("/manager/{managerId}")
+    @Operation(summary = "Get projects by manager", description = "Retrieve all projects managed by a specific user")
+    public ResponseEntity<List<ProjectResponse>> getProjectsByManager(@PathVariable Long managerId) {
+        List<ProjectResponse> projects = projectService.getProjectsByManager(managerId);
+        return ResponseEntity.ok(projects);
+    }
+
+    @DeleteMapping("/{projectId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(summary = "Delete a project", description = "Soft delete a project (Manager role required)")
+    public ResponseEntity<Void> deleteProject(@PathVariable Long projectId) {
+        projectService.deleteProject(projectId);
+        return ResponseEntity.noContent().build();
+    }
+}

@@ -1,0 +1,104 @@
+package com.thanhnh.datalabel.datalabelingsupportsystem.controller;
+
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.CreateDatasetRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DatasetResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.service.DatasetService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/projects/{projectId}/datasets")
+@RequiredArgsConstructor
+@Tag(name = "Datasets", description = "Dataset management endpoints")
+public class DatasetController {
+    private final DatasetService datasetService;
+
+    @PostMapping(consumes = "multipart/form-data")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(summary = "Upload dataset to project", description = "Create a new dataset and upload data items (ZIP or multiple images)")
+    public ResponseEntity<DatasetResponse> createDataset(
+            @PathVariable Long projectId,
+            @RequestParam @io.swagger.v3.oas.annotations.Parameter(description = "Dataset name") String name,
+            @RequestParam(required = false) @io.swagger.v3.oas.annotations.Parameter(description = "Storage URL") String storageUrl,
+            @RequestParam(required = false) @io.swagger.v3.oas.annotations.Parameter(
+                description = "Upload files (ZIP or multiple images)", 
+                content = @io.swagger.v3.oas.annotations.media.Content(
+                    mediaType = "multipart/form-data"
+                )
+            ) List<MultipartFile> files) {
+        
+        CreateDatasetRequest request = new CreateDatasetRequest();
+        request.setName(name);
+        request.setStorageUrl(storageUrl);
+        request.setFiles(files);
+        
+        DatasetResponse response = datasetService.createDataset(projectId, request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @GetMapping
+    @Operation(summary = "Get datasets by project", description = "Retrieve all datasets for a specific project")
+    public ResponseEntity<List<DatasetResponse>> getDatasetsByProject(@PathVariable Long projectId) {
+        List<DatasetResponse> datasets = datasetService.getDatasetsByProject(projectId);
+        return ResponseEntity.ok(datasets);
+    }
+
+    @GetMapping("/{datasetId}")
+    @Operation(summary = "Get dataset by ID", description = "Retrieve a specific dataset")
+    public ResponseEntity<DatasetResponse> getDatasetById(
+            @PathVariable Long projectId,
+            @PathVariable Long datasetId) {
+        DatasetResponse dataset = datasetService.getDatasetById(datasetId);
+        return ResponseEntity.ok(dataset);
+    }
+
+    @GetMapping("/{datasetId}/items")
+    @Operation(summary = "Get data items", description = "Retrieve all data items for a dataset")
+    public ResponseEntity<List<com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse>> getDataItems(
+            @PathVariable Long projectId,
+            @PathVariable Long datasetId) {
+        List<com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse> dataItems = 
+            datasetService.getDataItemsByDataset(datasetId);
+        return ResponseEntity.ok(dataItems);
+    }
+
+    @PostMapping(value = "/{datasetId}/upload-files", consumes = "multipart/form-data")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(
+        summary = "Upload files to existing dataset", 
+        description = "Upload files (ZIP or multiple images) to a dataset that was already created"
+    )
+    public ResponseEntity<DatasetResponse> uploadFilesToDataset(
+            @PathVariable Long projectId,
+            @PathVariable Long datasetId,
+            @RequestPart(value = "files", required = false) 
+            @io.swagger.v3.oas.annotations.Parameter(
+                description = "Upload files (ZIP file or multiple image files)",
+                content = @io.swagger.v3.oas.annotations.media.Content(
+                    mediaType = "multipart/form-data"
+                )
+            ) List<MultipartFile> files) {
+        
+        DatasetResponse response = datasetService.uploadFilesToDataset(datasetId, files);
+        return ResponseEntity.ok(response);
+    }
+
+    @DeleteMapping("/{datasetId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(summary = "Delete dataset", description = "Soft delete a dataset and all its data items")
+    public ResponseEntity<Void> deleteDataset(
+            @PathVariable Long projectId,
+            @PathVariable Long datasetId) {
+        datasetService.deleteDataset(datasetId);
+        return ResponseEntity.noContent().build();
+    }
+}
