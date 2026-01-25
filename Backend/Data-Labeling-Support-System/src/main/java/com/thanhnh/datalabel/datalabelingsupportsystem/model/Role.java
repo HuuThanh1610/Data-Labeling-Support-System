@@ -21,10 +21,18 @@ public class Role {
     @Column(nullable = false, unique = true, length = 50)
     private String name; // ADMIN, MANAGER, ANNOTATOR, REVIEWER
 
+    @Column(columnDefinition = "TEXT")
+    private String description;
+
     @OneToMany(mappedBy = "role")
     private List<User> users = new ArrayList<>();
 
     public Role(String name) {
         this.name = name;
+    }
+    
+    public Role(String name, String description) {
+        this.name = name;
+        this.description = description;
     }
 }

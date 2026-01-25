@@ -11,9 +11,9 @@ import { loginAPI, logoutAPI } from "./authAPI";
 import { deleteCookie, getCookie, setCookie } from "../../helper/cookie";
 
 function* loginSaga(action) {
-  const { gmail, password } = action.payload || {};
+  const { username, password } = action.payload || {};
   try {
-    const data = yield call(loginAPI, gmail, password);
+    const data = yield call(loginAPI, username, password);
     if (data.token) {
       setCookie("token", data.token);
     }

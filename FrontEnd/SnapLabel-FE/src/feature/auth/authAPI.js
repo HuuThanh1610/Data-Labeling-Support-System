@@ -1,10 +1,11 @@
-import axios from "axios";
 import { apiClient } from "../../constant/common";
+import { getCookie } from "../../helper/cookie";
 
-export async function loginAPI(gmail, password) {
+export async function loginAPI(username, password) {
   try {
-    const response = await apiClient.post("/Auth/login", { gmail, password });
-    return response.data;
+    const response = await apiClient.post("/auth/login", { username, password });
+    // BE returns { accessToken }
+    return { token: response.data.accessToken };
   } catch (error) {
     throw error.response?.data || { message: error.message };
   }
@@ -13,7 +14,7 @@ export async function loginAPI(gmail, password) {
 export async function logoutAPI(token) {
   try {
     const response = await apiClient.post(
-      "/Auth/logout",
+      "/auth/logout",
       {},
       {
         headers: {
@@ -25,4 +26,13 @@ export async function logoutAPI(token) {
   } catch (error) {
     throw error.response?.data || { message: error.message };
   }
+}
+
+// Fetch current user profile (contains authorities/roles)
+export async function fetchProfile() {
+  const token = getCookie("token");
+  const response = await apiClient.get("/user/profile", {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  return response.data;
 }
