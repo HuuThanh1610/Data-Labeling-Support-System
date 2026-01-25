@@ -1,9 +1,12 @@
 import axios from "axios";
 
-export const baseURL = import.meta.env.VITE_BASE_URL + "/api";
+// Fallback to local BE if env is missing to avoid undefined/404 URLs
+const envBase = import.meta.env.VITE_BASE_URL;
+export const baseURL = `${envBase || "http://localhost:8080"}/api`;
+
 export const apiClient = axios.create({
-    baseURL: baseURL,
-    headers: {
-        "Content-Type": "application/json"
-    }
+  baseURL,
+  headers: {
+    "Content-Type": "application/json",
+  },
 });
