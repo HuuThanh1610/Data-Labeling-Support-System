@@ -3,6 +3,7 @@ package com.thanhnh.datalabel.datalabelingsupportsystem.controller;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.LoginRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.LoginResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.RegisterRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.UserDTO;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.User;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.UserRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.service.AuthService;
@@ -57,7 +58,7 @@ public class AuthController {
                 .orElseThrow();
 
         //Generate tokens
-        String accessToken = jwtUtil.generateAccessToken(user.getUsername());
+        String accessToken = jwtUtil.generateAccessToken(user.getUsername(), user.getRole().getName());
         String refreshToken = refreshTokenService.createRefreshToken(user);
 
         //Set refresh token cookie
@@ -70,7 +71,22 @@ public class AuthController {
 
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
 
-        //Return access token
-        return ResponseEntity.ok(new LoginResponse(accessToken));
+        //Build user DTO
+        UserDTO userDTO = UserDTO.builder()
+                .id(user.getId())
+                .username(user.getUsername())
+                .email(user.getEmail())
+                .fullName(user.getFullName())
+                .status(user.getStatus())
+                .roleId(user.getRole().getId())
+                .roleName(user.getRole().getName())
+                .createdAt(user.getCreatedAt())
+                .build();
+
+        //Return access token and user info
+        return ResponseEntity.ok(LoginResponse.builder()
+                .accessToken(accessToken)
+                .user(userDTO)
+                .build());
     }
 }
