@@ -37,8 +37,3 @@ export const updateUser = async (id, payload) => {
   const response = await apiClient().put(`/admin/users/${id}`, payload);
   return response.data?.data;
 };
-
-export const deleteUser = async (id) => {
-  const response = await apiClient().delete(`/admin/users/${id}`);
-  return response.data?.data;
-};

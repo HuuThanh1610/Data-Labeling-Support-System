@@ -15,9 +15,6 @@ import {
   updateUserStatusRequest,
   updateUserStatusSuccess,
   updateUserStatusFailure,
-  deleteUserRequest,
-  deleteUserSuccess,
-  deleteUserFailure,
 } from "./userSlice";
 
 import { toast } from "react-toastify";
@@ -27,7 +24,6 @@ import {
   createUser,
   updateUser,
   updateUserStatus,
-  deleteUser,
 } from "./userAPI";
 
 function* fetchUsersSaga(action) {
@@ -91,7 +87,9 @@ function* updateUserStatusSaga(action) {
     const data = yield call(updateUserStatus, id, status);
     yield put(updateUserStatusSuccess({ id, status: data?.status || status }));
     const successMessage =
-      status === "ACTIVE" ? "Kích hoạt thành công!" : "Vô hiệu hóa thành công!";
+      status === "ACTIVE"
+        ? "Kích hoạt thành công!"
+        : "Vô hiệu hóa thành công!";
     toast.success(successMessage);
   } catch (error) {
     const message =
@@ -103,25 +101,10 @@ function* updateUserStatusSaga(action) {
   }
 }
 
-function* deleteUserSaga(action) {
-  try {
-    const { id } = action.payload;
-    yield call(deleteUser, id);
-    yield put(deleteUserSuccess(id));
-    toast.success("Xóa user thành công!");
-  } catch (error) {
-    const message =
-      error.response?.data?.message || error.message || "Lỗi xoá user";
-    yield put(deleteUserFailure(message));
-    toast.error(message);
-  }
-}
-
 export function* watchUser() {
   yield takeLatest(fetchUsersRequest.type, fetchUsersSaga);
   yield takeLatest(fetchRolesRequest.type, fetchRolesSaga);
   yield takeLatest(createUserRequest.type, createUserSaga);
   yield takeLatest(updateUserRequest.type, updateUserSaga);
   yield takeLatest(updateUserStatusRequest.type, updateUserStatusSaga);
-  yield takeLatest(deleteUserRequest.type, deleteUserSaga);
 }

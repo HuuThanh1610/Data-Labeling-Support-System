@@ -101,7 +101,7 @@ function UserController() {
             Quản lý người dùng
           </h1>
           <p className="text-sm text-slate-500">
-            Xem, lọc, tạo mới và kích hoạt / Delete tài khoản.
+            Xem, lọc, tạo mới và bật/tắt tài khoản.
           </p>
         </div>
         <div className="flex items-center gap-3">

@@ -170,25 +170,6 @@ public class UserController {
         }
     }
 
-    @DeleteMapping("/admin/users/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Delete user", description = "Hard delete a user - ADMIN role required")
-    public ResponseEntity<ApiResponse<Void>> deleteUser(
-            @Parameter(description = "User ID")
-            @PathVariable Long id
-    ) {
-        try {
-            userService.deleteUser(id);
-            return ResponseEntity.ok(ApiResponse.success("User deleted successfully", null));
-        } catch (RuntimeException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(ApiResponse.error(e.getMessage()));
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(ApiResponse.error("Failed to delete user: " + e.getMessage()));
-        }
-    }
-
     // ====================== OTHER ROLE-BASED ENDPOINTS ======================
 
     @GetMapping("/admin/dashboard")
