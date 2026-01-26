@@ -1,16 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   createUser,
+  fetchRoles,
   fetchUsers,
   updateUserStatus,
 } from "../../feature/admin/adminAPI";
-
-const roles = [
-  { id: 1, label: "ADMIN" },
-  { id: 2, label: "MANAGER" },
-  { id: 3, label: "REVIEWER" },
-  { id: 4, label: "ANNOTATOR" },
-];
 
 const StatusPill = ({ status }) => {
   const active = status === "ACTIVE";
@@ -31,6 +25,9 @@ function UserController() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [roles, setRoles] = useState([]);
+  const [rolesLoading, setRolesLoading] = useState(false);
+  const [rolesError, setRolesError] = useState(null);
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState(null);
@@ -39,7 +36,7 @@ function UserController() {
     email: "",
     fullName: "",
     password: "",
-    roleId: 4,
+    roleId: null,
   });
 
   const loadUsers = async () => {
@@ -54,8 +51,25 @@ function UserController() {
     }
   };
 
+  const loadRoles = async () => {
+    setRolesError(null);
+    try {
+      setRolesLoading(true);
+      const res = await fetchRoles();
+      setRoles(res || []);
+      if ((res || []).length && !form.roleId) {
+        setForm((p) => ({ ...p, roleId: res[0].id }));
+      }
+    } catch (e) {
+      setRolesError(e?.message || "KhÃ´ng thá»ƒ táº£i danh sÃ¡ch role");
+    } finally {
+      setRolesLoading(false);
+    }
+  };
+
   useEffect(() => {
     loadUsers();
+    loadRoles();
   }, []);
 
   const filtered = useMemo(() => {
@@ -82,7 +96,13 @@ function UserController() {
     try {
       setCreating(true);
       await createUser(form);
-      setForm({ username: "", email: "", fullName: "", password: "", roleId: 4 });
+      setForm({
+        username: "",
+        email: "",
+        fullName: "",
+        password: "",
+        roleId: roles[0]?.id ?? null,
+      });
       loadUsers();
     } catch (err) {
       setCreateError(err?.message || "Tạo user thất bại");
@@ -159,13 +179,20 @@ function UserController() {
             className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
           />
           <select
-            value={form.roleId}
-            onChange={(e) => setForm((p) => ({ ...p, roleId: Number(e.target.value) }))}
-            className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
+            required
+            value={form.roleId ?? ""}
+            onChange={(e) =>
+              setForm((p) => ({ ...p, roleId: e.target.value ? Number(e.target.value) : null }))
+            }
+            className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 disabled:bg-slate-50"
+            disabled={rolesLoading || !roles.length}
           >
+            <option value="" disabled>
+              {rolesLoading ? "Äang táº£i role..." : "Chá»n role"}
+            </option>
             {roles.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.label}
+                {r.name}
               </option>
             ))}
           </select>
@@ -182,6 +209,11 @@ function UserController() {
         {createError && (
           <div className="mt-3 text-sm text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3 py-2">
             {createError}
+          </div>
+        )}
+        {rolesError && (
+          <div className="mt-3 text-sm text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3 py-2">
+            {rolesError}
           </div>
         )}
       </div>

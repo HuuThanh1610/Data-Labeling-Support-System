@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { getCookie } from "../../helper/cookie";
-import { fetchProfile } from "../../feature/auth/authAPI";
+import { getRoleFromToken } from "../../helper/jwt";
 
 /**
  * ProtectedRoute: chặn nếu chưa đăng nhập.
@@ -16,33 +16,22 @@ export function ProtectedRoute({ children }) {
 export function AdminRoute({ children }) {
   const token = getCookie("token");
   const [allowed, setAllowed] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [checked, setChecked] = useState(false);
 
   useEffect(() => {
-    const verify = async () => {
-      if (!token) {
-        setAllowed(false);
-        setLoading(false);
-        return;
-      }
-      try {
-        const profile = await fetchProfile();
-        const roles =
-          profile?.authorities?.map((a) => a?.authority) ??
-          profile?.roles ??
-          [];
-        setAllowed(roles.includes("ROLE_ADMIN"));
-      } catch (e) {
-        setAllowed(false);
-      } finally {
-        setLoading(false);
-      }
-    };
-    verify();
+    if (!token) {
+      setAllowed(false);
+      setChecked(true);
+      return;
+    }
+    const role = getRoleFromToken(token);
+    const isAdmin = role === "ADMIN" || role === "ROLE_ADMIN";
+    setAllowed(Boolean(isAdmin));
+    setChecked(true);
   }, [token]);
 
   if (!token) return <Navigate to="/" replace />;
-  if (loading) return <div className="p-6 text-center text-slate-500">Checking permission...</div>;
+  if (!checked) return <div className="p-6 text-center text-slate-500">Checking permission...</div>;
   if (!allowed) return <Navigate to="/home" replace />;
   return children;
 }

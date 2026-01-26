@@ -2,9 +2,11 @@ package com.thanhnh.datalabel.datalabelingsupportsystem.controller;
 
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.ApiResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.CreateUserRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.RoleDTO;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.UpdateUserRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.UserDTO;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.UserStatus;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.RoleRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -23,6 +25,9 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+import java.util.stream.Collectors;
+
 @RestController
 @RequestMapping("/api")
 @RequiredArgsConstructor
@@ -31,6 +36,7 @@ import org.springframework.web.bind.annotation.*;
 public class UserController {
 
     private final UserService userService;
+    private final RoleRepository roleRepository;
 
     @GetMapping("/user/profile")
     @Operation(summary = "Get current user profile", description = "Get the profile of the currently authenticated user")
@@ -61,6 +67,25 @@ public class UserController {
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(ApiResponse.error("Failed to retrieve users: " + e.getMessage()));
+        }
+    }
+
+    @GetMapping("/admin/roles")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Get all roles", description = "Fetch all roles for user creation - ADMIN role required")
+    public ResponseEntity<ApiResponse<List<RoleDTO>>> getAllRoles() {
+        try {
+            List<RoleDTO> roles = roleRepository.findAll().stream()
+                    .map(role -> RoleDTO.builder()
+                            .id(role.getId())
+                            .name(role.getName())
+                            .description(role.getDescription())
+                            .build())
+                    .collect(Collectors.toList());
+            return ResponseEntity.ok(ApiResponse.success("Roles retrieved successfully", roles));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to retrieve roles: " + e.getMessage()));
         }
     }
 

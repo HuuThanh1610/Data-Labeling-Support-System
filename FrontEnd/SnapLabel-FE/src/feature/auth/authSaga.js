@@ -9,15 +9,15 @@ import {
 } from "./authSlice";
 import { loginAPI, logoutAPI } from "./authAPI";
 import { deleteCookie, getCookie, setCookie } from "../../helper/cookie";
+import { getRoleFromToken } from "../../helper/jwt";
 
 function* loginSaga(action) {
   const { username, password } = action.payload || {};
   try {
     const data = yield call(loginAPI, username, password);
-    if (data.token) {
-      setCookie("token", data.token);
-    }
-    yield put(loginSuccess(data));
+    const role = getRoleFromToken(data.token) || data.user?.roleName || null;
+    if (data.token) setCookie("token", data.token);
+    yield put(loginSuccess({ token: data.token, role, user: data.user }));
     toast.success("Login successful!");
   } catch (error) {
     yield put(loginFailure(error.message || "Login failed"));

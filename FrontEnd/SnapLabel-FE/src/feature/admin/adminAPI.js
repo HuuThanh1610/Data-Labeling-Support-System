@@ -20,6 +20,13 @@ export async function fetchUsers({
   return response.data?.data;
 }
 
+export async function fetchRoles() {
+  const response = await apiClient.get("/admin/roles", {
+    headers: authHeaders(),
+  });
+  return response.data?.data;
+}
+
 export async function updateUserStatus(id, status) {
   const response = await apiClient.patch(
     `/admin/users/${id}/status`,

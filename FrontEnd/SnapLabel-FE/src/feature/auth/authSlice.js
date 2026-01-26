@@ -2,6 +2,7 @@ import { createSlice } from "@reduxjs/toolkit";
 const initialState = {
   user: null,
   token: null,
+  role: null,
   isRestoring: false,
   loading: false,
   error: null,
@@ -18,7 +19,8 @@ const authSlice = createSlice({
     loginSuccess(state, action) {
       state.loading = false;
       state.token = action.payload.token;
-      state.user = action.payload;
+      state.role = action.payload.role ?? null;
+      state.user = action.payload.user ?? null;
       state.error = null;
     },
     loginFailure(state, action) {
@@ -31,6 +33,7 @@ const authSlice = createSlice({
     logoutSuccess(state) {
       state.user = null;
       state.token = null;
+      state.role = null;
       state.loading = false;
       state.error = null;
     },
