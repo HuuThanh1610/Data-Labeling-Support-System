@@ -90,7 +90,9 @@ function* updateUserStatusSaga(action) {
     const { id, status } = action.payload;
     const data = yield call(updateUserStatus, id, status);
     yield put(updateUserStatusSuccess({ id, status: data?.status || status }));
-    toast.success("Cập nhật trạng thái thành công!");
+    const successMessage =
+      status === "ACTIVE" ? "Kích hoạt thành công!" : "Vô hiệu hóa thành công!";
+    toast.success(successMessage);
   } catch (error) {
     const message =
       error.response?.data?.message ||

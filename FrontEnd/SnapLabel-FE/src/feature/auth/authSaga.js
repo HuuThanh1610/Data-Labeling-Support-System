@@ -20,7 +20,7 @@ function* loginSaga(action) {
     const data = yield call(loginAPI, username, password);
 
     if (data.token) {
-      setCookie("token", data.token, 7);
+      setCookie("token", data.token, 0);
 
       // Decode JWT để lấy role
       const decoded = jwtDecode(data.token);

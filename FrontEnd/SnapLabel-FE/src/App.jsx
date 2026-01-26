@@ -3,8 +3,8 @@ import "./App.css";
 import LoginPage from "./pages/Login/LoginPage";
 import ProtectedRoute from "./components/ProtectedRoute/ProtectedRoute.jsx";
 import LayoutAdmin from "./layout/LayoutAdmin.jsx";
-import DashBoard from "./pages/Admin/DashBoard";
-import UserController from "./pages/Admin/UserController";
+import DashBoard from "./pages/AdminDashboard/AdminDashBoardPage.jsx";
+import UserController from "./pages/UserController/UserControllerPage.jsx";
 import { ToastContainer } from "react-toastify";
 
 function App() {
@@ -26,7 +26,7 @@ function App() {
             <Route path="/admin/users" element={<UserController />} />
           </Route>
         </Routes>
-        <ToastContainer />
+        <ToastContainer autoClose={1500} />
       </BrowserRouter>
     </>
   );
