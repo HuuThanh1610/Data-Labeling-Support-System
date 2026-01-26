@@ -99,6 +99,20 @@ const adminSlice = createSlice({
       state.error = action.payload;
     },
 
+    // Delete User (hard delete)
+    deleteUserRequest: (state) => {
+      state.loading = true;
+      state.error = null;
+    },
+    deleteUserSuccess: (state, action) => {
+      state.loading = false;
+      state.users = state.users.filter((u) => u.id !== action.payload);
+    },
+    deleteUserFailure: (state, action) => {
+      state.loading = false;
+      state.error = action.payload;
+    },
+
     clearError: (state) => {
       state.error = null;
     },
@@ -121,6 +135,10 @@ export const {
   updateUserStatusRequest,
   updateUserStatusSuccess,
   updateUserStatusFailure,
+  // Delete User
+  deleteUserRequest,
+  deleteUserSuccess,
+  deleteUserFailure,
   clearError,
 } = adminSlice.actions;
 

@@ -6,6 +6,7 @@ import {
   createUserRequest,
   updateUserRequest,
   updateUserStatusRequest,
+  deleteUserRequest,
 } from "../../feature/user/userSlice";
 
 const StatusPill = ({ status }) => {
@@ -121,9 +122,7 @@ function UserController() {
 
   const handleDelete = () => {
     if (!confirming) return;
-    dispatch(
-      updateUserStatusRequest({ id: confirming.id, status: "DISABLED" }),
-    );
+    dispatch(deleteUserRequest({ id: confirming.id }));
     setConfirming(null);
     setTimeout(() => {
       dispatch(
@@ -150,7 +149,7 @@ function UserController() {
             Quản lý người dùng
           </h1>
           <p className="text-sm text-slate-500">
-            Xem, lọc, tạo mới và kích hoạt / vô hiệu hóa tài khoản.
+            Xem, lọc, tạo mới và kích hoạt / Delete tài khoản.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -373,7 +372,7 @@ function UserController() {
                   }}
                   className="rounded-xl px-4 py-2 font-semibold border border-slate-200 text-slate-700 hover:border-indigo-300 hover:text-indigo-700 transition"
                 >
-                  Hủy
+                  Cancel
                 </button>
               </div>
               {error && (
@@ -390,10 +389,10 @@ function UserController() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4">
           <div className="w-full max-w-md rounded-2xl bg-white shadow-xl border border-slate-100 p-6 space-y-4">
             <h3 className="text-lg font-semibold text-slate-900">
-              Xác nhận xoá
+              Confirm delete
             </h3>
             <p className="text-sm text-slate-600">
-              Bạn chắc chắn muốn vô hiệu hóa tài khoản{" "}
+              Are you sure you want to delete account{" "}
               <strong>{confirming.username}</strong>?
             </p>
             <div className="flex justify-end gap-3">
@@ -401,13 +400,13 @@ function UserController() {
                 onClick={() => setConfirming(null)}
                 className="rounded-lg px-4 py-2 text-sm font-semibold border border-slate-200 text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
               >
-                Hủy
+                Cancel
               </button>
               <button
                 onClick={handleDelete}
                 className="rounded-lg px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700"
               >
-                Vô hiệu hóa
+                Delete
               </button>
             </div>
           </div>
@@ -418,3 +417,4 @@ function UserController() {
 }
 
 export default UserController;
+

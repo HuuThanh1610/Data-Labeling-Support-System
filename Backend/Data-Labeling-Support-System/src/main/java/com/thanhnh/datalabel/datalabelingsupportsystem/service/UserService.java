@@ -126,6 +126,17 @@ public class UserService {
         User updatedUser = userRepository.save(user);
         return convertToDTO(updatedUser);
     }
+
+    /**
+     * Hard delete user by id
+     */
+    @Transactional
+    public void deleteUser(Long id) {
+        if (!userRepository.existsById(id)) {
+            throw new RuntimeException("User not found with id: " + id);
+        }
+        userRepository.deleteById(id);
+    }
     
     /**
      * Convert User entity to UserDTO
