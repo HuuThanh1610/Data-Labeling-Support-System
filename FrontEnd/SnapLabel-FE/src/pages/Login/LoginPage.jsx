@@ -62,14 +62,14 @@ const LoginPage = () => {
 
   if (isRestoring) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-100 via-white to-indigo-50 flex items-center justify-center">
+      <div className="min-h-screen bg-linear-to-br from-slate-100 via-white to-indigo-50 flex items-center justify-center">
         <div className="text-slate-600">Đang khôi phục phiên đăng nhập...</div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-white to-indigo-50 flex items-center justify-center px-4 py-10">
+    <div className="min-h-screen bg-linear-to-br from-slate-100 via-white to-indigo-50 flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-md">
         <div className="bg-white/90 backdrop-blur shadow-2xl rounded-2xl p-8 border border-slate-100">
           <h1 className="text-2xl font-semibold text-slate-900 text-center mb-2">
