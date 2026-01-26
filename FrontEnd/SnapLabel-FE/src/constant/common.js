@@ -1,13 +1,25 @@
 import axios from "axios";
+import { getCookie } from "../helper/cookie";
 
-// FE needs to hit BE at context-path "/api" plus controller prefix "/api" => "/api/api"
-// Normalize env so adding "/api" once more always points to the right place.
-const rawBase = (import.meta.env.VITE_BASE_URL || "http://localhost:8080").replace(/\/$/, "");
-export const baseURL = rawBase.endsWith("/api") ? `${rawBase}/api` : `${rawBase}/api/api`;
+const rawBase = (
+  import.meta.env.VITE_BASE_URL || "http://localhost:8080"
+).replace(/\/$/, "");
+export const baseURL = `${rawBase}/api`;
 
-export const apiClient = axios.create({
-  baseURL,
-  headers: {
-    "Content-Type": "application/json",
-  },
-});
+export const apiClient = (includeAuth = true) => {
+  const config = {
+    baseURL,
+    headers: {
+      "Content-Type": "application/json",
+    },
+  };
+
+  if (includeAuth) {
+    const token = getCookie("token");
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  }
+
+  return axios.create(config);
+};

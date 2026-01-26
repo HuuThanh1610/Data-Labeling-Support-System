@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { toast } from "react-toastify";
+import { useDispatch, useSelector } from "react-redux";
 import {
-  createUser,
-  fetchRoles,
-  fetchUsers,
-  updateUser,
-  updateUserStatus,
-} from "../../feature/admin/adminAPI";
+  fetchUsersRequest,
+  fetchRolesRequest,
+  createUserRequest,
+  updateUserRequest,
+  updateUserStatusRequest,
+} from "../../feature/user/userSlice";
 
 const StatusPill = ({ status }) => {
   const active = status === "ACTIVE";
@@ -24,18 +24,13 @@ const StatusPill = ({ status }) => {
 };
 
 function UserController() {
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [roles, setRoles] = useState([]);
-  const [rolesLoading, setRolesLoading] = useState(false);
-  const [rolesError, setRolesError] = useState(null);
+  const dispatch = useDispatch();
+  const { users, roles, loading, error } = useSelector((state) => state.user);
+
   const [search, setSearch] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState(null);
   const [editingUser, setEditingUser] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [confirming, setConfirming] = useState(null); // user to delete/disable
+  const [confirming, setConfirming] = useState(null);
   const [form, setForm] = useState({
     username: "",
     email: "",
@@ -44,38 +39,18 @@ function UserController() {
     roleId: null,
   });
 
-  const loadUsers = async () => {
-    try {
-      setLoading(true);
-      const res = await fetchUsers({ size: 50, sortBy: "createdAt", direction: "DESC" });
-      setUsers(res?.content || []);
-    } catch (e) {
-      setError(e?.message || "Không thể tải danh sách người dùng");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const loadRoles = async () => {
-    setRolesError(null);
-    try {
-      setRolesLoading(true);
-      const res = await fetchRoles();
-      setRoles(res || []);
-      if ((res || []).length && !form.roleId) {
-        setForm((p) => ({ ...p, roleId: res[0].id }));
-      }
-    } catch (e) {
-      setRolesError(e?.message || "Không thể tải danh sách role");
-    } finally {
-      setRolesLoading(false);
-    }
-  };
+  useEffect(() => {
+    dispatch(
+      fetchUsersRequest({ size: 50, sortBy: "createdAt", direction: "DESC" }),
+    );
+    dispatch(fetchRolesRequest());
+  }, [dispatch]);
 
   useEffect(() => {
-    loadUsers();
-    loadRoles();
-  }, []);
+    if (roles.length && !form.roleId && !editingUser) {
+      setForm((p) => ({ ...p, roleId: roles[0].id }));
+    }
+  }, [roles, form.roleId, editingUser]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -85,7 +60,7 @@ function UserController() {
         u.username?.toLowerCase().includes(q) ||
         u.email?.toLowerCase().includes(q) ||
         u.fullName?.toLowerCase().includes(q) ||
-        u.roleName?.toLowerCase().includes(q)
+        u.roleName?.toLowerCase().includes(q),
     );
   }, [users, search]);
 
@@ -101,7 +76,6 @@ function UserController() {
   const openCreate = () => {
     resetForm();
     setEditingUser(null);
-    setSubmitError(null);
     setModalOpen(true);
   };
 
@@ -118,57 +92,63 @@ function UserController() {
         roles[0]?.id ||
         null,
     });
-    setSubmitError(null);
     setModalOpen(true);
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
-    setSubmitError(null);
-    try {
-      setSubmitting(true);
-      if (editingUser) {
-        const payload = {
-          email: form.email,
-          fullName: form.fullName,
-          roleId: form.roleId,
-        };
-        if (form.password?.trim()) payload.password = form.password;
-        await updateUser(editingUser.id, payload);
-        toast.success("Cập nhật tài khoản thành công");
-      } else {
-        await createUser(form);
-        toast.success("Tạo tài khoản thành công");
-      }
-      resetForm();
-      setEditingUser(null);
-      setModalOpen(false);
-      loadUsers();
-    } catch (err) {
-      setSubmitError(err?.message || "Thao tác thất bại");
-    } finally {
-      setSubmitting(false);
+    if (editingUser) {
+      const payload = {
+        email: form.email,
+        fullName: form.fullName,
+        roleId: form.roleId,
+      };
+      if (form.password?.trim()) payload.password = form.password;
+      dispatch(updateUserRequest({ id: editingUser.id, payload }));
+    } else {
+      dispatch(createUserRequest(form));
     }
+    resetForm();
+    setEditingUser(null);
+    setModalOpen(false);
+    // Reload users after action
+    setTimeout(() => {
+      dispatch(
+        fetchUsersRequest({ size: 50, sortBy: "createdAt", direction: "DESC" }),
+      );
+    }, 500);
   };
 
-  const handleDelete = async () => {
+  const handleDelete = () => {
     if (!confirming) return;
-    await updateUserStatus(confirming.id, "DISABLED");
+    dispatch(
+      updateUserStatusRequest({ id: confirming.id, status: "DISABLED" }),
+    );
     setConfirming(null);
-    loadUsers();
+    setTimeout(() => {
+      dispatch(
+        fetchUsersRequest({ size: 50, sortBy: "createdAt", direction: "DESC" }),
+      );
+    }, 500);
   };
 
-  const handleToggleStatus = async (user) => {
+  const handleToggleStatus = (user) => {
     const nextStatus = user.status === "ACTIVE" ? "DISABLED" : "ACTIVE";
-    await updateUserStatus(user.id, nextStatus);
-    loadUsers();
+    dispatch(updateUserStatusRequest({ id: user.id, status: nextStatus }));
+    setTimeout(() => {
+      dispatch(
+        fetchUsersRequest({ size: 50, sortBy: "createdAt", direction: "DESC" }),
+      );
+    }, 500);
   };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Quản lý người dùng</h1>
+          <h1 className="text-2xl font-semibold text-slate-900">
+            Quản lý người dùng
+          </h1>
           <p className="text-sm text-slate-500">
             Xem, lọc, tạo mới và kích hoạt / vô hiệu hóa tài khoản.
           </p>
@@ -189,7 +169,6 @@ function UserController() {
         </div>
       )}
 
-      {/* CTA create */}
       <div className="flex justify-end">
         <button
           onClick={openCreate}
@@ -199,11 +178,12 @@ function UserController() {
         </button>
       </div>
 
-      {/* Table */}
       <div className="rounded-2xl bg-white border border-slate-100 shadow-md overflow-hidden">
         <div className="px-6 py-4 flex items-center justify-between border-b border-slate-100">
           <h2 className="font-semibold text-slate-900">Danh sách người dùng</h2>
-          {loading && <span className="text-xs text-indigo-600">Đang tải...</span>}
+          {loading && (
+            <span className="text-xs text-indigo-600">Đang tải...</span>
+          )}
         </div>
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-100 text-sm">
@@ -228,9 +208,13 @@ function UserController() {
                         {u.roleName || "N/A"}
                       </span>
                     </td>
-                    <td className="px-4 py-3 font-medium text-slate-900">{u.username}</td>
+                    <td className="px-4 py-3 font-medium text-slate-900">
+                      {u.username}
+                    </td>
                     <td className="px-4 py-3 text-slate-600">{u.email}</td>
-                    <td className="px-4 py-3 text-slate-700">{u.fullName || "—"}</td>
+                    <td className="px-4 py-3 text-slate-700">
+                      {u.fullName || "—"}
+                    </td>
                     <td className="px-4 py-3">
                       <StatusPill status={u.status} />
                       <span className="ml-2 text-xs text-slate-500 align-middle">
@@ -238,7 +222,9 @@ function UserController() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-slate-600">
-                      {u.createdAt ? new Date(u.createdAt).toLocaleString() : "—"}
+                      {u.createdAt
+                        ? new Date(u.createdAt).toLocaleString()
+                        : "—"}
                     </td>
                     <td className="px-4 py-3 text-right space-x-2">
                       <button
@@ -273,7 +259,6 @@ function UserController() {
         </div>
       </div>
 
-      {/* Modal create/edit */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4">
           <div className="w-full max-w-3xl rounded-2xl bg-white shadow-xl border border-slate-100">
@@ -299,12 +284,17 @@ function UserController() {
                 ✕
               </button>
             </div>
-            <form className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 px-6 py-5" onSubmit={handleSubmit}>
+            <form
+              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 px-6 py-5"
+              onSubmit={handleSubmit}
+            >
               <input
                 required
                 disabled={!!editingUser}
                 value={form.username}
-                onChange={(e) => setForm((p) => ({ ...p, username: e.target.value }))}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, username: e.target.value }))
+                }
                 placeholder="Username"
                 className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 disabled:bg-slate-100"
               />
@@ -312,14 +302,18 @@ function UserController() {
                 required
                 type="email"
                 value={form.email}
-                onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, email: e.target.value }))
+                }
                 placeholder="Email"
                 className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
               />
               <input
                 required
                 value={form.fullName}
-                onChange={(e) => setForm((p) => ({ ...p, fullName: e.target.value }))}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, fullName: e.target.value }))
+                }
                 placeholder="Họ tên"
                 className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
               />
@@ -327,21 +321,30 @@ function UserController() {
                 type="password"
                 required={!editingUser}
                 value={form.password}
-                onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
-                placeholder={editingUser ? "Để trống nếu không đổi mật khẩu" : "Mật khẩu tạm"}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, password: e.target.value }))
+                }
+                placeholder={
+                  editingUser
+                    ? "Để trống nếu không đổi mật khẩu"
+                    : "Mật khẩu tạm"
+                }
                 className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
               />
               <select
                 required
                 value={form.roleId ?? ""}
                 onChange={(e) =>
-                  setForm((p) => ({ ...p, roleId: e.target.value ? Number(e.target.value) : null }))
+                  setForm((p) => ({
+                    ...p,
+                    roleId: e.target.value ? Number(e.target.value) : null,
+                  }))
                 }
                 className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 disabled:bg-slate-50"
-                disabled={rolesLoading || !roles.length}
+                disabled={loading || !roles.length}
               >
                 <option value="" disabled>
-                  {rolesLoading ? "Đang tải role..." : "Chọn role"}
+                  {loading ? "Đang tải role..." : "Chọn role"}
                 </option>
                 {roles.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -352,9 +355,9 @@ function UserController() {
               <div className="flex gap-3">
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={loading}
                   className={`flex-1 rounded-xl px-4 py-2 font-semibold text-white transition ${
-                    submitting
+                    loading
                       ? "bg-indigo-300 cursor-not-allowed"
                       : "bg-indigo-600 hover:bg-indigo-700"
                   }`}
@@ -367,21 +370,15 @@ function UserController() {
                     setModalOpen(false);
                     setEditingUser(null);
                     resetForm();
-                    setSubmitError(null);
                   }}
                   className="rounded-xl px-4 py-2 font-semibold border border-slate-200 text-slate-700 hover:border-indigo-300 hover:text-indigo-700 transition"
                 >
                   Hủy
                 </button>
               </div>
-              {submitError && (
+              {error && (
                 <div className="md:col-span-2 lg:col-span-3 text-sm text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3 py-2">
-                  {submitError}
-                </div>
-              )}
-              {rolesError && (
-                <div className="md:col-span-2 lg:col-span-3 text-sm text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3 py-2">
-                  {rolesError}
+                  {error}
                 </div>
               )}
             </form>
@@ -389,13 +386,15 @@ function UserController() {
         </div>
       )}
 
-      {/* Confirm delete */}
       {confirming && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4">
           <div className="w-full max-w-md rounded-2xl bg-white shadow-xl border border-slate-100 p-6 space-y-4">
-            <h3 className="text-lg font-semibold text-slate-900">Xác nhận xoá</h3>
+            <h3 className="text-lg font-semibold text-slate-900">
+              Xác nhận xoá
+            </h3>
             <p className="text-sm text-slate-600">
-              Bạn chắc chắn muốn vô hiệu hóa tài khoản <strong>{confirming.username}</strong>?
+              Bạn chắc chắn muốn vô hiệu hóa tài khoản{" "}
+              <strong>{confirming.username}</strong>?
             </p>
             <div className="flex justify-end gap-3">
               <button
