@@ -1,18 +1,26 @@
 import React from "react";
+import { useDispatch } from "react-redux";
 import { NavLink, Outlet } from "react-router-dom";
+import { logoutRequest } from "../feature/auth/authSlice";
 
 const navItems = [
-  { to: "/home", label: "Home" },
   { to: "/admin/dashboard", label: "Dashboard" },
   { to: "/admin/users", label: "Users" },
 ];
 
-function LayoutDefault() {
+function LayoutAdmin() {
+  const dispatch = useDispatch();
+  const handleLogout = (e) => {
+    e.preventDefault();
+    dispatch(logoutRequest());
+  };
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="bg-white border-b border-slate-100 shadow-sm">
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="text-lg font-semibold text-indigo-600">SnapLabel Admin</div>
+          <div className="text-lg font-semibold text-indigo-600">
+            SnapLabel Admin
+          </div>
           <nav className="flex items-center gap-3 text-sm">
             {navItems.map((item) => (
               <NavLink
@@ -30,6 +38,9 @@ function LayoutDefault() {
               </NavLink>
             ))}
           </nav>
+          <div >
+            <button className="cursor-pointer" onClick={handleLogout}>Logout</button>
+          </div>
         </div>
       </header>
       <main className="max-w-6xl mx-auto px-4 py-8">
@@ -39,4 +50,4 @@ function LayoutDefault() {
   );
 }
 
-export default LayoutDefault;
+export default LayoutAdmin;

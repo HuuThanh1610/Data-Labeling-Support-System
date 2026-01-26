@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { fetchUsers } from "../../feature/admin/adminAPI";
+import React, { useEffect, useMemo } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { fetchUsersRequest } from "../../feature/user/userSlice";
 
 const StatCard = ({ label, value, accent }) => (
   <div className="rounded-2xl bg-white shadow-md border border-slate-100 p-4 flex items-center justify-between">
@@ -37,24 +38,12 @@ const StatusBadge = ({ status }) => {
 };
 
 function DashBoard() {
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const dispatch = useDispatch();
+  const { users, loading, error } = useSelector((state) => state.user);
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        setLoading(true);
-        const res = await fetchUsers({ size: 50, sortBy: "createdAt" });
-        setUsers(res?.content || []);
-      } catch (e) {
-        setError(e?.message || "Không thể tải dữ liệu");
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
-  }, []);
+    dispatch(fetchUsersRequest({ size: 50, sortBy: "createdAt" }));
+  }, [dispatch]);
 
   const stats = useMemo(() => {
     const total = users.length;
@@ -69,8 +58,11 @@ function DashBoard() {
   }, [users]);
 
   const recent = useMemo(
-    () => [...users].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 6),
-    [users]
+    () =>
+      [...users]
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+        .slice(0, 6),
+    [users],
   );
 
   return (
@@ -89,9 +81,21 @@ function DashBoard() {
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard label="Tổng user" value={stats.total} accent="bg-indigo-500" />
-        <StatCard label="Đang hoạt động" value={stats.active} accent="bg-emerald-500" />
-        <StatCard label="Đã vô hiệu" value={stats.disabled} accent="bg-rose-500" />
+        <StatCard
+          label="Tổng user"
+          value={stats.total}
+          accent="bg-indigo-500"
+        />
+        <StatCard
+          label="Đang hoạt động"
+          value={stats.active}
+          accent="bg-emerald-500"
+        />
+        <StatCard
+          label="Đã vô hiệu"
+          value={stats.disabled}
+          accent="bg-rose-500"
+        />
         <StatCard
           label="Số vai trò"
           value={Object.keys(stats.roles).length}
@@ -106,13 +110,20 @@ function DashBoard() {
               <h2 className="font-semibold text-slate-900">Người dùng mới</h2>
               <p className="text-xs text-slate-500">6 tài khoản tạo gần nhất</p>
             </div>
-            {loading && <span className="text-xs text-indigo-600">Đang tải...</span>}
+            {loading && (
+              <span className="text-xs text-indigo-600">Đang tải...</span>
+            )}
           </div>
           <div className="divide-y divide-slate-100">
             {recent.map((u) => (
-              <div key={u.id} className="px-6 py-4 flex items-center justify-between">
+              <div
+                key={u.id}
+                className="px-6 py-4 flex items-center justify-between"
+              >
                 <div>
-                  <p className="font-medium text-slate-900">{u.fullName || u.username}</p>
+                  <p className="font-medium text-slate-900">
+                    {u.fullName || u.username}
+                  </p>
                   <p className="text-xs text-slate-500">{u.email}</p>
                 </div>
                 <div className="flex items-center gap-3">
@@ -137,8 +148,12 @@ function DashBoard() {
           <div className="p-6 space-y-3">
             {Object.entries(stats.roles).map(([role, count]) => (
               <div key={role} className="flex items-center justify-between">
-                <span className="text-sm font-medium text-slate-800">{role}</span>
-                <span className="text-sm font-semibold text-indigo-600">{count}</span>
+                <span className="text-sm font-medium text-slate-800">
+                  {role}
+                </span>
+                <span className="text-sm font-semibold text-indigo-600">
+                  {count}
+                </span>
               </div>
             ))}
             {!Object.keys(stats.roles).length && (
