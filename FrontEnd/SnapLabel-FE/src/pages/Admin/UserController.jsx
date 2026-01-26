@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { toast } from "react-toastify";
 import {
   createUser,
   fetchRoles,
   fetchUsers,
+  updateUser,
   updateUserStatus,
 } from "../../feature/admin/adminAPI";
 
@@ -29,8 +31,11 @@ function UserController() {
   const [rolesLoading, setRolesLoading] = useState(false);
   const [rolesError, setRolesError] = useState(null);
   const [search, setSearch] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
+  const [editingUser, setEditingUser] = useState(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [confirming, setConfirming] = useState(null); // user to delete/disable
   const [form, setForm] = useState({
     username: "",
     email: "",
@@ -61,7 +66,7 @@ function UserController() {
         setForm((p) => ({ ...p, roleId: res[0].id }));
       }
     } catch (e) {
-      setRolesError(e?.message || "KhÃ´ng thá»ƒ táº£i danh sÃ¡ch role");
+      setRolesError(e?.message || "Không thể tải danh sách role");
     } finally {
       setRolesLoading(false);
     }
@@ -84,31 +89,79 @@ function UserController() {
     );
   }, [users, search]);
 
+  const resetForm = () =>
+    setForm({
+      username: "",
+      email: "",
+      fullName: "",
+      password: "",
+      roleId: roles[0]?.id ?? null,
+    });
+
+  const openCreate = () => {
+    resetForm();
+    setEditingUser(null);
+    setSubmitError(null);
+    setModalOpen(true);
+  };
+
+  const openEdit = (user) => {
+    setEditingUser(user);
+    setForm({
+      username: user.username || "",
+      email: user.email || "",
+      fullName: user.fullName || "",
+      password: "",
+      roleId:
+        user.roleId ||
+        roles.find((r) => r.name === user.roleName)?.id ||
+        roles[0]?.id ||
+        null,
+    });
+    setSubmitError(null);
+    setModalOpen(true);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSubmitError(null);
+    try {
+      setSubmitting(true);
+      if (editingUser) {
+        const payload = {
+          email: form.email,
+          fullName: form.fullName,
+          roleId: form.roleId,
+        };
+        if (form.password?.trim()) payload.password = form.password;
+        await updateUser(editingUser.id, payload);
+        toast.success("Cập nhật tài khoản thành công");
+      } else {
+        await createUser(form);
+        toast.success("Tạo tài khoản thành công");
+      }
+      resetForm();
+      setEditingUser(null);
+      setModalOpen(false);
+      loadUsers();
+    } catch (err) {
+      setSubmitError(err?.message || "Thao tác thất bại");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!confirming) return;
+    await updateUserStatus(confirming.id, "DISABLED");
+    setConfirming(null);
+    loadUsers();
+  };
+
   const handleToggleStatus = async (user) => {
     const nextStatus = user.status === "ACTIVE" ? "DISABLED" : "ACTIVE";
     await updateUserStatus(user.id, nextStatus);
     loadUsers();
-  };
-
-  const handleCreate = async (e) => {
-    e.preventDefault();
-    setCreateError(null);
-    try {
-      setCreating(true);
-      await createUser(form);
-      setForm({
-        username: "",
-        email: "",
-        fullName: "",
-        password: "",
-        roleId: roles[0]?.id ?? null,
-      });
-      loadUsers();
-    } catch (err) {
-      setCreateError(err?.message || "Tạo user thất bại");
-    } finally {
-      setCreating(false);
-    }
   };
 
   return (
@@ -136,86 +189,14 @@ function UserController() {
         </div>
       )}
 
-      {/* Quick create form */}
-      <div className="rounded-2xl bg-white border border-slate-100 shadow-md p-6">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 className="font-semibold text-slate-900">Tạo tài khoản mới</h2>
-            <p className="text-xs text-slate-500">
-              Admin tạo tài khoản cho annotator / reviewer / manager.
-            </p>
-          </div>
-          {creating && <span className="text-xs text-indigo-600">Đang tạo...</span>}
-        </div>
-        <form className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" onSubmit={handleCreate}>
-          <input
-            required
-            value={form.username}
-            onChange={(e) => setForm((p) => ({ ...p, username: e.target.value }))}
-            placeholder="Username"
-            className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
-          />
-          <input
-            required
-            type="email"
-            value={form.email}
-            onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
-            placeholder="Email"
-            className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
-          />
-          <input
-            required
-            value={form.fullName}
-            onChange={(e) => setForm((p) => ({ ...p, fullName: e.target.value }))}
-            placeholder="Họ tên"
-            className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
-          />
-          <input
-            required
-            type="password"
-            value={form.password}
-            onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
-            placeholder="Mật khẩu tạm"
-            className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
-          />
-          <select
-            required
-            value={form.roleId ?? ""}
-            onChange={(e) =>
-              setForm((p) => ({ ...p, roleId: e.target.value ? Number(e.target.value) : null }))
-            }
-            className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 disabled:bg-slate-50"
-            disabled={rolesLoading || !roles.length}
-          >
-            <option value="" disabled>
-              {rolesLoading ? "Äang táº£i role..." : "Chá»n role"}
-            </option>
-            {roles.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </select>
-          <button
-            type="submit"
-            disabled={creating}
-            className={`rounded-xl px-4 py-2 font-semibold text-white transition ${
-              creating ? "bg-indigo-300 cursor-not-allowed" : "bg-indigo-600 hover:bg-indigo-700"
-            }`}
-          >
-            Tạo tài khoản
-          </button>
-        </form>
-        {createError && (
-          <div className="mt-3 text-sm text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3 py-2">
-            {createError}
-          </div>
-        )}
-        {rolesError && (
-          <div className="mt-3 text-sm text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3 py-2">
-            {rolesError}
-          </div>
-        )}
+      {/* CTA create */}
+      <div className="flex justify-end">
+        <button
+          onClick={openCreate}
+          className="rounded-xl px-4 py-2 font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow"
+        >
+          + Tạo tài khoản
+        </button>
       </div>
 
       {/* Table */}
@@ -259,12 +240,24 @@ function UserController() {
                     <td className="px-4 py-3 text-slate-600">
                       {u.createdAt ? new Date(u.createdAt).toLocaleString() : "—"}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-right space-x-2">
                       <button
-                        onClick={() => handleToggleStatus(u)}
+                        onClick={() => openEdit(u)}
                         className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:text-indigo-700 transition"
                       >
-                        {active ? "Disable" : "Enable"}
+                        Sửa
+                      </button>
+                      <button
+                        onClick={() => handleToggleStatus(u)}
+                        className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:border-amber-300 hover:text-amber-700 transition"
+                      >
+                        {active ? "Vô hiệu" : "Kích hoạt"}
+                      </button>
+                      <button
+                        onClick={() => setConfirming(u)}
+                        className="rounded-lg border border-rose-200 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 transition"
+                      >
+                        Xóa
                       </button>
                     </td>
                   </tr>
@@ -279,6 +272,148 @@ function UserController() {
           )}
         </div>
       </div>
+
+      {/* Modal create/edit */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4">
+          <div className="w-full max-w-3xl rounded-2xl bg-white shadow-xl border border-slate-100">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+              <div>
+                <h3 className="text-lg font-semibold text-slate-900">
+                  {editingUser ? "Cập nhật tài khoản" : "Tạo tài khoản mới"}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {editingUser
+                    ? `Đang chỉnh sửa: ${editingUser.username}`
+                    : "Admin tạo tài khoản cho annotator / reviewer / manager."}
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  setModalOpen(false);
+                  setEditingUser(null);
+                  resetForm();
+                }}
+                className="text-slate-500 hover:text-slate-800"
+              >
+                ✕
+              </button>
+            </div>
+            <form className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 px-6 py-5" onSubmit={handleSubmit}>
+              <input
+                required
+                disabled={!!editingUser}
+                value={form.username}
+                onChange={(e) => setForm((p) => ({ ...p, username: e.target.value }))}
+                placeholder="Username"
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 disabled:bg-slate-100"
+              />
+              <input
+                required
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                placeholder="Email"
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
+              />
+              <input
+                required
+                value={form.fullName}
+                onChange={(e) => setForm((p) => ({ ...p, fullName: e.target.value }))}
+                placeholder="Họ tên"
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
+              />
+              <input
+                type="password"
+                required={!editingUser}
+                value={form.password}
+                onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
+                placeholder={editingUser ? "Để trống nếu không đổi mật khẩu" : "Mật khẩu tạm"}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
+              />
+              <select
+                required
+                value={form.roleId ?? ""}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, roleId: e.target.value ? Number(e.target.value) : null }))
+                }
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 disabled:bg-slate-50"
+                disabled={rolesLoading || !roles.length}
+              >
+                <option value="" disabled>
+                  {rolesLoading ? "Đang tải role..." : "Chọn role"}
+                </option>
+                {roles.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+              <div className="flex gap-3">
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className={`flex-1 rounded-xl px-4 py-2 font-semibold text-white transition ${
+                    submitting
+                      ? "bg-indigo-300 cursor-not-allowed"
+                      : "bg-indigo-600 hover:bg-indigo-700"
+                  }`}
+                >
+                  {editingUser ? "Lưu thay đổi" : "Tạo tài khoản"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModalOpen(false);
+                    setEditingUser(null);
+                    resetForm();
+                    setSubmitError(null);
+                  }}
+                  className="rounded-xl px-4 py-2 font-semibold border border-slate-200 text-slate-700 hover:border-indigo-300 hover:text-indigo-700 transition"
+                >
+                  Hủy
+                </button>
+              </div>
+              {submitError && (
+                <div className="md:col-span-2 lg:col-span-3 text-sm text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3 py-2">
+                  {submitError}
+                </div>
+              )}
+              {rolesError && (
+                <div className="md:col-span-2 lg:col-span-3 text-sm text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3 py-2">
+                  {rolesError}
+                </div>
+              )}
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm delete */}
+      {confirming && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4">
+          <div className="w-full max-w-md rounded-2xl bg-white shadow-xl border border-slate-100 p-6 space-y-4">
+            <h3 className="text-lg font-semibold text-slate-900">Xác nhận xoá</h3>
+            <p className="text-sm text-slate-600">
+              Bạn chắc chắn muốn vô hiệu hóa tài khoản <strong>{confirming.username}</strong>?
+            </p>
+            <div className="flex justify-end gap-3">
+              <button
+                onClick={() => setConfirming(null)}
+                className="rounded-lg px-4 py-2 text-sm font-semibold border border-slate-200 text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+              >
+                Hủy
+              </button>
+              <button
+                onClick={handleDelete}
+                className="rounded-lg px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700"
+              >
+                Vô hiệu hóa
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

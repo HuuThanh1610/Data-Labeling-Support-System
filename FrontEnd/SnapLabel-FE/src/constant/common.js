@@ -1,8 +1,9 @@
 import axios from "axios";
 
-// Fallback to local BE if env is missing to avoid undefined/404 URLs
-const envBase = import.meta.env.VITE_BASE_URL;
-export const baseURL = `${envBase || "http://localhost:8080"}/api`;
+// FE needs to hit BE at context-path "/api" plus controller prefix "/api" => "/api/api"
+// Normalize env so adding "/api" once more always points to the right place.
+const rawBase = (import.meta.env.VITE_BASE_URL || "http://localhost:8080").replace(/\/$/, "");
+export const baseURL = rawBase.endsWith("/api") ? `${rawBase}/api` : `${rawBase}/api/api`;
 
 export const apiClient = axios.create({
   baseURL,
