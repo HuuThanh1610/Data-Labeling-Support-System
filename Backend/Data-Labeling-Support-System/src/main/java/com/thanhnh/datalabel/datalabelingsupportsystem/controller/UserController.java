@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 @RestController
-@RequestMapping("/api")
+@RequestMapping()
 @RequiredArgsConstructor
 @Tag(name = "User Management", description = "User management APIs with role-based access")
 @SecurityRequirement(name = "bearerAuth")
@@ -167,6 +167,25 @@ public class UserController {
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(ApiResponse.error("Failed to update user status: " + e.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/admin/users/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Delete user", description = "Hard delete a user - ADMIN role required")
+    public ResponseEntity<ApiResponse<Void>> deleteUser(
+            @Parameter(description = "User ID")
+            @PathVariable Long id
+    ) {
+        try {
+            userService.deleteUser(id);
+            return ResponseEntity.ok(ApiResponse.success("User deleted successfully", null));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(ApiResponse.error(e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to delete user: " + e.getMessage()));
         }
     }
 
