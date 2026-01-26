@@ -1,4 +1,5 @@
 import { createSlice } from "@reduxjs/toolkit";
+
 const initialState = {
   user: null,
   token: null,
@@ -11,14 +12,14 @@ const authSlice = createSlice({
   name: "auth",
   initialState,
   reducers: {
-    loginRequest(state, action) {
+    loginRequest(state) {
       state.loading = true;
       state.error = null;
     },
     loginSuccess(state, action) {
       state.loading = false;
       state.token = action.payload.token;
-      state.user = action.payload;
+      state.user = action.payload.user ?? null;
       state.error = null;
     },
     loginFailure(state, action) {
@@ -34,6 +35,19 @@ const authSlice = createSlice({
       state.loading = false;
       state.error = null;
     },
+    restoreTokenRequest(state) {
+      state.isRestoring = true;
+    },
+    restoreTokenSuccess(state, action) {
+      state.isRestoring = false;
+      state.token = action.payload.token;
+      state.user = action.payload.user;
+    },
+    restoreTokenFailure(state) {
+      state.isRestoring = false;
+      state.token = null;
+      state.user = null;
+    },
   },
 });
 
@@ -43,5 +57,9 @@ export const {
   loginFailure,
   logoutRequest,
   logoutSuccess,
+  restoreTokenRequest,
+  restoreTokenSuccess,
+  restoreTokenFailure,
 } = authSlice.actions;
+
 export default authSlice.reducer;

@@ -1,0 +1,238 @@
+package com.thanhnh.datalabel.datalabelingsupportsystem.service;
+
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.CreateDatasetRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DatasetResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.DataItem;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.Dataset;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.Project;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DataItemRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DatasetRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class DatasetService {
+    private final DatasetRepository datasetRepository;
+    private final ProjectRepository projectRepository;
+    private final DataItemRepository dataItemRepository;
+    private final FileStorageService fileStorageService;
+
+    @Transactional
+    public DatasetResponse createDataset(Long projectId, CreateDatasetRequest request) {
+        Project project = projectRepository.findByIdAndIsDeletedFalse(projectId)
+                .orElseThrow(() -> new RuntimeException("Project not found with id: " + projectId));
+
+        Dataset dataset = new Dataset();
+        dataset.setProject(project);
+        dataset.setName(request.getName());
+        dataset.setStorageUrl(request.getStorageUrl());
+        
+        Dataset savedDataset = datasetRepository.save(dataset);
+        
+        // Handle file uploads
+        if (request.getFiles() != null && !request.getFiles().isEmpty()) {
+            for (MultipartFile file : request.getFiles()) {
+                if (!file.isEmpty()) {
+                    try {
+                        // Check if it's a ZIP file
+                        if (file.getOriginalFilename() != null && 
+                            file.getOriginalFilename().toLowerCase().endsWith(".zip")) {
+                            // Extract ZIP and create DataItems
+                            extractAndCreateDataItems(savedDataset, file);
+                        } else {
+                            // Single file upload
+                            createDataItem(savedDataset, file);
+                        }
+                    } catch (IOException e) {
+                        log.error("Error processing file: {}", file.getOriginalFilename(), e);
+                        throw new RuntimeException("Error uploading file: " + file.getOriginalFilename(), e);
+                    }
+                }
+            }
+        }
+        
+        return mapToResponse(savedDataset);
+    }
+
+    private void extractAndCreateDataItems(Dataset dataset, MultipartFile zipFile) throws IOException {
+        log.info("Extracting ZIP file: {} for dataset: {}", zipFile.getOriginalFilename(), dataset.getId());
+        
+        // Extract ZIP file
+        List<String> extractedFilePaths = fileStorageService.extractZipFile(
+            zipFile, 
+            dataset.getProject().getId().toString(), 
+            dataset.getId().toString()
+        );
+        
+        log.info("Extracted {} files from ZIP", extractedFilePaths.size());
+        
+        // Create DataItems for each extracted file
+        for (String filePath : extractedFilePaths) {
+            String fileName = filePath.substring(filePath.lastIndexOf("/") + 1);
+            
+            DataItem dataItem = new DataItem();
+            dataItem.setDataset(dataset);
+            dataItem.setFileName(fileName);
+            dataItem.setFileUrl("/api/files/" + filePath);
+            
+            // Add metadata
+            Map<String, Object> metadata = new HashMap<>();
+            metadata.put("source", "zip_upload");
+            metadata.put("originalZip", zipFile.getOriginalFilename());
+            metadata.put("uploadedAt", System.currentTimeMillis());
+            dataItem.setMetadata(metadata);
+            
+            dataItemRepository.save(dataItem);
+            log.info("Created DataItem: {}", fileName);
+        }
+    }
+
+    private void createDataItem(Dataset dataset, MultipartFile file) throws IOException {
+        log.info("Uploading single file: {} for dataset: {}", file.getOriginalFilename(), dataset.getId());
+        
+        // Save file
+        String filePath = fileStorageService.saveFile(
+            file, 
+            dataset.getProject().getId().toString(), 
+            dataset.getId().toString()
+        );
+        
+        // Create DataItem
+        DataItem dataItem = new DataItem();
+        dataItem.setDataset(dataset);
+        dataItem.setFileName(file.getOriginalFilename());
+        dataItem.setFileUrl("/api/files/" + filePath);
+        
+        // Add metadata
+        Map<String, Object> metadata = new HashMap<>();
+        metadata.put("source", "single_upload");
+        metadata.put("fileSize", file.getSize());
+        metadata.put("contentType", file.getContentType());
+        metadata.put("uploadedAt", System.currentTimeMillis());
+        dataItem.setMetadata(metadata);
+        
+        dataItemRepository.save(dataItem);
+        log.info("Created DataItem: {}", file.getOriginalFilename());
+    }
+
+    @Transactional(readOnly = true)
+    public List<DatasetResponse> getDatasetsByProject(Long projectId) {
+        return datasetRepository.findByProjectIdAndIsDeletedFalse(projectId)
+                .stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public DatasetResponse getDatasetById(Long id) {
+        Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(id)
+                .orElseThrow(() -> new RuntimeException("Dataset not found with id: " + id));
+        return mapToResponse(dataset);
+    }
+
+    @Transactional(readOnly = true)
+    public List<com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse> getDataItemsByDataset(Long datasetId) {
+        return dataItemRepository.findByDatasetIdAndIsDeletedFalse(datasetId)
+                .stream()
+                .map(this::mapDataItemToResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public DatasetResponse uploadFilesToDataset(Long datasetId, List<MultipartFile> files) {
+        Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(datasetId)
+                .orElseThrow(() -> new RuntimeException("Dataset not found with id: " + datasetId));
+        
+        log.info("=== uploadFilesToDataset called ===");
+        log.info("Dataset ID: {}", datasetId);
+        log.info("Files parameter is null? {}", files == null);
+        if (files != null) {
+            log.info("Files count: {}", files.size());
+            for (int i = 0; i < files.size(); i++) {
+                MultipartFile f = files.get(i);
+                log.info("File[{}]: name={}, size={}, isEmpty={}", 
+                    i, f.getOriginalFilename(), f.getSize(), f.isEmpty());
+            }
+        }
+        
+        if (files != null && !files.isEmpty()) {
+            for (MultipartFile file : files) {
+                if (!file.isEmpty()) {
+                    try {
+                        // Check if it's a ZIP file
+                        if (file.getOriginalFilename() != null && 
+                            file.getOriginalFilename().toLowerCase().endsWith(".zip")) {
+                            // Extract ZIP and create DataItems
+                            extractAndCreateDataItems(dataset, file);
+                        } else {
+                            // Single file upload
+                            createDataItem(dataset, file);
+                        }
+                    } catch (IOException e) {
+                        log.error("Error processing file: {}", file.getOriginalFilename(), e);
+                        throw new RuntimeException("Error uploading file: " + file.getOriginalFilename(), e);
+                    }
+                }
+            }
+        }
+        
+        return mapToResponse(dataset);
+    }
+
+    @Transactional
+    public void deleteDataset(Long id) {
+        Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(id)
+                .orElseThrow(() -> new RuntimeException("Dataset not found with id: " + id));
+        
+        // Soft delete dataset
+        dataset.setIsDeleted(true);
+        datasetRepository.save(dataset);
+        
+        // Soft delete all data items
+        List<DataItem> dataItems = dataItemRepository.findByDatasetIdAndIsDeletedFalse(id);
+        dataItems.forEach(item -> item.setIsDeleted(true));
+        dataItemRepository.saveAll(dataItems);
+        
+        // Delete physical files
+        fileStorageService.deleteDatasetFiles(
+            dataset.getProject().getId().toString(), 
+            dataset.getId().toString()
+        );
+        
+        log.info("Deleted dataset: {}", id);
+    }
+
+    private DatasetResponse mapToResponse(Dataset dataset) {
+        int itemCount = dataItemRepository.findByDatasetIdAndIsDeletedFalse(dataset.getId()).size();
+        
+        return new DatasetResponse(
+                dataset.getId(),
+                dataset.getProject().getId(),
+                dataset.getName(),
+                dataset.getStorageUrl(),
+                itemCount
+        );
+    }
+
+    private com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse mapDataItemToResponse(DataItem dataItem) {
+        return new com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse(
+                dataItem.getId(),
+                dataItem.getDataset().getId(),
+                dataItem.getFileName(),
+                dataItem.getFileUrl(),
+                dataItem.getMetadata()
+        );
+    }
+}
