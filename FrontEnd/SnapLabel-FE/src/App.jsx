@@ -8,6 +8,7 @@ import UserController from "./pages/UserController/UserControllerPage.jsx";
 import LayoutManager from "./layout/LayoutManager.jsx";
 import ManagerDashboardPage from "./pages/ManagerPage/ManagerDashboardPage.jsx";
 import ManagerProjectsPage from "./pages/ManagerPage/ManagerProjectsPage.jsx";
+import ProjectCreateWizard from "./pages/ManagerPage/ProjectCreateWizard.jsx";
 import ManagerQueuePage from "./pages/ManagerPage/ManagerQueuePage.jsx";
 import ManagerPeoplePage from "./pages/ManagerPage/ManagerPeoplePage.jsx";
 import ManagerReportsPage from "./pages/ManagerPage/ManagerReportsPage.jsx";
@@ -43,6 +44,7 @@ function App() {
           >
             <Route path="/manager/dashboard" element={<ManagerDashboardPage />} />
             <Route path="/manager/projects" element={<ManagerProjectsPage />} />
+            <Route path="/manager/projects/new" element={<ProjectCreateWizard />} />
             <Route path="/manager/queue" element={<ManagerQueuePage />} />
             <Route path="/manager/people" element={<ManagerPeoplePage />} />
             <Route path="/manager/reports" element={<ManagerReportsPage />} />
