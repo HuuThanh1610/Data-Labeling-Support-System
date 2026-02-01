@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @NoArgsConstructor
@@ -18,4 +19,9 @@ public class ProjectResponse {
     private String description;
     private ProjectStatus status;
     private LocalDateTime createdAt;
+    private LocalDateTime startDate;
+    private LocalDateTime endDate;
+    
+    // Danh sách thành viên dự án
+    private List<ProjectMemberResponse> members;
 }
