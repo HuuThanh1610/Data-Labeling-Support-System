@@ -1,10 +1,16 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.service;
 
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.CreateProjectRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.MemberRole;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectMemberRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectMemberResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Project;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectMember;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.User;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectMemberRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -17,18 +23,46 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ProjectService {
     private final ProjectRepository projectRepository;
+    private final ProjectMemberRepository projectMemberRepository;
+    private final UserRepository userRepository;
 
     @Transactional
     public ProjectResponse createProject(CreateProjectRequest request) {
-        User currentUser = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        // Lấy manager từ request hoặc current user
+        User manager;
+        if (request.getManagerId() != null) {
+            manager = userRepository.findById(request.getManagerId())
+                    .orElseThrow(() -> new RuntimeException("Manager not found with id: " + request.getManagerId()));
+        } else {
+            manager = (User) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        }
         
+        // Tạo project
         Project project = new Project();
-        project.setManager(currentUser);
+        project.setManager(manager);
         project.setName(request.getName());
         project.setDescription(request.getDescription());
         project.setStatus(request.getStatus());
+        project.setStartDate(request.getStartDate());
+        project.setEndDate(request.getEndDate());
         
         Project savedProject = projectRepository.save(project);
+        
+        // Thêm thành viên vào project
+        if (request.getMembers() != null && !request.getMembers().isEmpty()) {
+            for (ProjectMemberRequest memberRequest : request.getMembers()) {
+                User user = userRepository.findById(memberRequest.getUserId())
+                        .orElseThrow(() -> new RuntimeException("User not found with id: " + memberRequest.getUserId()));
+                
+                ProjectMember projectMember = new ProjectMember();
+                projectMember.setProject(savedProject);
+                projectMember.setUser(user);
+                projectMember.setProjectRole(memberRequest.getRole().toProjectRole());
+                
+                projectMemberRepository.save(projectMember);
+            }
+        }
+        
         return mapToResponse(savedProject);
     }
 
@@ -64,14 +98,34 @@ public class ProjectService {
     }
 
     private ProjectResponse mapToResponse(Project project) {
-        return new ProjectResponse(
-                project.getId(),
-                project.getManager().getId(),
-                project.getManager().getFullName(),
-                project.getName(),
-                project.getDescription(),
-                project.getStatus(),
-                project.getCreatedAt()
+        // Lấy danh sách thành viên
+        List<ProjectMemberResponse> members = projectMemberRepository
+                .findByProjectIdAndIsActiveTrue(project.getId())
+                .stream()
+                .map(this::mapToMemberResponse)
+                .collect(Collectors.toList());
+        
+        ProjectResponse response = new ProjectResponse();
+        response.setId(project.getId());
+        response.setManagerId(project.getManager().getId());
+        response.setManagerName(project.getManager().getFullName());
+        response.setName(project.getName());
+        response.setDescription(project.getDescription());
+        response.setStatus(project.getStatus());
+        response.setCreatedAt(project.getCreatedAt());
+        response.setStartDate(project.getStartDate());
+        response.setEndDate(project.getEndDate());
+        response.setMembers(members);
+        
+        return response;
+    }
+    
+    private ProjectMemberResponse mapToMemberResponse(ProjectMember member) {
+        return new ProjectMemberResponse(
+                member.getUser().getId(),
+                member.getUser().getFullName(),
+                member.getUser().getEmail(),
+                MemberRole.fromProjectRole(member.getProjectRole())
         );
     }
 }

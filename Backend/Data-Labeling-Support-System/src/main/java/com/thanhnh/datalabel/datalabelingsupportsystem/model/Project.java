@@ -33,6 +33,12 @@ public class Project {
     @Column(nullable = false)
     private ProjectStatus status;
 
+    @Column(name = "start_date")
+    private LocalDateTime startDate;
+
+    @Column(name = "end_date")
+    private LocalDateTime endDate;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
