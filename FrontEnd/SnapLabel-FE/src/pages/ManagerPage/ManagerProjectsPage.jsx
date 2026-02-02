@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { fetchProjectsRequest } from "../../feature/project/projectSlice";
-import ProjectWizardModal from "./components/ProjectWizardModal";
+import ProjectWizardModal from "./components/ProjectWizardModal/ProjectWizardModal";
 
 const statusColors = {
   DRAFT: "bg-slate-50 text-slate-700 border-slate-200",
@@ -48,25 +48,39 @@ function ManagerProjectsPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-slate-600">Trạng thái</span>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
-          >
-            {["ALL", "DRAFT", "ACTIVE", "ARCHIVED"].map((v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
+      <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium text-slate-600">
+              Trạng thái
+            </span>
+            <div className="flex gap-2">
+              {loading && (
+                <span className="text-xs text-emerald-700">
+                  Đang tải dữ liệu...
+                </span>
+              )}
+              {error && (
+                <span className="text-xs text-rose-700">Lỗi: {error}</span>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {["ALL", "DRAFT", "ACTIVE", "ARCHIVED"].map((status) => (
+              <button
+                key={status}
+                onClick={() => setStatusFilter(status)}
+                className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
+                  statusFilter === status
+                    ? "bg-emerald-600 text-white shadow-sm"
+                    : "bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200"
+                }`}
+              >
+                {status}
+              </button>
             ))}
-          </select>
+          </div>
         </div>
-        {loading && (
-          <span className="text-xs text-emerald-700">Đang tải dữ liệu...</span>
-        )}
-        {error && <span className="text-xs text-rose-700">Lỗi: {error}</span>}
       </div>
 
       {/* Project table */}
