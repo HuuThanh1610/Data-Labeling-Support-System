@@ -15,6 +15,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+import java.util.stream.Collectors;
+
 @Service
 @RequiredArgsConstructor
 public class UserService {
@@ -125,6 +128,16 @@ public class UserService {
         user.setStatus(status);
         User updatedUser = userRepository.save(user);
         return convertToDTO(updatedUser);
+    }
+
+    /**
+     * Get users by role names (only ACTIVE users)
+     */
+    public List<UserDTO> getUsersByRoles(List<String> roleNames) {
+        return userRepository.findByRole_NameInAndStatus(roleNames, UserStatus.ACTIVE)
+                .stream()
+                .map(this::convertToDTO)
+                .collect(Collectors.toList());
     }
     
     /**

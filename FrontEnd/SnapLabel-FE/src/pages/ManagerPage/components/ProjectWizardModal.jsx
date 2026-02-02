@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   createDataset,
   createGuideline,
   createLabel,
   createLabelSchema,
   createProject,
+  fetchAssignableUsers,
 } from "../../../feature/project/projectAPI";
 import { useDispatch } from "react-redux";
 import { fetchProjectsRequest } from "../../../feature/project/projectSlice";
@@ -28,7 +29,7 @@ const annotationTypes = [
   "LINE",
 ];
 
-const memberRoles = ["ANNOTATOR", "REVIEWER", "MANAGER"];
+const memberRoles = ["ANNOTATOR", "REVIEWER"];
 
 const StepIndicator = ({ current }) => (
   <div className="flex flex-wrap items-center gap-3">
@@ -73,11 +74,13 @@ const ProjectWizardModal = ({ open, onClose }) => {
     name: "",
     description: "",
     status: "DRAFT",
+    startDate: "",
+    endDateTime: "",
   });
 
   const [labelSchema, setLabelSchema] = useState({
     schemaName: "",
-    annotationType: "CLASSIFICATION",
+    annotationType: "BOUNDING_BOX",
     description: "",
   });
 
@@ -88,10 +91,47 @@ const ProjectWizardModal = ({ open, onClose }) => {
   const [datasets, setDatasets] = useState([{ name: "", files: [] }]);
 
   const [guidelines, setGuidelines] = useState([
-    { title: "", contentMarkdown: "", attachmentUrl: "" },
+    { title: "", contentMarkdown: "" },
   ]);
 
   const [members, setMembers] = useState([{ userId: "", role: "ANNOTATOR" }]);
+  const [assignableUsers, setAssignableUsers] = useState([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [userError, setUserError] = useState("");
+
+  const formatLocalDateTime = (date) => {
+    if (!date) return null;
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
+      date.getDate(),
+    )}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(
+      date.getSeconds(),
+    )}`;
+  };
+
+  const normalizeInputDateTime = (value) => {
+    if (!value) return null;
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return null;
+    return formatLocalDateTime(d);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const loadUsers = async () => {
+      setLoadingUsers(true);
+      setUserError("");
+      try {
+        const users = await fetchAssignableUsers();
+        setAssignableUsers(users || []);
+      } catch (err) {
+        setUserError("Không tải được danh sách Annotator/Reviewer");
+      } finally {
+        setLoadingUsers(false);
+      }
+    };
+    loadUsers();
+  }, [open]);
 
   const addRow = (setter, template) => {
     setter((prev) => [...prev, template]);
@@ -102,7 +142,12 @@ const ProjectWizardModal = ({ open, onClose }) => {
   };
 
   const canNext = useMemo(() => {
-    if (step === 0) return !!projectInfo.name && projectInfo.status;
+    if (step === 0)
+      return (
+        !!projectInfo.name &&
+        projectInfo.status &&
+        projectInfo.endDateTime
+      );
     if (step === 1)
       return !!labelSchema.schemaName && labels.every((l) => l.labelName);
     if (step === 2)
@@ -126,6 +171,8 @@ const ProjectWizardModal = ({ open, onClose }) => {
         name: projectInfo.name,
         description: projectInfo.description,
         status: projectInfo.status,
+        startDate: formatLocalDateTime(new Date()), // thời điểm bấm submit
+        endDate: normalizeInputDateTime(projectInfo.endDateTime),
         members: members
           .filter((m) => m.userId)
           .map((m) => ({
@@ -246,6 +293,32 @@ const ProjectWizardModal = ({ open, onClose }) => {
                     <option key={s}>{s}</option>
                   ))}
                 </select>
+              </div>
+              <div className="flex flex-col gap-2">
+                <label className="text-sm font-medium text-slate-700">
+                  Ngày bắt đầu <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="date"
+                  value={projectInfo.startDate}
+                  onChange={(e) =>
+                    setProjectInfo((p) => ({ ...p, startDate: e.target.value }))
+                  }
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <label className="text-sm font-medium text-slate-700">
+                  Ngày kết thúc <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="datetime-local"
+                  value={projectInfo.endDateTime}
+                  onChange={(e) =>
+                    setProjectInfo((p) => ({ ...p, endDateTime: e.target.value }))
+                  }
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
+                />
               </div>
               <div className="md:col-span-2 flex flex-col gap-2">
                 <label className="text-sm font-medium text-slate-700">
@@ -558,25 +631,6 @@ const ProjectWizardModal = ({ open, onClose }) => {
                       className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
                     />
                   </div>
-                  <div className="flex flex-col gap-1">
-                    <label className="text-xs text-slate-600">
-                      File/Link đính kèm
-                    </label>
-                    <input
-                      value={g.attachmentUrl}
-                      onChange={(e) =>
-                        setGuidelines((prev) =>
-                          prev.map((item, i) =>
-                            i === idx
-                              ? { ...item, attachmentUrl: e.target.value }
-                              : item
-                          )
-                        )
-                      }
-                      className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
-                      placeholder="URL"
-                    />
-                  </div>
                   <div className="flex items-center justify-end">
                     {guidelines.length > 1 && (
                       <button
@@ -607,62 +661,86 @@ const ProjectWizardModal = ({ open, onClose }) => {
                   + Thêm thành viên
                 </button>
               </div>
-              {members.map((m, idx) => (
-                <div
-                  key={idx}
-                  className="grid gap-3 md:grid-cols-3 rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3"
-                >
-                  <div className="flex flex-col gap-1">
-                    <label className="text-xs text-slate-600">
-                      User ID <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      value={m.userId}
-                      onChange={(e) =>
-                        setMembers((prev) =>
-                          prev.map((item, i) =>
-                            i === idx
-                              ? { ...item, userId: e.target.value }
-                              : item,
-                          ),
-                        )
-                      }
-                      className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
-                      placeholder="Nhập ID user"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <label className="text-xs text-slate-600">
-                      Vai trò <span className="text-rose-500">*</span>
-                    </label>
-                    <select
-                      value={m.role}
-                      onChange={(e) =>
-                        setMembers((prev) =>
-                          prev.map((item, i) =>
-                            i === idx ? { ...item, role: e.target.value } : item,
-                          ),
-                        )
-                      }
-                      className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
-                    >
-                      {memberRoles.map((r) => (
-                        <option key={r}>{r}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="flex items-center justify-end">
-                    {members.length > 1 && (
-                      <button
-                        onClick={() => removeRow(setMembers, idx)}
-                        className="text-xs text-rose-600 hover:underline"
+              {members.map((m, idx) => {
+                const selectedIds = members
+                  .filter((_, i) => i !== idx)
+                  .map((it) => String(it.userId));
+                const filteredUsers = assignableUsers.filter(
+                  (u) =>
+                    u.roleName === m.role && !selectedIds.includes(String(u.id)),
+                );
+                return (
+                  <div
+                    key={idx}
+                    className="grid gap-3 md:grid-cols-3 rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3"
+                  >
+                    <div className="flex flex-col gap-1">
+                      <label className="text-xs text-slate-600">
+                        Vai trò <span className="text-rose-500">*</span>
+                      </label>
+                      <select
+                        value={m.role}
+                        onChange={(e) =>
+                          setMembers((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, role: e.target.value, userId: "" } : item,
+                            ),
+                          )
+                        }
+                        className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
                       >
-                        Xóa
-                      </button>
-                    )}
+                        {memberRoles.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className="text-xs text-slate-600">
+                        Người dùng <span className="text-rose-500">*</span>
+                      </label>
+                      <select
+                        value={m.userId}
+                        onChange={(e) =>
+                          setMembers((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? { ...item, userId: e.target.value }
+                                : item,
+                            ),
+                          )
+                        }
+                        className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
+                        disabled={loadingUsers || !!userError}
+                      >
+                        <option value="">Chọn người dùng</option>
+                        {filteredUsers.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.username || u.fullName || `User ${u.id}`}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex items-center justify-end">
+                      {members.length > 1 && (
+                        <button
+                          onClick={() => removeRow(setMembers, idx)}
+                          className="text-xs text-rose-600 hover:underline"
+                        >
+                          Xóa
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
+              {loadingUsers && (
+                <p className="text-xs text-slate-500">Đang tải danh sách...</p>
+              )}
+              {userError && (
+                <p className="text-xs text-rose-500">{userError}</p>
+              )}
               <p className="text-xs text-slate-500">
                 Bạn có thể tra ID người dùng ở trang Quản lý người dùng hoặc API
                 /admin/users.
@@ -682,6 +760,10 @@ const ProjectWizardModal = ({ open, onClose }) => {
                 <div>
                   <span className="font-semibold">Trạng thái:</span>{" "}
                   {projectInfo.status}
+                </div>
+                <div>
+                  <span className="font-semibold">Thời gian:</span>{" "}
+                  {projectInfo.startDate || "—"} đến {projectInfo.endDateTime || "—"}
                 </div>
                 <div>
                   <span className="font-semibold">Mô tả:</span>{" "}
@@ -801,5 +883,3 @@ const ProjectWizardModal = ({ open, onClose }) => {
 };
 
 export default ProjectWizardModal;
-
-
