@@ -8,6 +8,7 @@ import UserController from "./pages/UserController/UserControllerPage.jsx";
 import LayoutManager from "./layout/LayoutManager.jsx";
 import ManagerDashboardPage from "./pages/ManagerPage/ManagerDashboardPage.jsx";
 import ManagerProjectsPage from "./pages/ManagerPage/ManagerProjectsPage.jsx";
+import ManagerProjectsDetailPage from "./pages/ManagerPage/ManagerProjectsDetailPage.jsx";
 import ManagerQueuePage from "./pages/ManagerPage/ManagerQueuePage.jsx";
 import ManagerPeoplePage from "./pages/ManagerPage/ManagerPeoplePage.jsx";
 import ManagerReportsPage from "./pages/ManagerPage/ManagerReportsPage.jsx";
@@ -33,16 +34,23 @@ function App() {
             <Route path="/admin/users" element={<UserController />} />
           </Route>
 
-          {/* Route dành cho MANAGER (và ADMIN xem được) */}
+          {/* Route dành cho MANAGER*/}
           <Route
             element={
-              <ProtectedRoute allowedRoles={["MANAGER", "ADMIN"]}>
+              <ProtectedRoute allowedRoles={["MANAGER"]}>
                 <LayoutManager />
               </ProtectedRoute>
             }
           >
-            <Route path="/manager/dashboard" element={<ManagerDashboardPage />} />
+            <Route
+              path="/manager/dashboard"
+              element={<ManagerDashboardPage />}
+            />
             <Route path="/manager/projects" element={<ManagerProjectsPage />} />
+            <Route
+              path="/manager/projects/:projectId"
+              element={<ManagerProjectsDetailPage />}
+            />
             <Route path="/manager/queue" element={<ManagerQueuePage />} />
             <Route path="/manager/people" element={<ManagerPeoplePage />} />
             <Route path="/manager/reports" element={<ManagerReportsPage />} />

@@ -42,3 +42,41 @@ export const createDataset = async (projectId, formData) => {
   );
   return response.data?.data || response.data;
 };
+
+// Manager: fetch assignable users (annotator + reviewer)
+export const fetchAssignableUsers = async () => {
+  const response = await apiClient().get("/manager/users");
+  return response.data?.data || response.data;
+};
+
+export const fetchProjectById = async (projectId) => {
+  const response = await apiClient().get(`/projects/${projectId}`);
+  return response.data?.data || response.data;
+};
+
+export const fetchLabelSchemasByProject = async (projectId) => {
+  const response = await apiClient().get(`/projects/${projectId}/label-schemas`);
+  return response.data?.data || response.data;
+};
+
+export const fetchLabelsBySchema = async (schemaId) => {
+  const response = await apiClient().get(`/label-schemas/${schemaId}/labels`);
+  return response.data?.data || response.data;
+};
+
+export const fetchDatasetsByProject = async (projectId) => {
+  const response = await apiClient().get(`/projects/${projectId}/datasets`);
+  return response.data?.data || response.data;
+};
+
+export const fetchGuidelinesByProject = async (projectId) => {
+  const response = await apiClient().get(`/projects/${projectId}/guidelines`);
+  return response.data?.data || response.data;
+};
+
+export const fetchDataItems = async (projectId, datasetId) => {
+  const response = await apiClient().get(
+    `/projects/${projectId}/datasets/${datasetId}/items`,
+  );
+  return response.data?.data || response.data;
+};

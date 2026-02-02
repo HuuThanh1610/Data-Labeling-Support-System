@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import { useNavigate } from "react-router-dom";
 import { fetchProjectsRequest } from "../../feature/project/projectSlice";
 import ProjectWizardModal from "./components/ProjectWizardModal";
 
@@ -11,6 +12,7 @@ const statusColors = {
 
 function ManagerProjectsPage() {
   const dispatch = useDispatch();
+  const navigate = useNavigate();
   const { projects, loading, error } = useSelector((state) => state.project);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -114,7 +116,10 @@ function ManagerProjectsPage() {
                     {p.createdAt ? new Date(p.createdAt).toLocaleString() : "—"}
                   </td>
                   <td className="px-4 py-3 space-x-2">
-                    <button className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:border-emerald-200 hover:text-emerald-700">
+                    <button
+                      onClick={() => navigate(`/manager/projects/${p.id}`)}
+                      className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:border-emerald-200 hover:text-emerald-700"
+                    >
                       Chi tiết
                     </button>
                     <button className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:border-amber-200 hover:text-amber-700">

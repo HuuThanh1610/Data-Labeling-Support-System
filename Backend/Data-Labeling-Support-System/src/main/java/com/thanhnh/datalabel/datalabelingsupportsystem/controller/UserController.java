@@ -198,4 +198,17 @@ public class UserController {
     public ResponseEntity<String> labelData() {
         return ResponseEntity.ok("Label Data");
     }
+
+    @GetMapping("/manager/users")
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
+    @Operation(summary = "Get annotators & reviewers", description = "Fetch ACTIVE users with role ANNOTATOR or REVIEWER - accessible to ADMIN and MANAGER")
+    public ResponseEntity<ApiResponse<List<UserDTO>>> getAnnotatorsAndReviewers() {
+        try {
+            List<UserDTO> users = userService.getUsersByRoles(List.of("ANNOTATOR", "REVIEWER"));
+            return ResponseEntity.ok(ApiResponse.success("Users retrieved successfully", users));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to retrieve users: " + e.getMessage()));
+        }
+    }
 }
