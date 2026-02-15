@@ -37,3 +37,13 @@ export const updateUser = async (id, payload) => {
   const response = await apiClient().put(`/admin/users/${id}`, payload);
   return response.data?.data;
 };
+
+export const importUsers = async (file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await apiClient().post("/admin/users/import", formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return response.data?.data;
+};

@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import {
   fetchUsersRequest,
   fetchRolesRequest,
   updateUserStatusRequest,
+  importUsersRequest,
 } from "../../feature/user/userSlice";
 import PopupCreateUser from "./components/PopupCreateUser";
 import PopupEditUser from "./components/PopupEditUser";
@@ -31,11 +32,12 @@ function UserController() {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
+  const importInputRef = useRef(null);
 
   // Fetch users và roles khi component mount
   useEffect(() => {
     dispatch(
-      fetchUsersRequest({ size: 50, sortBy: "createdAt", direction: "DESC" }),
+      fetchUsersRequest({ size: 50, sortBy: "createdAt", direction: "DESC" })
     );
     dispatch(fetchRolesRequest());
   }, [dispatch]);
@@ -49,7 +51,7 @@ function UserController() {
         u.username?.toLowerCase().includes(q) ||
         u.email?.toLowerCase().includes(q) ||
         u.fullName?.toLowerCase().includes(q) ||
-        u.roleName?.toLowerCase().includes(q),
+        u.roleName?.toLowerCase().includes(q)
     );
   }, [users, search]);
 
@@ -62,7 +64,7 @@ function UserController() {
     // Reload users sau khi tạo
     setTimeout(() => {
       dispatch(
-        fetchUsersRequest({ size: 50, sortBy: "createdAt", direction: "DESC" }),
+        fetchUsersRequest({ size: 50, sortBy: "createdAt", direction: "DESC" })
       );
     }, 500);
   };
@@ -78,7 +80,7 @@ function UserController() {
     // Reload users sau khi cập nhật
     setTimeout(() => {
       dispatch(
-        fetchUsersRequest({ size: 50, sortBy: "createdAt", direction: "DESC" }),
+        fetchUsersRequest({ size: 50, sortBy: "createdAt", direction: "DESC" })
       );
     }, 500);
   };
@@ -88,9 +90,21 @@ function UserController() {
     dispatch(updateUserStatusRequest({ id: user.id, status: nextStatus }));
     setTimeout(() => {
       dispatch(
-        fetchUsersRequest({ size: 50, sortBy: "createdAt", direction: "DESC" }),
+        fetchUsersRequest({ size: 50, sortBy: "createdAt", direction: "DESC" })
       );
     }, 500);
+  };
+
+  const handleClickImport = () => {
+    importInputRef.current?.click();
+  };
+
+  const handleImportFile = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    dispatch(importUsersRequest(file));
+    // reset so the same file can be re-selected if needed
+    e.target.value = "";
   };
 
   return (
@@ -120,7 +134,20 @@ function UserController() {
         </div>
       )}
 
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-3">
+        <input
+          type="file"
+          accept=".xlsx"
+          ref={importInputRef}
+          className="hidden"
+          onChange={handleImportFile}
+        />
+        <button
+          onClick={handleClickImport}
+          className="rounded-xl px-4 py-2 font-semibold text-indigo-600 border border-indigo-200 bg-white hover:bg-indigo-50 shadow"
+        >
+          Nhập từ file Excel
+        </button>
         <button
           onClick={openCreateModal}
           className="rounded-xl px-4 py-2 font-semibold text-white bg-indigo-600 hover:bg-indigo-700 shadow"

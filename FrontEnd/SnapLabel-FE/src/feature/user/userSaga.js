@@ -15,6 +15,9 @@ import {
   updateUserStatusRequest,
   updateUserStatusSuccess,
   updateUserStatusFailure,
+  importUsersRequest,
+  importUsersSuccess,
+  importUsersFailure,
 } from "./userSlice";
 
 import { toast } from "react-toastify";
@@ -24,6 +27,7 @@ import {
   createUser,
   updateUser,
   updateUserStatus,
+  importUsers,
 } from "./userAPI";
 
 function* fetchUsersSaga(action) {
@@ -101,10 +105,30 @@ function* updateUserStatusSaga(action) {
   }
 }
 
+function* importUsersSaga(action) {
+  try {
+    const result = yield call(importUsers, action.payload);
+    yield put(importUsersSuccess(result));
+    toast.success(
+      `Import thành công ${result.successCount}/${result.totalRows}. Lỗi: ${result.failureCount}`,
+    );
+    // refresh list after import
+    yield put(
+      fetchUsersRequest({ size: 50, sortBy: "createdAt", direction: "DESC" }),
+    );
+  } catch (error) {
+    const message =
+      error.response?.data?.message || error.message || "Lỗi import user";
+    yield put(importUsersFailure(message));
+    toast.error(message);
+  }
+}
+
 export function* watchUser() {
   yield takeLatest(fetchUsersRequest.type, fetchUsersSaga);
   yield takeLatest(fetchRolesRequest.type, fetchRolesSaga);
   yield takeLatest(createUserRequest.type, createUserSaga);
   yield takeLatest(updateUserRequest.type, updateUserSaga);
   yield takeLatest(updateUserStatusRequest.type, updateUserStatusSaga);
+  yield takeLatest(importUsersRequest.type, importUsersSaga);
 }

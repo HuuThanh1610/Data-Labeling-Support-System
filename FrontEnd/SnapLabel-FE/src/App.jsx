@@ -57,7 +57,7 @@ function App() {
             <Route path="/manager/settings" element={<ManagerSettingsPage />} />
           </Route>
         </Routes>
-        <ToastContainer autoClose={1500} />
+        <ToastContainer autoClose={1000} />
       </BrowserRouter>
     </>
   );
