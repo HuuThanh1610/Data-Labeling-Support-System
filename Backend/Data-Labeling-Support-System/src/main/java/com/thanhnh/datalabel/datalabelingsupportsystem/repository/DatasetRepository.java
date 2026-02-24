@@ -12,4 +12,8 @@ public interface DatasetRepository extends JpaRepository<Dataset, Long> {
     List<Dataset> findByProjectIdAndIsDeletedFalse(Long projectId);
     
     Optional<Dataset> findByIdAndIsDeletedFalse(Long id);
+    
+    List<Dataset> findByIsDeletedFalse();
+    
+    List<Dataset> findByProjectIsNullAndIsDeletedFalse();
 }

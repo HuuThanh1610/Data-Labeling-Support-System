@@ -9,7 +9,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class DatasetResponse {
     private Long id;
-    private Long projectId;
+    private Long projectId; // Can be null for independent datasets
     private String name;
     private String storageUrl;
     private Integer itemCount;
