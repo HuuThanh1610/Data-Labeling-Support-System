@@ -22,7 +22,7 @@ public class LabelingGuidelineController {
     private final LabelingGuidelineService guidelineService;
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasRole('MANAGER')")
     @Operation(summary = "Create guideline", description = "Create a new labeling guideline for a project")
     public ResponseEntity<GuidelineResponse> createGuideline(
             @PathVariable Long projectId,

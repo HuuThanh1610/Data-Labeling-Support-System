@@ -21,7 +21,7 @@ public class ProjectWizardController {
     private final ProjectWizardService projectWizardService;
 
     @PostMapping("/complete-setup")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasRole('MANAGER')")
     @Operation(
         summary = "Complete project setup in one request",
         description = "Create project with all configurations (dataset info, label schema, labels, guidelines) in a single transaction. Files should be uploaded separately after getting the dataset ID."

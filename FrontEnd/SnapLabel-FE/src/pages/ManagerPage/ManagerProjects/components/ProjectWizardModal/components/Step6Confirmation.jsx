@@ -4,53 +4,58 @@ const Step6Confirmation = ({
   projectInfo,
   labelSchema,
   labels,
-  datasets,
+  selectedDatasetIds,
+  availableDatasets,
   guidelines,
   members,
   assignableUsers,
 }) => {
+  const selectedDatasets = availableDatasets.filter((d) =>
+    selectedDatasetIds.includes(String(d.id)),
+  );
+
   return (
     <div className="space-y-4 text-sm text-slate-700">
-      <h4 className="text-base font-semibold text-slate-900">Tổng quan</h4>
+      <h4 className="text-base font-semibold text-slate-900">Tong quan</h4>
       <div className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 space-y-2">
         <div>
-          <span className="font-semibold">Tên:</span> {projectInfo.name}
+          <span className="font-semibold">Ten:</span> {projectInfo.name}
         </div>
         <div>
-          <span className="font-semibold">Trạng thái:</span>{" "}
-          {projectInfo.status}
+          <span className="font-semibold">Trang thai:</span> {projectInfo.status}
         </div>
         <div>
-          <span className="font-semibold">Thời gian:</span>{" "}
-          {projectInfo.startDate || "—"} đến {projectInfo.endDateTime || "—"}
+          <span className="font-semibold">Thoi gian:</span> {projectInfo.startDate || "-"} den {projectInfo.endDateTime || "-"}
         </div>
         <div>
-          <span className="font-semibold">Mô tả:</span>{" "}
-          {projectInfo.description || "—"}
+          <span className="font-semibold">Mo ta:</span> {projectInfo.description || "-"}
         </div>
       </div>
+
       <div className="grid gap-3 md:grid-cols-3">
         <div className="rounded-xl border border-slate-100 bg-white px-4 py-3">
           <h5 className="font-semibold text-slate-800 mb-1">Schema</h5>
-          <p>{labelSchema.schemaName || "—"}</p>
+          <p>{labelSchema.schemaName || "-"}</p>
           <p className="text-xs text-slate-500">{labelSchema.annotationType}</p>
         </div>
+
         <div className="rounded-xl border border-slate-100 bg-white px-4 py-3">
           <h5 className="font-semibold text-slate-800 mb-1">Datasets</h5>
-          {datasets.length ? (
+          {selectedDatasets.length ? (
             <ul className="space-y-1 text-xs">
-              {datasets.map((d, i) => (
-                <li key={i}>
-                  {d.name} - {d.files?.length || 0} file
+              {selectedDatasets.map((d) => (
+                <li key={d.id}>
+                  #{d.id} - {d.name} ({d.itemCount ?? 0} items)
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-slate-500">Chưa có dataset</p>
+            <p className="text-xs text-slate-500">Chua chon dataset</p>
           )}
         </div>
+
         <div className="rounded-xl border border-slate-100 bg-white px-4 py-3">
-          <h5 className="font-semibold text-slate-800 mb-1">Thành viên</h5>
+          <h5 className="font-semibold text-slate-800 mb-1">Thanh vien</h5>
           {members.length ? (
             <ul className="space-y-1 text-xs">
               {members.map((m, i) => {
@@ -68,7 +73,7 @@ const Step6Confirmation = ({
               })}
             </ul>
           ) : (
-            <p className="text-xs text-slate-500">Chưa thêm</p>
+            <p className="text-xs text-slate-500">Chua them</p>
           )}
         </div>
       </div>
@@ -82,12 +87,12 @@ const Step6Confirmation = ({
                 key={i}
                 className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold"
               >
-                {l.labelName || "Chưa đặt tên"}
+                {l.labelName || "Chua dat ten"}
               </span>
             ))}
           </div>
         ) : (
-          <p className="text-xs text-slate-500">Chưa có label</p>
+          <p className="text-xs text-slate-500">Chua co label</p>
         )}
       </div>
 
@@ -97,9 +102,7 @@ const Step6Confirmation = ({
           <div className="space-y-2">
             {guidelines.map((g, i) => (
               <div key={i} className="text-xs">
-                <p className="font-semibold text-slate-700">
-                  {g.title || "Chưa có tiêu đề"}
-                </p>
+                <p className="font-semibold text-slate-700">{g.title || "Chua co tieu de"}</p>
                 {g.contentMarkdown && (
                   <p className="text-slate-600 mt-1">{g.contentMarkdown}</p>
                 )}
@@ -107,7 +110,7 @@ const Step6Confirmation = ({
             ))}
           </div>
         ) : (
-          <p className="text-xs text-slate-500">Chưa thêm guideline</p>
+          <p className="text-xs text-slate-500">Chua them guideline</p>
         )}
       </div>
     </div>

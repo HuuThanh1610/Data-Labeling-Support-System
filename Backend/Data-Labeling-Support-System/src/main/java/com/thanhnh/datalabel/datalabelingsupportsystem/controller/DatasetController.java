@@ -22,7 +22,7 @@ public class DatasetController {
     private final DatasetService datasetService;
 
     @PostMapping(consumes = "multipart/form-data")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasRole('MANAGER')")
     @Operation(summary = "Upload dataset to project", description = "Create a new dataset and upload data items (ZIP or multiple images)")
     public ResponseEntity<DatasetResponse> createDataset(
             @PathVariable Long projectId,
@@ -71,7 +71,7 @@ public class DatasetController {
     }
 
     @PostMapping(value = "/{datasetId}/upload-files", consumes = "multipart/form-data")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasRole('MANAGER')")
     @Operation(
         summary = "Upload files to existing dataset", 
         description = "Upload files (ZIP or multiple images) to a dataset that was already created"
@@ -92,7 +92,7 @@ public class DatasetController {
     }
 
     @DeleteMapping("/{datasetId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasRole('MANAGER')")
     @Operation(summary = "Delete dataset", description = "Soft delete a dataset and all its data items")
     public ResponseEntity<Void> deleteDataset(
             @PathVariable Long projectId,

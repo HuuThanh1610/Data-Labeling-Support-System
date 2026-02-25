@@ -14,6 +14,7 @@ import ManagerQueuePage from "./pages/ManagerPage/ManagerQueuePage.jsx";
 import ManagerPeoplePage from "./pages/ManagerPage/ManagerPeoplePage.jsx";
 import ManagerReportsPage from "./pages/ManagerPage/ManagerReportsPage.jsx";
 import ManagerSettingsPage from "./pages/ManagerPage/ManagerSettingsPage.jsx";
+import ManagerDatasetsPage from "./pages/ManagerPage/ManagerDatasetsPage.jsx";
 import AnnotatorDashboardPage from "./pages/AnnotatorPage/AnnotatorDashboardPage.jsx";
 import AnnotatorTasksPage from "./pages/AnnotatorPage/AnnotatorTasks/AnnotatorTasksPage.jsx";
 import UnifiedAnnotationPage from "./pages/AnnotatorPage/UnifiedAnnotation/UnifiedAnnotationPage.jsx";
@@ -57,6 +58,7 @@ function App() {
               element={<ManagerDashboardPage />}
             />
             <Route path="/manager/projects" element={<ManagerProjectsPage />} />
+            <Route path="/manager/datasets" element={<ManagerDatasetsPage />} />
             <Route
               path="/manager/projects/:projectId"
               element={<ManagerProjectsDetailPage />}
