@@ -105,6 +105,12 @@ public class ProjectService {
                 .map(this::mapToMemberResponse)
                 .collect(Collectors.toList());
         
+        // Lấy danh sách dataset IDs
+        List<Long> datasetIds = project.getDatasets().stream()
+                .filter(dataset -> !dataset.getIsDeleted())
+                .map(dataset -> dataset.getId())
+                .collect(Collectors.toList());
+        
         ProjectResponse response = new ProjectResponse();
         response.setId(project.getId());
         response.setManagerId(project.getManager().getId());
@@ -116,6 +122,7 @@ public class ProjectService {
         response.setStartDate(project.getStartDate());
         response.setEndDate(project.getEndDate());
         response.setMembers(members);
+        response.setDatasetIds(datasetIds);
         
         return response;
     }

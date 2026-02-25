@@ -389,11 +389,16 @@ public class DataInitializer {
     
     private Dataset createDataset(Project project, String name, String storageUrl) {
         Dataset dataset = new Dataset();
-        dataset.setProject(project);
         dataset.setName(name);
         dataset.setStorageUrl(storageUrl);
         dataset.setIsDeleted(false);
+        
+        // Add to both sides of the N-N relationship
+        dataset.getProjects().add(project);
+        project.getDatasets().add(dataset);
+        
         Dataset saved = datasetRepository.save(dataset);
+        projectRepository.save(project);
         log.info("Created dataset: {} for project {}", name, project.getName());
         return saved;
     }

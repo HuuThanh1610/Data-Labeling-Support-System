@@ -35,11 +35,13 @@ public class DatasetService {
                 .orElseThrow(() -> new RuntimeException("Project not found with id: " + projectId));
 
         Dataset dataset = new Dataset();
-        dataset.setProject(project);
+        dataset.getProjects().add(project);
         dataset.setName(request.getName());
         dataset.setStorageUrl(request.getStorageUrl());
         
         Dataset savedDataset = datasetRepository.save(dataset);
+        project.getDatasets().add(savedDataset);
+        projectRepository.save(project);
         
         // Handle file uploads
         if (request.getFiles() != null && !request.getFiles().isEmpty()) {
@@ -69,10 +71,14 @@ public class DatasetService {
     private void extractAndCreateDataItems(Dataset dataset, MultipartFile zipFile) throws IOException {
         log.info("Extracting ZIP file: {} for dataset: {}", zipFile.getOriginalFilename(), dataset.getId());
         
-        // Extract ZIP file
+        // Extract ZIP file - use first project's ID if available, otherwise use "independent"
+        String projectFolder = dataset.getProjects().isEmpty() 
+            ? "independent" 
+            : dataset.getProjects().iterator().next().getId().toString();
+        
         List<String> extractedFilePaths = fileStorageService.extractZipFile(
             zipFile, 
-            dataset.getProject().getId().toString(), 
+            projectFolder, 
             dataset.getId().toString()
         );
         
@@ -102,10 +108,14 @@ public class DatasetService {
     private void createDataItem(Dataset dataset, MultipartFile file) throws IOException {
         log.info("Uploading single file: {} for dataset: {}", file.getOriginalFilename(), dataset.getId());
         
-        // Save file
+        // Save file - use first project's ID if available, otherwise use "independent"
+        String projectFolder = dataset.getProjects().isEmpty() 
+            ? "independent" 
+            : dataset.getProjects().iterator().next().getId().toString();
+        
         String filePath = fileStorageService.saveFile(
             file, 
-            dataset.getProject().getId().toString(), 
+            projectFolder, 
             dataset.getId().toString()
         );
         
@@ -206,8 +216,11 @@ public class DatasetService {
         dataItemRepository.saveAll(dataItems);
         
         // Delete physical files
+        String projectFolder = dataset.getProjects().isEmpty() 
+            ? "independent" 
+            : dataset.getProjects().iterator().next().getId().toString();
         fileStorageService.deleteDatasetFiles(
-            dataset.getProject().getId().toString(), 
+            projectFolder, 
             dataset.getId().toString()
         );
         
@@ -217,13 +230,229 @@ public class DatasetService {
     private DatasetResponse mapToResponse(Dataset dataset) {
         int itemCount = dataItemRepository.findByDatasetIdAndIsDeletedFalse(dataset.getId()).size();
         
-        return new DatasetResponse(
-                dataset.getId(),
-                dataset.getProject().getId(),
-                dataset.getName(),
-                dataset.getStorageUrl(),
-                itemCount
+        // Get all project IDs
+        List<Long> allProjectIds = dataset.getProjects().stream()
+                .filter(project -> !project.getIsDeleted())
+                .map(project -> project.getId())
+                .collect(Collectors.toList());
+        
+        // For backward compatibility, return the first project's ID if available
+        Long projectId = allProjectIds.isEmpty() ? null : allProjectIds.get(0);
+        
+        DatasetResponse response = new DatasetResponse();
+        response.setId(dataset.getId());
+        response.setProjectId(projectId);
+        response.setProjectIds(allProjectIds);
+        response.setName(dataset.getName());
+        response.setStorageUrl(dataset.getStorageUrl());
+        response.setItemCount(itemCount);
+        
+        return response;
+    }
+
+    // ========== Independent Dataset Methods ==========
+    
+    @Transactional
+    public DatasetResponse createIndependentDataset(CreateDatasetRequest request) {
+        Dataset dataset = new Dataset();
+        // Independent dataset - no projects added to the Set
+        dataset.setName(request.getName());
+        dataset.setStorageUrl(request.getStorageUrl());
+        
+        Dataset savedDataset = datasetRepository.save(dataset);
+        
+        // Handle file uploads
+        if (request.getFiles() != null && !request.getFiles().isEmpty()) {
+            for (MultipartFile file : request.getFiles()) {
+                if (!file.isEmpty()) {
+                    try {
+                        // For independent datasets, use a special folder structure
+                        if (file.getOriginalFilename() != null && 
+                            file.getOriginalFilename().toLowerCase().endsWith(".zip")) {
+                            extractAndCreateDataItemsIndependent(savedDataset, file);
+                        } else {
+                            createDataItemIndependent(savedDataset, file);
+                        }
+                    } catch (IOException e) {
+                        log.error("Error processing file: {}", file.getOriginalFilename(), e);
+                        throw new RuntimeException("Error uploading file: " + file.getOriginalFilename(), e);
+                    }
+                }
+            }
+        }
+        
+        log.info("Created independent dataset with id: {}", savedDataset.getId());
+        return mapToResponse(savedDataset);
+    }
+    
+    @Transactional(readOnly = true)
+    public List<DatasetResponse> getAllDatasets() {
+        return datasetRepository.findByIsDeletedFalse()
+                .stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+    
+    @Transactional(readOnly = true)
+    public List<DatasetResponse> getIndependentDatasets() {
+        return datasetRepository.findByProjectIsNullAndIsDeletedFalse()
+                .stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+    
+    @Transactional
+    public DatasetResponse updateDataset(Long id, com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.UpdateDatasetRequest request) {
+        Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(id)
+                .orElseThrow(() -> new RuntimeException("Dataset not found with id: " + id));
+        
+        dataset.setName(request.getName());
+        dataset.setStorageUrl(request.getStorageUrl());
+        
+        Dataset updatedDataset = datasetRepository.save(dataset);
+        log.info("Updated dataset: {}", id);
+        
+        return mapToResponse(updatedDataset);
+    }
+    
+    @Transactional
+    public DatasetResponse attachDatasetToProject(Long datasetId, Long projectId) {
+        Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(datasetId)
+                .orElseThrow(() -> new RuntimeException("Dataset not found with id: " + datasetId));
+        
+        Project project = projectRepository.findByIdAndIsDeletedFalse(projectId)
+                .orElseThrow(() -> new RuntimeException("Project not found with id: " + projectId));
+        
+        // Check if already attached
+        if (dataset.getProjects().stream().anyMatch(p -> p.getId().equals(projectId))) {
+            throw new RuntimeException("Dataset is already attached to project: " + projectId);
+        }
+        
+        // Add to both sides of the relationship
+        dataset.getProjects().add(project);
+        project.getDatasets().add(dataset);
+        
+        Dataset updatedDataset = datasetRepository.save(dataset);
+        projectRepository.save(project);
+        
+        log.info("Attached dataset {} to project {}", datasetId, projectId);
+        
+        return mapToResponse(updatedDataset);
+    }
+    
+    @Transactional
+    public DatasetResponse detachDatasetFromProject(Long datasetId, Long projectId) {
+        Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(datasetId)
+                .orElseThrow(() -> new RuntimeException("Dataset not found with id: " + datasetId));
+        
+        Project project = projectRepository.findByIdAndIsDeletedFalse(projectId)
+                .orElseThrow(() -> new RuntimeException("Project not found with id: " + projectId));
+        
+        // Check if attached
+        if (dataset.getProjects().stream().noneMatch(p -> p.getId().equals(projectId))) {
+            throw new RuntimeException("Dataset is not attached to project: " + projectId);
+        }
+        
+        // Remove from both sides of the relationship
+        dataset.getProjects().removeIf(p -> p.getId().equals(projectId));
+        project.getDatasets().removeIf(d -> d.getId().equals(datasetId));
+        
+        Dataset updatedDataset = datasetRepository.save(dataset);
+        projectRepository.save(project);
+        
+        log.info("Detached dataset {} from project {}", datasetId, projectId);
+        
+        return mapToResponse(updatedDataset);
+    }
+    
+    @Transactional
+    public DatasetResponse uploadFilesToIndependentDataset(Long datasetId, List<MultipartFile> files) {
+        Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(datasetId)
+                .orElseThrow(() -> new RuntimeException("Dataset not found with id: " + datasetId));
+        
+        if (!dataset.getProjects().isEmpty()) {
+            throw new RuntimeException("This dataset is attached to a project. Use project-specific upload endpoint.");
+        }
+        
+        log.info("=== uploadFilesToIndependentDataset called ===");
+        log.info("Dataset ID: {}", datasetId);
+        
+        if (files != null && !files.isEmpty()) {
+            for (MultipartFile file : files) {
+                if (!file.isEmpty()) {
+                    try {
+                        if (file.getOriginalFilename() != null && 
+                            file.getOriginalFilename().toLowerCase().endsWith(".zip")) {
+                            extractAndCreateDataItemsIndependent(dataset, file);
+                        } else {
+                            createDataItemIndependent(dataset, file);
+                        }
+                    } catch (IOException e) {
+                        log.error("Error processing file: {}", file.getOriginalFilename(), e);
+                        throw new RuntimeException("Error uploading file: " + file.getOriginalFilename(), e);
+                    }
+                }
+            }
+        }
+        
+        return mapToResponse(dataset);
+    }
+    
+    private void extractAndCreateDataItemsIndependent(Dataset dataset, MultipartFile zipFile) throws IOException {
+        log.info("Extracting ZIP file: {} for independent dataset: {}", zipFile.getOriginalFilename(), dataset.getId());
+        
+        // For independent datasets, use "independent" as the project folder
+        List<String> extractedFilePaths = fileStorageService.extractZipFile(
+            zipFile, 
+            "independent", 
+            dataset.getId().toString()
         );
+        
+        log.info("Extracted {} files from ZIP", extractedFilePaths.size());
+        
+        for (String filePath : extractedFilePaths) {
+            String fileName = filePath.substring(filePath.lastIndexOf("/") + 1);
+            
+            DataItem dataItem = new DataItem();
+            dataItem.setDataset(dataset);
+            dataItem.setFileName(fileName);
+            dataItem.setFileUrl("/api/files/" + filePath);
+            
+            Map<String, Object> metadata = new HashMap<>();
+            metadata.put("source", "zip_upload");
+            metadata.put("originalZip", zipFile.getOriginalFilename());
+            metadata.put("uploadedAt", System.currentTimeMillis());
+            dataItem.setMetadata(metadata);
+            
+            dataItemRepository.save(dataItem);
+            log.info("Created DataItem: {}", fileName);
+        }
+    }
+    
+    private void createDataItemIndependent(Dataset dataset, MultipartFile file) throws IOException {
+        log.info("Uploading single file: {} for independent dataset: {}", file.getOriginalFilename(), dataset.getId());
+        
+        // For independent datasets, use "independent" as the project folder
+        String filePath = fileStorageService.saveFile(
+            file, 
+            "independent", 
+            dataset.getId().toString()
+        );
+        
+        DataItem dataItem = new DataItem();
+        dataItem.setDataset(dataset);
+        dataItem.setFileName(file.getOriginalFilename());
+        dataItem.setFileUrl("/api/files/" + filePath);
+        
+        Map<String, Object> metadata = new HashMap<>();
+        metadata.put("source", "single_upload");
+        metadata.put("fileSize", file.getSize());
+        metadata.put("contentType", file.getContentType());
+        metadata.put("uploadedAt", System.currentTimeMillis());
+        dataItem.setMetadata(metadata);
+        
+        dataItemRepository.save(dataItem);
+        log.info("Created DataItem: {}", file.getOriginalFilename());
     }
 
     private com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse mapDataItemToResponse(DataItem dataItem) {
