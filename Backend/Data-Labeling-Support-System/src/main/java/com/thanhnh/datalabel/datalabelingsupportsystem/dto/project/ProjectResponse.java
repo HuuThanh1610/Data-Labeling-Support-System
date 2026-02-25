@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Data
@@ -24,4 +25,7 @@ public class ProjectResponse {
     
     // Danh sách thành viên dự án
     private List<ProjectMemberResponse> members;
+    
+    // Danh sách dataset IDs
+    private List<Long> datasetIds = new ArrayList<>();
 }
