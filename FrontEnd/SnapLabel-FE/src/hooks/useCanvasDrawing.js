@@ -10,8 +10,6 @@ export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
     (pointer) => {
       if (!fabricCanvas) return;
 
-      console.log("📍 Adding drawing point:", pointer);
-
       const newPoints = [...drawingPoints, pointer];
       setDrawingPoints(newPoints);
 
@@ -65,12 +63,7 @@ export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
 
   // Complete the current drawing
   const completeDrawing = useCallback(() => {
-    if (!fabricCanvas || drawingPoints.length < 3) {
-      console.warn("⚠️ Need at least 3 points to complete drawing");
-      return;
-    }
-
-    console.log("✅ Completing drawing with", drawingPoints.length, "points");
+    if (!fabricCanvas || drawingPoints.length < 3) return;
 
     try {
       // Calculate bounding box from points
@@ -93,7 +86,6 @@ export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
         onBoxCreate(left, top, width, height);
       }
     } catch (error) {
-      console.error("❌ Error completing drawing:", error);
       clearDrawing();
     }
   }, [fabricCanvas, drawingPoints, onBoxCreate]);
@@ -101,8 +93,6 @@ export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
   // Clear current drawing
   const clearDrawing = useCallback(() => {
     if (!fabricCanvas) return;
-
-    console.log("🧹 Clearing drawing");
 
     // Remove temporary objects
     const objectsToRemove = fabricCanvas
