@@ -20,8 +20,6 @@ export const useCanvasInitialization = (
   useEffect(() => {
     if (!canvasRef?.current) return;
 
-    console.log("🎨 Initializing Fabric.js canvas");
-
     const canvas = new fabric.Canvas(canvasRef.current, {
       selection: true,
       preserveObjectStacking: true,
@@ -31,7 +29,6 @@ export const useCanvasInitialization = (
     setFabricCanvas(canvas);
 
     return () => {
-      console.log("🧹 Cleaning up canvas");
       canvas.dispose();
     };
   }, [canvasRef]);
@@ -40,7 +37,6 @@ export const useCanvasInitialization = (
   useEffect(() => {
     if (!fabricCanvas || !imageUrl) return;
 
-    console.log("🖼️ Loading image:", imageUrl);
     setIsReady(false);
 
     fabric.Image.fromURL(
@@ -88,14 +84,7 @@ export const useCanvasInitialization = (
           });
 
           setIsReady(true);
-          console.log("✅ Image loaded successfully", {
-            original: { width: imgWidth, height: imgHeight },
-            scaled: { width: imgWidth * scale, height: imgHeight * scale },
-            scale,
-          });
-        } catch (error) {
-          console.error("❌ Error loading image:", error);
-        }
+        } catch (error) {}
       },
       { crossOrigin: "anonymous" },
     );
