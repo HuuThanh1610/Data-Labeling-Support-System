@@ -39,7 +39,7 @@ public class AnnotationTaskService {
         Dataset dataset = datasetRepository.findById(request.getDatasetId())
                 .orElseThrow(() -> new IllegalArgumentException("Dataset not found: " + request.getDatasetId()));
 
-        if (!dataset.getProject().getId().equals(request.getProjectId())) {
+        if (dataset.getProjects().stream().noneMatch(p -> p.getId().equals(request.getProjectId()))) {
             throw new IllegalArgumentException("Dataset does not belong to this project");
         }
 
@@ -118,9 +118,12 @@ public class AnnotationTaskService {
         Dataset dataset = datasetRepository.findById(datasetId)
                 .orElseThrow(() -> new IllegalArgumentException("Dataset not found: " + datasetId));
 
-        verifyProjectAccess(dataset.getProject().getId(), userId);
-
         List<AnnotationTask> tasks = annotationTaskRepository.findByDatasetId(datasetId);
+        
+        // Verify user has access to at least one project that uses this dataset
+        if (!tasks.isEmpty()) {
+            verifyProjectAccess(tasks.get(0).getProject().getId(), userId);
+        }
 
         return tasks.stream()
                 .map(this::mapToTaskResponse)

@@ -125,7 +125,7 @@ public class ReviewService {
                 .orElseThrow(() -> new IllegalArgumentException("Annotation not found: " + request.getAnnotationId()));
 
         // Get project ID from annotation
-        Long projectId = annotation.getDataItem().getDataset().getProject().getId();
+        Long projectId = annotation.getTask().getProject().getId();
 
         // Verify user is a reviewer in the project
         verifyProjectMember(projectId, userId, ProjectRole.REVIEWER);
@@ -172,7 +172,7 @@ public class ReviewService {
                 .orElseThrow(() -> new IllegalArgumentException("Annotation not found: " + annotationId));
 
         // Verify user has access to this project
-        Long projectId = annotation.getDataItem().getDataset().getProject().getId();
+        Long projectId = annotation.getTask().getProject().getId();
         verifyProjectAccess(projectId, userId);
 
         // Get all reviews for this annotation
@@ -211,7 +211,7 @@ public class ReviewService {
         // Get all reviews by this user for this project
         List<Review> reviews = reviewRepository.findByReviewerId(userId)
                 .stream()
-                .filter(r -> r.getAnnotation().getDataItem().getDataset().getProject().getId().equals(projectId))
+                .filter(r -> r.getAnnotation().getTask().getProject().getId().equals(projectId))
                 .collect(Collectors.toList());
 
         return reviews.stream()
@@ -354,8 +354,8 @@ public class ReviewService {
                 .resultData(annotation.getResultData())
                 .timeSpentSeconds(annotation.getTimeSpentSeconds())
                 .annotatedAt(annotation.getCreatedAt())
-                .projectId(annotation.getDataItem().getDataset().getProject().getId())
-                .projectName(annotation.getDataItem().getDataset().getProject().getName())
+                .projectId(annotation.getTask().getProject().getId())
+                .projectName(annotation.getTask().getProject().getName())
                 .build();
     }
 

@@ -42,7 +42,7 @@ public class AnnotationService {
         Dataset dataset = datasetRepository.findById(datasetId)
                 .orElseThrow(() -> new IllegalArgumentException("Dataset not found: " + datasetId));
 
-        if (!dataset.getProject().getId().equals(projectId)) {
+        if (dataset.getProjects().stream().noneMatch(p -> p.getId().equals(projectId))) {
             throw new IllegalArgumentException("Dataset does not belong to this project");
         }
 
@@ -87,7 +87,7 @@ public class AnnotationService {
         Dataset dataset = datasetRepository.findById(datasetId)
                 .orElseThrow(() -> new IllegalArgumentException("Dataset not found: " + datasetId));
 
-        if (!dataset.getProject().getId().equals(projectId)) {
+        if (dataset.getProjects().stream().noneMatch(p -> p.getId().equals(projectId))) {
             throw new IllegalArgumentException("Dataset does not belong to this project");
         }
 
@@ -126,7 +126,7 @@ public class AnnotationService {
                 .orElseThrow(() -> new IllegalArgumentException("Data item not found: " + request.getDataItemId()));
 
         // Verify dataset belongs to project
-        if (!dataItem.getDataset().getProject().getId().equals(projectId)) {
+        if (dataItem.getDataset().getProjects().stream().noneMatch(p -> p.getId().equals(projectId))) {
             throw new IllegalArgumentException("Data item does not belong to this project");
         }
 
@@ -187,7 +187,7 @@ public class AnnotationService {
                 .orElseThrow(() -> new IllegalArgumentException("Annotation not found: " + annotationId));
 
         // Verify user has access to this annotation
-        Long projectId = annotation.getDataItem().getDataset().getProject().getId();
+        Long projectId = annotation.getTask().getProject().getId();
         verifyProjectAccess(projectId, userId);
 
         return mapToAnnotationResponse(annotation);
@@ -204,7 +204,7 @@ public class AnnotationService {
         // Get all annotations by this user for this project
         List<Annotation> allAnnotations = annotationRepository.findByAnnotatorId(userId)
                 .stream()
-                .filter(a -> a.getDataItem().getDataset().getProject().getId().equals(projectId))
+                .filter(a -> a.getTask().getProject().getId().equals(projectId))
                 .collect(Collectors.toList());
 
         // Apply pagination manually
@@ -229,7 +229,7 @@ public class AnnotationService {
         // Get all annotations by this user for this project
         List<Annotation> annotations = annotationRepository.findByAnnotatorId(userId)
                 .stream()
-                .filter(a -> a.getDataItem().getDataset().getProject().getId().equals(projectId))
+                .filter(a -> a.getTask().getProject().getId().equals(projectId))
                 .collect(Collectors.toList());
 
         return annotations.stream()
