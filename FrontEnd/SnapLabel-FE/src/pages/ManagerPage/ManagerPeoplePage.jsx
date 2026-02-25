@@ -49,7 +49,7 @@ const ProgressBar = ({ value, color }) => {
   return (
     <div className="h-2 w-full rounded-full bg-slate-100">
       <div
-        className={`h-2 rounded-full bg-gradient-to-r ${
+        className={`h-2 rounded-full bg-linear-to-r ${
           colors[color] || colors.emerald
         }`}
         style={{ width: `${value}%` }}

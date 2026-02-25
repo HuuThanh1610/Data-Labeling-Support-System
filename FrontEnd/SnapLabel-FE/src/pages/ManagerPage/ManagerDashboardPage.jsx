@@ -43,7 +43,7 @@ const colorMap = {
 const ProgressBar = ({ value, color = "emerald" }) => (
   <div className="h-2 w-full rounded-full bg-slate-100">
     <div
-      className={`h-2 rounded-full bg-gradient-to-r ${
+      className={`h-2 rounded-full bg-linear-to-r ${
         colorMap[color] || colorMap.emerald
       }`}
       style={{ width: `${value}%` }}
@@ -207,7 +207,7 @@ function ManagerDashboardPage() {
               </span>
               <TrendTag value={item.trend} />
             </div>
-            <div className="mt-3 h-1 rounded-full bg-gradient-to-r from-emerald-100 via-sky-100 to-slate-100" />
+            <div className="mt-3 h-1 rounded-full bg-linear-to-r from-emerald-100 via-sky-100 to-slate-100" />
           </div>
         ))}
       </div>
@@ -224,7 +224,7 @@ function ManagerDashboardPage() {
             </div>
             <span className="text-xs font-semibold text-slate-600">Sample</span>
           </div>
-          <div className="mt-4 h-44 rounded-xl bg-gradient-to-b from-emerald-50 to-white border border-emerald-100 p-4">
+          <div className="mt-4 h-44 rounded-xl bg-linear-to-b from-emerald-50 to-white border border-emerald-100 p-4">
             <div className="flex h-full items-end gap-2">
               {productionTrend.map((v, idx) => (
                 <div key={idx} className="flex-1">
