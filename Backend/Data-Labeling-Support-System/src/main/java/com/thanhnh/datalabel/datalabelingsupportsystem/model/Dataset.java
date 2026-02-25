@@ -6,6 +6,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.HashSet;
+import java.util.Set;
+
 @Entity
 @Table(name = "datasets")
 @Getter
@@ -17,9 +20,8 @@ public class Dataset {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "project_id", nullable = true)
-    private Project project;
+    @ManyToMany(mappedBy = "datasets", fetch = FetchType.LAZY)
+    private Set<Project> projects = new HashSet<>();
 
     @Column(nullable = false)
     private String name;

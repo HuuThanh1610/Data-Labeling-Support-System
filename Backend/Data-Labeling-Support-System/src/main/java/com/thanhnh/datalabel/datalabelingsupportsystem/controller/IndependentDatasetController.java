@@ -86,6 +86,16 @@ public class IndependentDatasetController {
         return ResponseEntity.ok(response);
     }
 
+    @DeleteMapping("/{id}/detach-from-project/{projectId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(summary = "Detach dataset from project", description = "Detach a dataset from a specific project")
+    public ResponseEntity<DatasetResponse> detachDatasetFromProject(
+            @PathVariable Long id,
+            @PathVariable Long projectId) {
+        DatasetResponse response = datasetService.detachDatasetFromProject(id, projectId);
+        return ResponseEntity.ok(response);
+    }
+
     @PostMapping(value = "/{id}/upload-files", consumes = "multipart/form-data")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(
