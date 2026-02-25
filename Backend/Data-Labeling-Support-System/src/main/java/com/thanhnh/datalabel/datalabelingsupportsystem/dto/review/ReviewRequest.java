@@ -1,0 +1,20 @@
+package com.thanhnh.datalabel.datalabelingsupportsystem.dto.review;
+
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewStatus;
+import jakarta.validation.constraints.NotNull;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class ReviewRequest {
+    @NotNull(message = "Annotation ID is required")
+    private Long annotationId;
+
+    @NotNull(message = "Review status is required")
+    private ReviewStatus status;
+
+    private String comment;
+}
