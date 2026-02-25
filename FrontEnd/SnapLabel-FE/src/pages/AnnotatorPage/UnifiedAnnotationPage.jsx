@@ -131,23 +131,23 @@ const UnifiedAnnotationPage = () => {
     const mockLabelSchema = [
       {
         id: 1,
-        name: "Object Type",
+        name: "Loại đối tượng",
         type: "single_select",
         labels: [
-          { id: 1, name: "Person", color: "#FF5722" },
-          { id: 2, name: "Car", color: "#2196F3" },
-          { id: 3, name: "Bicycle", color: "#4CAF50" },
-          { id: 4, name: "Animal", color: "#FF9800" },
+          { id: 1, name: "Người", color: "#FF5722" },
+          { id: 2, name: "Ô tô", color: "#2196F3" },
+          { id: 3, name: "Xe đạp", color: "#4CAF50" },
+          { id: 4, name: "Động vật", color: "#FF9800" },
         ],
       },
       {
         id: 2,
-        name: "Quality",
+        name: "Chất lượng",
         type: "single_select",
         labels: [
-          { id: 5, name: "Good", color: "#4CAF50" },
-          { id: 6, name: "Fair", color: "#FF9800" },
-          { id: 7, name: "Poor", color: "#F44336" },
+          { id: 5, name: "Tốt", color: "#4CAF50" },
+          { id: 6, name: "Trung bình", color: "#FF9800" },
+          { id: 7, name: "Kém", color: "#F44336" },
         ],
       },
     ];
@@ -348,7 +348,7 @@ const UnifiedAnnotationPage = () => {
       <div className="flex items-center justify-center h-screen">
         <div className="text-center">
           <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-500 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Loading annotation task...</p>
+          <p className="mt-4 text-gray-600">Đang tải task gán nhãn...</p>
         </div>
       </div>
     );
@@ -375,10 +375,10 @@ const UnifiedAnnotationPage = () => {
               onClick={() => navigate("/annotator/tasks")}
               className="text-gray-600 hover:text-gray-900"
             >
-              ← Back to Tasks
+              ← Quay lại danh sách task
             </button>
             <h1 className="text-xl font-semibold text-gray-900">
-              Annotation Task #{taskId}
+              Task gán nhãn #{taskId}
             </h1>
           </div>
           <div className="flex items-center space-x-4">
@@ -410,14 +410,14 @@ const UnifiedAnnotationPage = () => {
                   disabled={currentItemIndex === 0}
                   className="px-3 py-1 bg-gray-100 text-gray-600 rounded hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  ← Previous
+                  ← Trước
                 </button>
                 <button
                   onClick={handleNextItem}
                   disabled={currentItemIndex === dataItems.length - 1}
                   className="px-3 py-1 bg-gray-100 text-gray-600 rounded hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Next →
+                  Tiếp →
                 </button>
               </div>
             </div>
@@ -475,7 +475,7 @@ const UnifiedAnnotationPage = () => {
             <div className="flex justify-between items-center">
               <div className="flex items-center space-x-4">
                 <span className="text-sm text-gray-600">
-                  Item {currentItemIndex + 1} of {dataItems.length}
+                  Ảnh {currentItemIndex + 1} / {dataItems.length}
                 </span>
               </div>
               <div className="flex space-x-3">
@@ -484,7 +484,7 @@ const UnifiedAnnotationPage = () => {
                     onClick={handleClearSelection}
                     className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200"
                   >
-                    Clear Selection
+                    Xóa lựa chọn
                   </button>
                 )}
                 <button
@@ -492,7 +492,7 @@ const UnifiedAnnotationPage = () => {
                   disabled={!annotationType}
                   className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Submit & Next
+                  Nộp & Tiếp theo
                 </button>
               </div>
             </div>
@@ -504,7 +504,7 @@ const UnifiedAnnotationPage = () => {
           {/* Annotation Type Selector - Always visible */}
           <div className="border-b border-gray-200 p-4">
             <h3 className="text-lg font-medium text-gray-900 mb-4">
-              Choose Annotation Type
+              Chọn kiểu gán nhãn
             </h3>
 
             <div className="space-y-2">
@@ -521,9 +521,9 @@ const UnifiedAnnotationPage = () => {
                   className="mr-3"
                 />
                 <div>
-                  <div className="font-medium">Classification</div>
+                  <div className="font-medium">Phân loại ảnh</div>
                   <div className="text-sm text-gray-500">
-                    Assign labels to entire image
+                    Gán nhãn cho toàn bộ ảnh
                   </div>
                 </div>
               </label>
@@ -540,9 +540,9 @@ const UnifiedAnnotationPage = () => {
                   className="mr-3"
                 />
                 <div>
-                  <div className="font-medium">Object Detection</div>
+                  <div className="font-medium">Phát hiện đối tượng</div>
                   <div className="text-sm text-gray-500">
-                    Draw bounding boxes around objects
+                    Vẽ khung bao quanh đối tượng trong ảnh
                   </div>
                 </div>
               </label>
@@ -553,7 +553,7 @@ const UnifiedAnnotationPage = () => {
           {annotationType === "classification" && (
             <div className="flex-1 p-4 overflow-auto">
               <h3 className="text-lg font-medium text-gray-900 mb-4">
-                Select Labels
+                Chọn nhãn
               </h3>
               <div className="space-y-6">
                 {labelSchema.map((schema) => (
@@ -599,7 +599,7 @@ const UnifiedAnnotationPage = () => {
           {annotationType === "bounding_box" && (
             <div className="flex-1 p-4 overflow-auto">
               <h3 className="text-lg font-medium text-gray-900 mb-4">
-                Object Detection
+                Phát hiện đối tượng
               </h3>
 
               {/* Current Boxes */}
@@ -613,7 +613,7 @@ const UnifiedAnnotationPage = () => {
               {/* Available Labels for Bounding Boxes */}
               <div className="mt-6">
                 <h4 className="font-medium text-gray-700 mb-2">
-                  Available Labels
+                  Nhãn có sẵn
                 </h4>
                 <div className="space-y-2">
                   {labelSchema.map((schema) => (

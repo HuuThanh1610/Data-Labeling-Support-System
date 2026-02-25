@@ -24,7 +24,7 @@ const TasksPage = () => {
         dueDate: "2026-02-28",
         priority: "high",
         status: "in_progress",
-        description: "Classify animals in natural habitat images",
+        description: "Phân loại động vật trong các ảnh môi trường tự nhiên",
       },
       {
         id: 2,
@@ -36,7 +36,7 @@ const TasksPage = () => {
         dueDate: "2026-03-05",
         priority: "medium",
         status: "pending",
-        description: "Identify abnormalities in chest X-rays",
+        description: "Xác định bất thường trong ảnh X-quang ngực",
       },
       {
         id: 3,
@@ -48,7 +48,7 @@ const TasksPage = () => {
         dueDate: "2026-02-20",
         priority: "low",
         status: "completed",
-        description: "Categorize legal documents by type",
+        description: "Phân loại tài liệu pháp lý theo từng loại",
       },
       {
         id: 4,
@@ -60,7 +60,7 @@ const TasksPage = () => {
         dueDate: "2026-03-01",
         priority: "high",
         status: "in_progress",
-        description: "Analyze customer sentiment in product reviews",
+        description: "Phân tích cảm xúc khách hàng qua đánh giá sản phẩm",
       },
       {
         id: 5,
@@ -72,7 +72,7 @@ const TasksPage = () => {
         dueDate: "2026-03-10",
         priority: "medium",
         status: "pending",
-        description: "Detect and label vehicles in traffic scenarios",
+        description: "Phát hiện và gán nhãn phương tiện giao thông trong ảnh",
       },
     ];
     setTasks(mockTasks);
@@ -187,7 +187,7 @@ const TasksPage = () => {
       <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-100">
         <div className="flex items-start justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-slate-800 mb-1">My Tasks</h1>
+            <h1 className="text-2xl font-bold text-slate-800 mb-1">Danh sách task</h1>
             <p className="text-slate-500 text-sm">
               Quản lý và theo dõi tiến độ các task được giao.
             </p>
@@ -299,8 +299,8 @@ const TasksPage = () => {
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-4 text-sm text-slate-600">
                   <span>📁 {task.itemsCount} items</span>
-                  <span>✅ {task.completedItems} completed</span>
-                  <span>📅 Assigned: {task.assignedDate}</span>
+                  <span>✅ {task.completedItems} hoàn thành</span>
+                  <span>📅 Ngày giao: {task.assignedDate}</span>
                 </div>
               </div>
 

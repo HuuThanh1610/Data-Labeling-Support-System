@@ -18,6 +18,11 @@ import AnnotatorDashboardPage from "./pages/AnnotatorPage/AnnotatorDashboardPage
 import AnnotatorTasksPage from "./pages/AnnotatorPage/AnnotatorTasksPage.jsx";
 import UnifiedAnnotationPage from "./pages/AnnotatorPage/UnifiedAnnotationPage.jsx";
 import GuidelinesPage from "./pages/AnnotatorPage/GuidelinesPage.jsx";
+import LayoutReviewer from "./layout/LayoutReviewer.jsx";
+import ReviewerDashboardPage from "./pages/ReviewerPage/ReviewerDashboardPage.jsx";
+import ReviewerQueuePage from "./pages/ReviewerPage/ReviewerQueuePage.jsx";
+import ReviewDetailPage from "./pages/ReviewerPage/ReviewDetailPage.jsx";
+import ReviewerGuidelinesPage from "./pages/ReviewerPage/ReviewerGuidelinesPage.jsx";
 import { ToastContainer } from "react-toastify";
 
 function App() {
@@ -80,6 +85,29 @@ function App() {
               element={<UnifiedAnnotationPage />}
             />
             <Route path="/annotator/guidelines" element={<GuidelinesPage />} />
+          </Route>
+
+          {/* Route dành cho REVIEWER */}
+          <Route
+            element={
+              <ProtectedRoute allowedRoles={["REVIEWER"]}>
+                <LayoutReviewer />
+              </ProtectedRoute>
+            }
+          >
+            <Route
+              path="/reviewer/dashboard"
+              element={<ReviewerDashboardPage />}
+            />
+            <Route path="/reviewer/queue" element={<ReviewerQueuePage />} />
+            <Route
+              path="/reviewer/review/:taskId"
+              element={<ReviewDetailPage />}
+            />
+            <Route
+              path="/reviewer/guidelines"
+              element={<ReviewerGuidelinesPage />}
+            />
           </Route>
         </Routes>
         <ToastContainer autoClose={1000} />

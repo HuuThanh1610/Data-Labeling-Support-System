@@ -5,11 +5,11 @@ const DrawingInstructions = ({ isDrawing }) => {
     <div className="mt-2 text-xs text-slate-500 text-center space-y-1">
       <div>
         {isDrawing
-          ? "Click 4 points to create bounding box • Esc to cancel"
-          : "Click box to select • Delete key to remove"}
+          ? "Nhấp 4 điểm để tạo khung • Esc để huỷ"
+          : "Nhấp vào khung để chọn • Delete để xoá"}
       </div>
       <div className="text-[10px] text-slate-400">
-        Hold Space: Scroll to zoom • Drag to pan
+        Giữ Space + Kéo để di chuyển • Cuộn để zoom
       </div>
     </div>
   );

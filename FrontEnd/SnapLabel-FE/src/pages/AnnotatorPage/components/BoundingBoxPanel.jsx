@@ -35,7 +35,7 @@ const BoundingBoxPanel = ({
   return (
     <div>
       <h4 className="font-medium text-gray-700 mb-2">
-        Bounding Boxes ({currentItemBoxes.length})
+        Danh sách khung ({currentItemBoxes.length})
       </h4>
       <div className="space-y-2">
         {currentItemBoxes.map((box, index) => {
@@ -52,7 +52,7 @@ const BoundingBoxPanel = ({
                   <div
                     className="w-4 h-4 rounded border flex-shrink-0"
                     style={{ backgroundColor: boxColor }}
-                    title={`Box color: ${boxColor}`}
+                    title={`Màu khung: ${boxColor}`}
                   ></div>
 
                   {/* Editable box name */}
@@ -69,7 +69,7 @@ const BoundingBoxPanel = ({
                 <button
                   onClick={() => onDeleteBox(box.id)}
                   className="text-red-500 hover:text-red-700 text-sm ml-2 px-2 py-1 flex-shrink-0"
-                  title="Delete box"
+                  title="Xoá khung"
                 >
                   ✕
                 </button>

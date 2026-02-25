@@ -7,27 +7,27 @@ const DrawingControls = ({ onZoomIn, onZoomOut, onResetZoom }) => {
         <button
           onClick={onZoomIn}
           className="px-3 py-1 bg-white shadow rounded text-sm hover:bg-slate-50 font-bold"
-          title="Zoom In"
+          title="Phóng to"
         >
           +
         </button>
         <button
           onClick={onZoomOut}
           className="px-3 py-1 bg-white shadow rounded text-sm hover:bg-slate-50 font-bold"
-          title="Zoom Out"
+          title="Thu nhỏ"
         >
           −
         </button>
         <button
           onClick={onResetZoom}
           className="px-3 py-1 bg-white shadow rounded text-sm hover:bg-slate-50"
-          title="Reset Zoom"
+          title="Đặt lại zoom"
         >
-          Reset
+          Đặt lại
         </button>
       </div>
       <div className="bg-white shadow rounded px-2 py-1 text-xs text-gray-600">
-        <div>🖱️ Space + Drag to pan</div>
+        <div>🖱️ Space + Kéo để di chuyển</div>
       </div>
     </div>
   );

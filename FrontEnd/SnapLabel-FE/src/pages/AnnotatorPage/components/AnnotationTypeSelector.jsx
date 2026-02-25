@@ -7,32 +7,32 @@ const AnnotationTypeSelector = ({ task, onStartTask }) => {
   const annotationTypes = [
     {
       id: "unified",
-      name: "Unified Annotation",
-      description: "Choose annotation type within the interface",
+      name: "Gán nhãn tổng hợp",
+      description: "Chọn kiểu gán nhãn trong giao diện",
       icon: "🖼️",
       route: `/annotator/annotation/${task?.id || 1}`,
       color: "indigo",
     },
     {
       id: "classification",
-      name: "Image Classification",
-      description: "Assign labels to entire images",
+      name: "Phân loại ảnh",
+      description: "Gán nhãn cho toàn bộ ảnh",
       icon: "🏷️",
       route: "/annotator/annotation",
       color: "blue",
     },
     {
       id: "bounding_box",
-      name: "Object Detection",
-      description: "Draw bounding boxes around objects",
+      name: "Phát hiện đối tượng",
+      description: "Vẽ khung bao quanh đối tượng trong ảnh",
       icon: "📦",
       route: "/annotator/annotation/bbox",
       color: "emerald",
     },
     {
       id: "semantic_segmentation",
-      name: "Semantic Segmentation",
-      description: "Pixel-level image segmentation (Coming Soon)",
+      name: "Phân vùng ngữ nghĩa",
+      description: "Phân vùng ảnh theo từng pixel (Sắp ra mắt)",
       icon: "🎨",
       route: "#",
       color: "purple",
@@ -53,7 +53,7 @@ const AnnotationTypeSelector = ({ task, onStartTask }) => {
     <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-100">
       <div className="mb-6">
         <h3 className="text-lg font-semibold text-slate-800 mb-2">
-          Choose Annotation Type
+          Chọn kiểu gán nhãn
         </h3>
         {task && (
           <p className="text-sm text-slate-600">
@@ -94,7 +94,7 @@ const AnnotationTypeSelector = ({ task, onStartTask }) => {
                   <p className="text-sm text-slate-600">{type.description}</p>
                   {type.disabled && (
                     <span className="inline-block mt-2 px-2 py-1 bg-slate-100 text-slate-500 text-xs rounded-full">
-                      Coming Soon
+                      Sắp ra mắt
                     </span>
                   )}
                 </div>
@@ -105,22 +105,19 @@ const AnnotationTypeSelector = ({ task, onStartTask }) => {
       </div>
 
       <div className="mt-6 p-4 bg-slate-50 rounded-lg">
-        <h4 className="font-medium text-slate-800 mb-2">Quick Start Tips:</h4>
+        <h4 className="font-medium text-slate-800 mb-2">Mẹo bắt đầu nhanh:</h4>
         <ul className="text-sm text-slate-600 space-y-1">
           <li>
-            • <strong>Unified Annotation:</strong> Choose annotation type
-            on-the-fly within the interface
+            • <strong>Gán nhãn tổng hợp:</strong> Chọn kiểu gán nhãn linh hoạt ngay trong giao diện
           </li>
           <li>
-            • <strong>Classification:</strong> Best for categorizing entire
-            images
+            • <strong>Phân loại ảnh:</strong> Phù hợp khi cần phân loại toàn bộ ảnh
           </li>
           <li>
-            • <strong>Object Detection:</strong> Perfect for identifying and
-            locating objects within images
+            • <strong>Phát hiện đối tượng:</strong> Dùng khi cần xác định vị trí đối tượng trong ảnh
           </li>
           <li>
-            • Always check the project guidelines before starting annotation
+            • Luôn đọc hướng dẫn dự án trước khi bắt đầu gán nhãn
           </li>
         </ul>
       </div>
