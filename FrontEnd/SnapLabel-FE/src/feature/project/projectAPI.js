@@ -43,6 +43,47 @@ export const createDataset = async (projectId, formData) => {
   return response.data?.data || response.data;
 };
 
+export const fetchAllDatasets = async () => {
+  const response = await apiClient().get("/datasets");
+  return response.data?.data || response.data;
+};
+
+export const fetchIndependentDatasets = async () => {
+  const response = await apiClient().get("/datasets/independent");
+  return response.data?.data || response.data;
+};
+
+export const createIndependentDataset = async (formData) => {
+  const response = await apiClient().post("/datasets", formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return response.data?.data || response.data;
+};
+
+export const updateIndependentDataset = async (datasetId, payload) => {
+  const response = await apiClient().put(`/datasets/${datasetId}`, payload);
+  return response.data?.data || response.data;
+};
+
+export const deleteIndependentDataset = async (datasetId) => {
+  const response = await apiClient().delete(`/datasets/${datasetId}`);
+  return response.data?.data || response.data;
+};
+
+export const attachDatasetToProject = async (datasetId, projectId) => {
+  const response = await apiClient().post(
+    `/datasets/${datasetId}/attach-to-project/${projectId}`,
+  );
+  return response.data?.data || response.data;
+};
+
+export const detachDatasetFromProject = async (datasetId, projectId) => {
+  const response = await apiClient().delete(
+    `/datasets/${datasetId}/detach-from-project/${projectId}`,
+  );
+  return response.data?.data || response.data;
+};
+
 // Manager: fetch assignable users (annotator + reviewer)
 export const fetchAssignableUsers = async () => {
   const response = await apiClient().get("/manager/users");

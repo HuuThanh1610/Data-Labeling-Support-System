@@ -58,7 +58,7 @@ function ManagerProjectsDetailPage() {
         } else {
           setLabelsMap({});
         }
-      } catch (e) {
+      } catch {
         setError("Không tải được thông tin dự án");
       } finally {
         setLoading(false);
@@ -68,7 +68,6 @@ function ManagerProjectsDetailPage() {
   }, [projectId]);
 
   const formatDate = (d) => (d ? new Date(d).toLocaleString() : "—");
-  const fileOrigin = undefined;
 
   return (
     <div className="space-y-6">
@@ -149,11 +148,11 @@ function ManagerProjectsDetailPage() {
                       key={m.userId}
                       className="flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2"
                     >
-                      <div>
-                        <div className="font-semibold">
-                          {m.username || `User #${m.userId}`}
-                        </div>
-                        <div className="text-xs text-slate-500">
+                        <div>
+                          <div className="font-semibold">
+                          {m.userName || m.username || `User #${m.userId}`}
+                          </div>
+                          <div className="text-xs text-slate-500">
                           ID: {m.userId}
                         </div>
                       </div>
@@ -295,3 +294,4 @@ function ManagerProjectsDetailPage() {
 }
 
 export default ManagerProjectsDetailPage;
+

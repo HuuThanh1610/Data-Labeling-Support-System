@@ -2,12 +2,13 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useDispatch } from "react-redux";
 import { toast } from "react-toastify";
 import {
-  createDataset,
+  attachDatasetToProject,
   createGuideline,
   createLabel,
   createLabelSchema,
   createProject,
   fetchAssignableUsers,
+  fetchIndependentDatasets,
 } from "../../../../../feature/project/projectAPI";
 import { fetchProjectsRequest } from "../../../../../feature/project/projectSlice";
 import { normalizeInputDateTime } from "../../../../../util/format";
@@ -19,12 +20,12 @@ import Step5Members from "./components/Step5Members";
 import Step6Confirmation from "./components/Step6Confirmation";
 
 const stepTitles = [
-  "Thông tin dự án",
-  "Label schema & labels",
-  "Dataset",
+  "Thong tin du an",
+  "Label schema and labels",
+  "Chon dataset",
   "Guideline",
-  "Thành viên",
-  "Xác nhận",
+  "Thanh vien",
+  "Xac nhan",
 ];
 
 const StepIndicator = ({ current }) => (
@@ -84,7 +85,10 @@ const ProjectWizardModal = ({ open, onClose }) => {
     { labelName: "", colorCode: "#22c55e", shortcutKey: "" },
   ]);
 
-  const [datasets, setDatasets] = useState([{ name: "", files: [] }]);
+  const [availableDatasets, setAvailableDatasets] = useState([]);
+  const [selectedDatasetIds, setSelectedDatasetIds] = useState([]);
+  const [loadingDatasets, setLoadingDatasets] = useState(false);
+  const [datasetError, setDatasetError] = useState("");
 
   const [guidelines, setGuidelines] = useState([
     { title: "", contentMarkdown: "" },
@@ -97,19 +101,29 @@ const ProjectWizardModal = ({ open, onClose }) => {
 
   useEffect(() => {
     if (!open) return;
-    const loadUsers = async () => {
+
+    const loadData = async () => {
       setLoadingUsers(true);
       setUserError("");
+      setLoadingDatasets(true);
+      setDatasetError("");
       try {
-        const users = await fetchAssignableUsers();
+        const [users, datasets] = await Promise.all([
+          fetchAssignableUsers(),
+          fetchIndependentDatasets(),
+        ]);
         setAssignableUsers(users || []);
-      } catch (err) {
-        setUserError("Không tải được danh sách Annotator/Reviewer");
+        setAvailableDatasets(datasets || []);
+      } catch {
+        setUserError("Khong tai duoc danh sach Annotator/Reviewer");
+        setDatasetError("Khong tai duoc danh sach dataset");
       } finally {
         setLoadingUsers(false);
+        setLoadingDatasets(false);
       }
     };
-    loadUsers();
+
+    loadData();
   }, [open]);
 
   const canNext = useMemo(() => {
@@ -122,11 +136,7 @@ const ProjectWizardModal = ({ open, onClose }) => {
       );
     if (step === 1)
       return !!labelSchema.schemaName && labels.every((l) => l.labelName);
-    if (step === 2)
-      return (
-        datasets.length > 0 &&
-        datasets.every((d) => d.name && d.files.length > 0)
-      );
+    if (step === 2) return selectedDatasetIds.length > 0;
     if (step === 3) return guidelines.every((g) => g.title);
     if (step === 4) {
       const hasAnnotator = members.some(
@@ -143,7 +153,15 @@ const ProjectWizardModal = ({ open, onClose }) => {
       );
     }
     return true;
-  }, [step, projectInfo, labelSchema, labels, datasets, guidelines, members]);
+  }, [
+    step,
+    projectInfo,
+    labelSchema,
+    labels,
+    selectedDatasetIds,
+    guidelines,
+    members,
+  ]);
 
   const handleSubmit = async () => {
     setSubmitting(true);
@@ -161,9 +179,18 @@ const ProjectWizardModal = ({ open, onClose }) => {
             role: m.role,
           })),
       };
+
       const project = await createProject(projectPayload);
       const projectId = project?.id;
-      if (!projectId) throw new Error("Không lấy được projectId");
+      if (!projectId) throw new Error("Khong lay duoc projectId");
+
+      if (selectedDatasetIds.length > 0) {
+        await Promise.all(
+          selectedDatasetIds.map((datasetId) =>
+            attachDatasetToProject(Number(datasetId), projectId),
+          ),
+        );
+      }
 
       let schemaId = null;
       if (labelSchema.schemaName) {
@@ -178,27 +205,19 @@ const ProjectWizardModal = ({ open, onClose }) => {
         await Promise.all(labelCalls);
       }
 
-      for (const d of datasets) {
-        if (d.name && d.files.length) {
-          const formData = new FormData();
-          formData.append("name", d.name);
-          d.files.forEach((f) => formData.append("files", f));
-          await createDataset(projectId, formData);
-        }
-      }
-
       const guideCalls = guidelines
         .filter((g) => g.title)
         .map((g) => createGuideline(projectId, g));
       if (guideCalls.length) await Promise.all(guideCalls);
 
-      toast.success("Tạo dự án và cấu hình thành công!");
+      toast.success("Tao du an va cau hinh thanh cong");
       dispatch(fetchProjectsRequest());
       onClose();
       setStep(0);
+      setSelectedDatasetIds([]);
     } catch (err) {
       const msg =
-        err?.response?.data?.message || err.message || "Lỗi tạo dự án";
+        err?.response?.data?.message || err.message || "Loi tao du an";
       toast.error(msg);
     } finally {
       setSubmitting(false);
@@ -233,7 +252,15 @@ const ProjectWizardModal = ({ open, onClose }) => {
           />
         );
       case 2:
-        return <Step3Dataset datasets={datasets} setDatasets={setDatasets} />;
+        return (
+          <Step3Dataset
+            availableDatasets={availableDatasets}
+            selectedDatasetIds={selectedDatasetIds}
+            setSelectedDatasetIds={setSelectedDatasetIds}
+            loadingDatasets={loadingDatasets}
+            datasetError={datasetError}
+          />
+        );
       case 3:
         return (
           <Step4Guideline
@@ -257,7 +284,8 @@ const ProjectWizardModal = ({ open, onClose }) => {
             projectInfo={projectInfo}
             labelSchema={labelSchema}
             labels={labels}
-            datasets={datasets}
+            selectedDatasetIds={selectedDatasetIds}
+            availableDatasets={availableDatasets}
             guidelines={guidelines}
             members={members}
             assignableUsers={assignableUsers}
@@ -273,19 +301,16 @@ const ProjectWizardModal = ({ open, onClose }) => {
       <div className="w-full max-w-5xl rounded-2xl bg-white shadow-2xl border border-slate-100">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
           <div>
-            <h3 className="text-lg font-semibold text-slate-900">
-              Tạo dự án mới (6 bước)
-            </h3>
+            <h3 className="text-lg font-semibold text-slate-900">Tao du an moi (6 buoc)</h3>
             <p className="text-xs text-slate-500">
-              Thu thập thông tin, label, dataset, guideline, thành viên rồi gửi
-              lên backend.
+              Flow moi: tao dataset rieng, wizard project chi chon dataset de attach.
             </p>
           </div>
           <button
             onClick={onClose}
             className="text-slate-500 hover:text-slate-800"
           >
-            ×
+            x
           </button>
         </div>
 
@@ -300,7 +325,7 @@ const ProjectWizardModal = ({ open, onClose }) => {
             disabled={step === 0 || submitting}
             className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 border border-slate-200 hover:border-emerald-200 hover:text-emerald-700 disabled:opacity-50"
           >
-            Quay lại
+            Quay lai
           </button>
           <div className="flex gap-3">
             {step < stepTitles.length - 1 && (
@@ -309,7 +334,7 @@ const ProjectWizardModal = ({ open, onClose }) => {
                 disabled={!canNext || submitting}
                 className="rounded-lg px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50"
               >
-                Tiếp tục
+                Tiep tuc
               </button>
             )}
             {step === stepTitles.length - 1 && (
@@ -318,7 +343,7 @@ const ProjectWizardModal = ({ open, onClose }) => {
                 disabled={submitting}
                 className="rounded-lg px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50"
               >
-                {submitting ? "Đang gửi..." : "Submit & Tạo dự án"}
+                {submitting ? "Dang gui..." : "Submit va tao du an"}
               </button>
             )}
           </div>

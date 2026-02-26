@@ -1,104 +1,83 @@
 import React from "react";
+import { Link } from "react-router-dom";
 
-const Step3Dataset = ({ datasets, setDatasets }) => {
-  const addDataset = () => {
-    setDatasets((prev) => [...prev, { name: "", files: [] }]);
-  };
-
-  const removeDataset = (index) => {
-    setDatasets((prev) => prev.filter((_, i) => i !== index));
+const Step3Dataset = ({
+  availableDatasets,
+  selectedDatasetIds,
+  setSelectedDatasetIds,
+  loadingDatasets,
+  datasetError,
+}) => {
+  const toggleDataset = (id) => {
+    const key = String(id);
+    setSelectedDatasetIds((prev) =>
+      prev.includes(key) ? prev.filter((v) => v !== key) : [...prev, key],
+    );
   };
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h4 className="text-sm font-semibold text-slate-800">Datasets</h4>
-        <button
-          onClick={addDataset}
-          className="text-sm font-semibold text-emerald-700 hover:underline"
-        >
-          + Thêm dataset
-        </button>
+      <div>
+        <h4 className="text-sm font-semibold text-slate-800">Chon dataset co san</h4>
+        <p className="text-xs text-slate-500 mt-1">
+          Dataset duoc tao rieng o trang `Manager / Datasets`, sau do attach vao project.
+        </p>
       </div>
 
-      {datasets.map((dataset, idx) => (
-        <div
-          key={idx}
-          className="grid gap-4 md:grid-cols-2 rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3"
-        >
-          <div className="flex flex-col gap-2">
-            <label className="text-sm font-medium text-slate-700">
-              Tên dataset <span className="text-rose-500">*</span>
-            </label>
-            <input
-              value={dataset.name}
-              onChange={(e) =>
-                setDatasets((prev) =>
-                  prev.map((d, i) =>
-                    i === idx ? { ...d, name: e.target.value } : d,
-                  ),
-                )
-              }
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
-              placeholder="VD: TrafficSigns v1"
-            />
+      <div className="rounded-xl border border-slate-100 bg-white divide-y divide-slate-100">
+        {loadingDatasets && (
+          <div className="px-4 py-3 text-sm text-slate-600">
+            Dang tai danh sach dataset...
           </div>
-          <div className="md:col-span-2 flex flex-col gap-2">
-            <label className="text-sm font-medium text-slate-700">
-              Upload file (.zip, .rar, .7z){" "}
-              <span className="text-rose-500">*</span>
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                readOnly
-                value={
-                  dataset.files.length > 0
-                    ? dataset.files.map((f) => f.name).join(", ")
-                    : ""
-                }
-                placeholder="Choose a file..."
-                className="flex-1 rounded-xl border border-slate-200 px-4 py-2 text-sm bg-white focus:outline-none"
-              />
+        )}
+
+        {!loadingDatasets && datasetError && (
+          <div className="px-4 py-3 text-sm text-rose-700 bg-rose-50">
+            {datasetError}
+          </div>
+        )}
+
+        {!loadingDatasets && !datasetError && availableDatasets.length === 0 && (
+          <div className="px-4 py-3 text-sm text-slate-500">
+            Chua co dataset nao cho attach.
+          </div>
+        )}
+
+        {!loadingDatasets &&
+          !datasetError &&
+          availableDatasets.map((dataset) => {
+            const checked = selectedDatasetIds.includes(String(dataset.id));
+            return (
               <label
-                htmlFor={`file-input-${idx}`}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                key={dataset.id}
+                className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-slate-50"
               >
-                Choose File
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">{dataset.name}</p>
+                  <p className="text-xs text-slate-500">{dataset.itemCount ?? 0} items</p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() => toggleDataset(dataset.id)}
+                  className="h-4 w-4"
+                />
               </label>
-              <input
-                id={`file-input-${idx}`}
-                type="file"
-                accept=".zip,.rar,.7z,.tar,.gz,.tar.gz"
-                multiple
-                onChange={(e) =>
-                  setDatasets((prev) =>
-                    prev.map((d, i) =>
-                      i === idx
-                        ? {
-                            ...d,
-                            files: Array.from(e.target.files || []),
-                          }
-                        : d,
-                    ),
-                  )
-                }
-                className="hidden"
-              />
-            </div>
-          </div>
-          {datasets.length > 1 && (
-            <div className="md:col-span-2 flex justify-end">
-              <button
-                onClick={() => removeDataset(idx)}
-                className="text-xs text-rose-600 hover:underline"
-              >
-                Xóa dataset
-              </button>
-            </div>
-          )}
-        </div>
-      ))}
+            );
+          })}
+      </div>
+
+      <div className="text-xs text-slate-600">
+        Da chon <span className="font-semibold text-slate-900">{selectedDatasetIds.length}</span> dataset.
+      </div>
+      <div>
+        <Link
+          to="/manager/datasets"
+          className="text-sm font-semibold text-emerald-700 hover:underline"
+        >
+          Di tao dataset moi {"->"}
+        </Link>
+      </div>
     </div>
   );
 };
