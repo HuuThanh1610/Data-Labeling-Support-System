@@ -12,7 +12,6 @@ function ManagerDatasetsPage() {
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [name, setName] = useState("");
-  const [storageUrl, setStorageUrl] = useState("");
   const [files, setFiles] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [editName, setEditName] = useState("");
@@ -49,9 +48,6 @@ function ManagerDatasetsPage() {
 
     const formData = new FormData();
     formData.append("name", name.trim());
-    if (storageUrl.trim()) {
-      formData.append("storageUrl", storageUrl.trim());
-    }
     files.forEach((file) => formData.append("files", file));
 
     setUploading(true);
@@ -59,7 +55,6 @@ function ManagerDatasetsPage() {
       await createIndependentDataset(formData);
       toast.success("Tao dataset thanh cong");
       setName("");
-      setStorageUrl("");
       setFiles([]);
       await loadDatasets();
     } catch (error) {
@@ -155,17 +150,6 @@ function ManagerDatasetsPage() {
               onChange={(e) => setName(e.target.value)}
               className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
               placeholder="VD: Traffic signs set v2"
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-slate-700">
-              Storage URL (optional)
-            </label>
-            <input
-              value={storageUrl}
-              onChange={(e) => setStorageUrl(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
-              placeholder="/uploads/projects/..."
             />
           </div>
           <div className="space-y-2 md:col-span-2">
