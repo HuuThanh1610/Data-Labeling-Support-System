@@ -48,7 +48,7 @@ function App() {
           {/* Route dành cho MANAGER*/}
           <Route
             element={
-              <ProtectedRoute allowedRoles={["MANAGER"]}>
+              <ProtectedRoute allowedRoles={["ADMIN", "MANAGER"]}>
                 <LayoutManager />
               </ProtectedRoute>
             }
@@ -92,7 +92,7 @@ function App() {
           {/* Route dành cho REVIEWER */}
           <Route
             element={
-              <ProtectedRoute allowedRoles={["REVIEWER"]}>
+              <ProtectedRoute allowedRoles={["ADMIN", "MANAGER", "REVIEWER"]}>
                 <LayoutReviewer />
               </ProtectedRoute>
             }
@@ -119,3 +119,4 @@ function App() {
 }
 
 export default App;
+

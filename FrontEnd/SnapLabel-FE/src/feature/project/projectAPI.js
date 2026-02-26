@@ -10,6 +10,11 @@ export const createProject = async (payload) => {
   return response.data?.data || response.data;
 };
 
+export const deleteProject = async (projectId) => {
+  const response = await apiClient().delete(`/projects/${projectId}`);
+  return response.data?.data || response.data;
+};
+
 export const createLabelSchema = async (projectId, payload) => {
   const response = await apiClient().post(
     `/projects/${projectId}/label-schemas`,
@@ -70,6 +75,29 @@ export const deleteIndependentDataset = async (datasetId) => {
   return response.data?.data || response.data;
 };
 
+export const fetchDatasetFiles = async (datasetId) => {
+  const response = await apiClient().get(`/datasets/${datasetId}/files`);
+  return response.data?.data || response.data;
+};
+
+export const uploadFilesToIndependentDataset = async (datasetId, formData) => {
+  const response = await apiClient().post(
+    `/datasets/${datasetId}/upload-files`,
+    formData,
+    { headers: { "Content-Type": "multipart/form-data" } },
+  );
+  return response.data?.data || response.data;
+};
+
+export const replaceIndependentDatasetFiles = async (datasetId, formData) => {
+  const response = await apiClient().put(
+    `/datasets/${datasetId}/replace-files`,
+    formData,
+    { headers: { "Content-Type": "multipart/form-data" } },
+  );
+  return response.data?.data || response.data;
+};
+
 export const attachDatasetToProject = async (datasetId, projectId) => {
   const response = await apiClient().post(
     `/datasets/${datasetId}/attach-to-project/${projectId}`,
@@ -118,6 +146,46 @@ export const fetchGuidelinesByProject = async (projectId) => {
 export const fetchDataItems = async (projectId, datasetId) => {
   const response = await apiClient().get(
     `/projects/${projectId}/datasets/${datasetId}/items`,
+  );
+  return response.data?.data || response.data;
+};
+
+export const fetchProjectDatasetFiles = async (projectId, datasetId) => {
+  const response = await apiClient().get(
+    `/projects/${projectId}/datasets/${datasetId}/files`,
+  );
+  return response.data?.data || response.data;
+};
+
+export const uploadFilesToProjectDataset = async (
+  projectId,
+  datasetId,
+  formData,
+) => {
+  const response = await apiClient().post(
+    `/projects/${projectId}/datasets/${datasetId}/upload-files`,
+    formData,
+    { headers: { "Content-Type": "multipart/form-data" } },
+  );
+  return response.data?.data || response.data;
+};
+
+export const replaceProjectDatasetFiles = async (
+  projectId,
+  datasetId,
+  formData,
+) => {
+  const response = await apiClient().put(
+    `/projects/${projectId}/datasets/${datasetId}/replace-files`,
+    formData,
+    { headers: { "Content-Type": "multipart/form-data" } },
+  );
+  return response.data?.data || response.data;
+};
+
+export const deleteProjectDataset = async (projectId, datasetId) => {
+  const response = await apiClient().delete(
+    `/projects/${projectId}/datasets/${datasetId}`,
   );
   return response.data?.data || response.data;
 };
