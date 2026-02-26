@@ -70,6 +70,19 @@ public class DatasetController {
         return ResponseEntity.ok(dataItems);
     }
 
+    @GetMapping("/{datasetId}/files")
+    @Operation(
+        summary = "Get dataset files", 
+        description = "Get all files in dataset. Returns DataItems if created, otherwise scans filesystem. Useful after upload before annotation task starts."
+    )
+    public ResponseEntity<List<com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse>> getDatasetFiles(
+            @PathVariable Long projectId,
+            @PathVariable Long datasetId) {
+        List<com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse> files = 
+            datasetService.getDatasetFiles(datasetId);
+        return ResponseEntity.ok(files);
+    }
+
     @PostMapping(value = "/{datasetId}/upload-files", consumes = "multipart/form-data")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(

@@ -145,6 +145,18 @@ public class IndependentDatasetController {
         return ResponseEntity.ok(dataItems);
     }
 
+    @GetMapping("/{id}/files")
+    @Operation(
+        summary = "Get dataset files", 
+        description = "Get all files in dataset. Returns DataItems if created, otherwise scans filesystem. Useful after upload before annotation task starts."
+    )
+    public ResponseEntity<List<com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse>> getDatasetFiles(
+            @PathVariable Long id) {
+        List<com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse> files = 
+            datasetService.getDatasetFiles(id);
+        return ResponseEntity.ok(files);
+    }
+
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(summary = "Delete dataset", description = "Soft delete a dataset and all its data items")
