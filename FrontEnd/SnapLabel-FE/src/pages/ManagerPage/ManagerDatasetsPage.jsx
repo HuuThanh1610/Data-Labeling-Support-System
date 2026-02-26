@@ -257,7 +257,6 @@ function ManagerDatasetsPage() {
               <tr>
                 <th className="px-4 py-3 text-left">ID</th>
                 <th className="px-4 py-3 text-left">Ten</th>
-                <th className="px-4 py-3 text-left">Items</th>
                 <th className="px-4 py-3 text-left">Trang thai</th>
                 <th className="px-4 py-3 text-left">Thao tac</th>
               </tr>
@@ -291,7 +290,6 @@ function ManagerDatasetsPage() {
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-slate-700">{d.itemCount ?? 0}</td>
                     <td className="px-4 py-3">
                       {d.projectIds?.length ? (
                         <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">
