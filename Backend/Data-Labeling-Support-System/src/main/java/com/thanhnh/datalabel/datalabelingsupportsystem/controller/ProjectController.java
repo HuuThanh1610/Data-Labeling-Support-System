@@ -2,6 +2,7 @@ package com.thanhnh.datalabel.datalabelingsupportsystem.controller;
 
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.CreateProjectRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.UpdateProjectRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.service.ProjectService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -48,6 +49,16 @@ public class ProjectController {
     public ResponseEntity<List<ProjectResponse>> getProjectsByManager(@PathVariable Long managerId) {
         List<ProjectResponse> projects = projectService.getProjectsByManager(managerId);
         return ResponseEntity.ok(projects);
+    }
+
+    @PutMapping("/{projectId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(summary = "Update a project", description = "Update an existing project (Manager role required)")
+    public ResponseEntity<ProjectResponse> updateProject(
+            @PathVariable Long projectId,
+            @Valid @RequestBody UpdateProjectRequest request) {
+        ProjectResponse response = projectService.updateProject(projectId, request);
+        return ResponseEntity.ok(response);
     }
 
     @DeleteMapping("/{projectId}")

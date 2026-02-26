@@ -1,13 +1,24 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.service;
 
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.guideline.UpdateGuidelineRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.UpdateLabelRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.CreateProjectRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.MemberRole;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectMemberRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectMemberResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.UpdateProjectRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.Dataset;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.Label;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.LabelSchema;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.LabelingGuideline;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Project;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectMember;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.User;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DatasetRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.LabelRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.LabelSchemaRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.LabelingGuidelineRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectMemberRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.UserRepository;
@@ -25,6 +36,10 @@ public class ProjectService {
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final UserRepository userRepository;
+    private final LabelRepository labelRepository;
+    private final LabelSchemaRepository labelSchemaRepository;
+    private final LabelingGuidelineRepository guidelineRepository;
+    private final DatasetRepository datasetRepository;
 
     @Transactional
     public ProjectResponse createProject(CreateProjectRequest request) {
@@ -95,6 +110,141 @@ public class ProjectService {
                 .orElseThrow(() -> new RuntimeException("Project not found with id: " + id));
         project.setIsDeleted(true);
         projectRepository.save(project);
+    }
+
+    @Transactional
+    public ProjectResponse updateProject(Long id, UpdateProjectRequest request) {
+        // Tìm project
+        Project project = projectRepository.findByIdAndIsDeletedFalse(id)
+                .orElseThrow(() -> new RuntimeException("Project not found with id: " + id));
+        
+        // Cập nhật thông tin project
+        project.setName(request.getName());
+        project.setDescription(request.getDescription());
+        project.setStatus(request.getStatus());
+        project.setStartDate(request.getStartDate());
+        project.setEndDate(request.getEndDate());
+        
+        // Cập nhật manager nếu có
+        if (request.getManagerId() != null) {
+            User newManager = userRepository.findById(request.getManagerId())
+                    .orElseThrow(() -> new RuntimeException("Manager not found with id: " + request.getManagerId()));
+            project.setManager(newManager);
+        }
+        
+        Project updatedProject = projectRepository.save(project);
+        
+        // Cập nhật datasets nếu có
+        if (request.getDatasetIds() != null) {
+            // Clear existing datasets
+            project.getDatasets().clear();
+            
+            // Add new datasets
+            for (Long datasetId : request.getDatasetIds()) {
+                Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(datasetId)
+                        .orElseThrow(() -> new RuntimeException("Dataset not found with id: " + datasetId));
+                project.getDatasets().add(dataset);
+            }
+            
+            updatedProject = projectRepository.save(project);
+        }
+        
+        // Cập nhật thành viên nếu có
+        if (request.getMembers() != null) {
+            // Deactivate các thành viên hiện tại
+            List<ProjectMember> currentMembers = projectMemberRepository.findByProjectIdAndIsActiveTrue(project.getId());
+            for (ProjectMember member : currentMembers) {
+                member.setIsActive(false);
+                projectMemberRepository.save(member);
+            }
+            
+            // Thêm thành viên mới
+            for (ProjectMemberRequest memberRequest : request.getMembers()) {
+                User user = userRepository.findById(memberRequest.getUserId())
+                        .orElseThrow(() -> new RuntimeException("User not found with id: " + memberRequest.getUserId()));
+                
+                // Kiểm tra xem user đã có trong project chưa
+                ProjectMember existingMember = projectMemberRepository
+                        .findByProjectIdAndUserId(project.getId(), user.getId())
+                        .orElse(null);
+                
+                if (existingMember != null) {
+                    // Kích hoạt lại và cập nhật role
+                    existingMember.setIsActive(true);
+                    existingMember.setProjectRole(memberRequest.getRole().toProjectRole());
+                    projectMemberRepository.save(existingMember);
+                } else {
+                    // Tạo mới
+                    ProjectMember projectMember = new ProjectMember();
+                    projectMember.setProject(updatedProject);
+                    projectMember.setUser(user);
+                    projectMember.setProjectRole(memberRequest.getRole().toProjectRole());
+                    projectMemberRepository.save(projectMember);
+                }
+            }
+        }
+        
+        // Cập nhật labels nếu có
+        if (request.getLabels() != null) {
+            for (UpdateLabelRequest labelRequest : request.getLabels()) {
+                if (labelRequest.getId() != null) {
+                    // Update existing label
+                    Label existingLabel = labelRepository.findById(labelRequest.getId())
+                            .orElseThrow(() -> new RuntimeException("Label not found with id: " + labelRequest.getId()));
+                    existingLabel.setLabelName(labelRequest.getLabelName());
+                    existingLabel.setColorCode(labelRequest.getColorCode());
+                    existingLabel.setShortcutKey(labelRequest.getShortcutKey());
+                    labelRepository.save(existingLabel);
+                } else if (labelRequest.getSchemaId() != null) {
+                    // Create new label
+                    LabelSchema schema = labelSchemaRepository.findById(labelRequest.getSchemaId())
+                            .orElseThrow(() -> new RuntimeException("Label schema not found with id: " + labelRequest.getSchemaId()));
+                    
+                    // Verify schema belongs to this project
+                    if (!schema.getProject().getId().equals(project.getId())) {
+                        throw new RuntimeException("Label schema does not belong to this project");
+                    }
+                    
+                    Label newLabel = new Label();
+                    newLabel.setLabelSchema(schema);
+                    newLabel.setLabelName(labelRequest.getLabelName());
+                    newLabel.setColorCode(labelRequest.getColorCode());
+                    newLabel.setShortcutKey(labelRequest.getShortcutKey());
+                    labelRepository.save(newLabel);
+                }
+            }
+        }
+        
+        // Cập nhật guidelines nếu có
+        if (request.getGuidelines() != null) {
+            for (UpdateGuidelineRequest guidelineRequest : request.getGuidelines()) {
+                if (guidelineRequest.getId() != null) {
+                    // Update existing guideline
+                    LabelingGuideline existingGuideline = guidelineRepository.findById(guidelineRequest.getId())
+                            .orElseThrow(() -> new RuntimeException("Guideline not found with id: " + guidelineRequest.getId()));
+                    
+                    // Verify guideline belongs to this project
+                    if (!existingGuideline.getProject().getId().equals(project.getId())) {
+                        throw new RuntimeException("Guideline does not belong to this project");
+                    }
+                    
+                    existingGuideline.setTitle(guidelineRequest.getTitle());
+                    existingGuideline.setContentMarkdown(guidelineRequest.getContentMarkdown());
+                    existingGuideline.setAttachmentUrl(guidelineRequest.getAttachmentUrl());
+                    guidelineRepository.save(existingGuideline);
+                } else {
+                    // Create new guideline
+                    LabelingGuideline newGuideline = new LabelingGuideline();
+                    newGuideline.setProject(updatedProject);
+                    newGuideline.setTitle(guidelineRequest.getTitle());
+                    newGuideline.setContentMarkdown(guidelineRequest.getContentMarkdown());
+                    newGuideline.setAttachmentUrl(guidelineRequest.getAttachmentUrl());
+                    guidelineRepository.save(newGuideline);
+                }
+            }
+        }
+        
+        return mapToResponse(updatedProject);
     }
 
     private ProjectResponse mapToResponse(Project project) {
