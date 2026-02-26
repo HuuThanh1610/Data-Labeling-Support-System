@@ -22,7 +22,7 @@ public class LabelController {
     private final LabelService labelService;
 
     @PostMapping
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(summary = "Create label", description = "Create a new label within a label schema")
     public ResponseEntity<LabelResponse> createLabel(
             @PathVariable Long schemaId,

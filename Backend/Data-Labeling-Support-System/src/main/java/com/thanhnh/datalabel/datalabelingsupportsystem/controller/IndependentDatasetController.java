@@ -24,7 +24,7 @@ public class IndependentDatasetController {
     private final DatasetService datasetService;
 
     @PostMapping(consumes = "multipart/form-data")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(summary = "Create independent dataset", description = "Create a new dataset without attaching it to any project")
     public ResponseEntity<DatasetResponse> createIndependentDataset(
             @RequestParam @io.swagger.v3.oas.annotations.Parameter(description = "Dataset name") String name,
@@ -67,7 +67,7 @@ public class IndependentDatasetController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(summary = "Update dataset", description = "Update dataset information (name, storage URL)")
     public ResponseEntity<DatasetResponse> updateDataset(
             @PathVariable Long id,
@@ -77,7 +77,7 @@ public class IndependentDatasetController {
     }
 
     @PostMapping("/{id}/attach-to-project/{projectId}")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(summary = "Attach dataset to project", description = "Attach an independent dataset to a specific project")
     public ResponseEntity<DatasetResponse> attachDatasetToProject(
             @PathVariable Long id,
@@ -87,7 +87,7 @@ public class IndependentDatasetController {
     }
 
     @DeleteMapping("/{id}/detach-from-project/{projectId}")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(summary = "Detach dataset from project", description = "Detach a dataset from a specific project")
     public ResponseEntity<DatasetResponse> detachDatasetFromProject(
             @PathVariable Long id,
@@ -97,7 +97,7 @@ public class IndependentDatasetController {
     }
 
     @PostMapping(value = "/{id}/upload-files", consumes = "multipart/form-data")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(
         summary = "Upload files to independent dataset", 
         description = "Upload files (ZIP or multiple images) to an independent dataset"
@@ -146,7 +146,7 @@ public class IndependentDatasetController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(summary = "Delete dataset", description = "Soft delete a dataset and all its data items")
     public ResponseEntity<Void> deleteDataset(@PathVariable Long id) {
         datasetService.deleteDataset(id);
