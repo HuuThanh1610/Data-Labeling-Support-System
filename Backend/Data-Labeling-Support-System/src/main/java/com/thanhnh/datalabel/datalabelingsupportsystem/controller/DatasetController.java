@@ -91,6 +91,27 @@ public class DatasetController {
         return ResponseEntity.ok(response);
     }
 
+    @PutMapping(value = "/{datasetId}/replace-files", consumes = "multipart/form-data")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(
+        summary = "Replace all dataset files", 
+        description = "Replace all existing files in dataset with new files (old files will be deleted)"
+    )
+    public ResponseEntity<DatasetResponse> replaceDatasetFiles(
+            @PathVariable Long projectId,
+            @PathVariable Long datasetId,
+            @RequestPart(value = "files") 
+            @io.swagger.v3.oas.annotations.Parameter(
+                description = "New files to replace old ones (ZIP file or multiple image files)",
+                content = @io.swagger.v3.oas.annotations.media.Content(
+                    mediaType = "multipart/form-data"
+                )
+            ) List<MultipartFile> files) {
+        
+        DatasetResponse response = datasetService.replaceDatasetFiles(datasetId, files);
+        return ResponseEntity.ok(response);
+    }
+
     @DeleteMapping("/{datasetId}")
     @PreAuthorize("hasRole('MANAGER')")
     @Operation(summary = "Delete dataset", description = "Soft delete a dataset and all its data items")

@@ -49,8 +49,7 @@ public class DatasetService {
                 if (!file.isEmpty()) {
                     try {
                         // Check if it's a ZIP file
-                        if (file.getOriginalFilename() != null && 
-                            file.getOriginalFilename().toLowerCase().endsWith(".zip")) {
+                        if (isZipFile(file)) {
                             // Extract ZIP and create DataItems
                             extractAndCreateDataItems(savedDataset, file);
                         } else {
@@ -182,8 +181,7 @@ public class DatasetService {
                 if (!file.isEmpty()) {
                     try {
                         // Check if it's a ZIP file
-                        if (file.getOriginalFilename() != null && 
-                            file.getOriginalFilename().toLowerCase().endsWith(".zip")) {
+                        if (isZipFile(file)) {
                             // Extract ZIP and create DataItems
                             extractAndCreateDataItems(dataset, file);
                         } else {
@@ -198,6 +196,52 @@ public class DatasetService {
             }
         }
         
+        return mapToResponse(dataset);
+    }
+
+    @Transactional
+    public DatasetResponse replaceDatasetFiles(Long datasetId, List<MultipartFile> files) {
+        Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(datasetId)
+                .orElseThrow(() -> new RuntimeException("Dataset not found with id: " + datasetId));
+        
+        log.info("Replacing files for dataset: {}", datasetId);
+        
+        if (files == null || files.isEmpty()) {
+            throw new RuntimeException("No files provided for replacement");
+        }
+        
+        // Get project folder
+        String projectFolder = dataset.getProjects().isEmpty() 
+            ? "independent" 
+            : dataset.getProjects().iterator().next().getId().toString();
+        
+        // Delete all old data items (soft delete)
+        List<DataItem> oldDataItems = dataItemRepository.findByDatasetIdAndIsDeletedFalse(datasetId);
+        oldDataItems.forEach(item -> item.setIsDeleted(true));
+        dataItemRepository.saveAll(oldDataItems);
+        log.info("Soft deleted {} old data items", oldDataItems.size());
+        
+        // Delete physical files
+        fileStorageService.deleteDatasetFiles(projectFolder, dataset.getId().toString());
+        log.info("Deleted old physical files");
+        
+        // Upload new files
+        for (MultipartFile file : files) {
+            try {
+                if (isZipFile(file)) {
+                    log.info("Processing ZIP file: {}", file.getOriginalFilename());
+                    extractAndCreateDataItems(dataset, file);
+                } else {
+                    log.info("Processing single file: {}", file.getOriginalFilename());
+                    createDataItem(dataset, file);
+                }
+            } catch (Exception e) {
+                log.error("Failed to process file: {}", file.getOriginalFilename(), e);
+                throw new RuntimeException("Failed to process file: " + file.getOriginalFilename(), e);
+            }
+        }
+        
+        log.info("Successfully replaced files for dataset: {}", datasetId);
         return mapToResponse(dataset);
     }
 
@@ -267,8 +311,7 @@ public class DatasetService {
                 if (!file.isEmpty()) {
                     try {
                         // For independent datasets, use a special folder structure
-                        if (file.getOriginalFilename() != null && 
-                            file.getOriginalFilename().toLowerCase().endsWith(".zip")) {
+                        if (isZipFile(file)) {
                             extractAndCreateDataItemsIndependent(savedDataset, file);
                         } else {
                             createDataItemIndependent(savedDataset, file);
@@ -381,8 +424,7 @@ public class DatasetService {
             for (MultipartFile file : files) {
                 if (!file.isEmpty()) {
                     try {
-                        if (file.getOriginalFilename() != null && 
-                            file.getOriginalFilename().toLowerCase().endsWith(".zip")) {
+                        if (isZipFile(file)) {
                             extractAndCreateDataItemsIndependent(dataset, file);
                         } else {
                             createDataItemIndependent(dataset, file);
@@ -453,6 +495,14 @@ public class DatasetService {
         
         dataItemRepository.save(dataItem);
         log.info("Created DataItem: {}", file.getOriginalFilename());
+    }
+
+    private boolean isZipFile(MultipartFile file) {
+        if (file == null || file.getOriginalFilename() == null) {
+            return false;
+        }
+        String filename = file.getOriginalFilename().toLowerCase();
+        return filename.endsWith(".zip");
     }
 
     private com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse mapDataItemToResponse(DataItem dataItem) {
