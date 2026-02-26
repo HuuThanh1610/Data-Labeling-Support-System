@@ -98,10 +98,13 @@ const BoundingBoxCanvas = ({
   );
 
   // Drawing hooks - pass fabricCanvas directly, not as ref object
-  const { addDrawingPoint, completeDrawing, clearDrawing } = useCanvasDrawing(
-    fabricCanvas,
-    handleBoxCreate,
-  );
+  const {
+    drawingPoints,
+    addDrawingPoint,
+    updatePreviewLine,
+    completeDrawing,
+    clearDrawing,
+  } = useCanvasDrawing(fabricCanvas, handleBoxCreate);
 
   // Bounding box sync hook - pass fabricCanvas directly
   useBoundingBoxSync(
@@ -126,6 +129,12 @@ const BoundingBoxCanvas = ({
       addDrawingPoint(pointer);
     };
 
+    const handleMouseMove = (options) => {
+      if (isPanning || isSpacePressed) return;
+      const pointer = fabricCanvas.getPointer(options.e);
+      updatePreviewLine(pointer);
+    };
+
     // Keyboard events
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
@@ -144,6 +153,7 @@ const BoundingBoxCanvas = ({
 
     // Add listeners
     fabricCanvas.on("mouse:down", handleMouseDown);
+    fabricCanvas.on("mouse:move", handleMouseMove);
     document.addEventListener("keydown", handleKeyDown);
     fabricCanvas.on("selection:created", handleSelectionCreated);
     fabricCanvas.on("selection:updated", handleSelectionCreated);
@@ -152,6 +162,7 @@ const BoundingBoxCanvas = ({
     // Cleanup
     return () => {
       fabricCanvas.off("mouse:down", handleMouseDown);
+      fabricCanvas.off("mouse:move", handleMouseMove);
       document.removeEventListener("keydown", handleKeyDown);
       fabricCanvas.off("selection:created", handleSelectionCreated);
       fabricCanvas.off("selection:updated", handleSelectionCreated);
@@ -162,9 +173,11 @@ const BoundingBoxCanvas = ({
     isPanning,
     isSpacePressed,
     addDrawingPoint,
+    updatePreviewLine,
     completeDrawing,
     clearDrawing,
     onBoxSelect,
+    drawingPoints,
   ]);
 
   return (

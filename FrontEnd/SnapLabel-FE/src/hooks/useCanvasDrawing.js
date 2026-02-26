@@ -4,6 +4,7 @@ import { fabric } from "fabric";
 export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
   const [drawingPoints, setDrawingPoints] = useState([]);
   const [tempPolygon, setTempPolygon] = useState(null);
+  const [tempLine, setTempLine] = useState(null);
 
   // Add a drawing point
   const addDrawingPoint = useCallback(
@@ -16,6 +17,12 @@ export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
       // Remove previous temp polygon
       if (tempPolygon) {
         fabricCanvas.remove(tempPolygon);
+      }
+
+      // Remove preview line when a point is placed
+      if (tempLine) {
+        fabricCanvas.remove(tempLine);
+        setTempLine(null);
       }
 
       // Draw temporary visual feedback
@@ -58,7 +65,36 @@ export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
         setTimeout(() => completeDrawing(), 100);
       }
     },
-    [fabricCanvas, drawingPoints, tempPolygon],
+    [fabricCanvas, drawingPoints, tempPolygon, tempLine],
+  );
+
+  // Update live preview line from last placed point to current cursor
+  const updatePreviewLine = useCallback(
+    (pointer) => {
+      if (!fabricCanvas || drawingPoints.length === 0) return;
+
+      if (tempLine) {
+        fabricCanvas.remove(tempLine);
+      }
+
+      const lastPoint = drawingPoints[drawingPoints.length - 1];
+      const line = new fabric.Line(
+        [lastPoint.x, lastPoint.y, pointer.x, pointer.y],
+        {
+          stroke: "#ef4444",
+          strokeWidth: 1.5,
+          strokeDashArray: [4, 4],
+          selectable: false,
+          evented: false,
+          isTemporary: true,
+        },
+      );
+
+      fabricCanvas.add(line);
+      setTempLine(line);
+      fabricCanvas.renderAll();
+    },
+    [fabricCanvas, drawingPoints, tempLine],
   );
 
   // Complete the current drawing
@@ -106,12 +142,14 @@ export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
     }
 
     setDrawingPoints([]);
+    setTempLine(null);
     fabricCanvas.renderAll();
   }, [fabricCanvas, tempPolygon]);
 
   return {
     drawingPoints,
     addDrawingPoint,
+    updatePreviewLine,
     completeDrawing,
     clearDrawing,
   };
