@@ -1,4 +1,5 @@
 import React from "react";
+import DOMPurify from "dompurify";
 
 const Step6Confirmation = ({
   projectInfo,
@@ -104,7 +105,12 @@ const Step6Confirmation = ({
               <div key={i} className="text-xs">
                 <p className="font-semibold text-slate-700">{g.title || "Chua co tieu de"}</p>
                 {g.contentMarkdown && (
-                  <p className="text-slate-600 mt-1">{g.contentMarkdown}</p>
+                  <div
+                    className="text-slate-600 mt-1 rounded-md border border-slate-100 bg-slate-50 p-2"
+                    dangerouslySetInnerHTML={{
+                      __html: DOMPurify.sanitize(g.contentMarkdown),
+                    }}
+                  />
                 )}
               </div>
             ))}

@@ -1,29 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "react-toastify";
+import React, { useCallback, useEffect, useState } from "react";
 import { baseURL } from "../../../../constant/common";
-import {
-  deleteProjectDataset,
-  fetchProjectDatasetFiles,
-  replaceProjectDatasetFiles,
-  uploadFilesToProjectDataset,
-} from "../../../../feature/project/projectAPI";
+import { fetchProjectDatasetFiles } from "../../../../feature/project/projectAPI";
 
-function DatasetDetails({
-  projectId,
-  dataset,
-  onClose,
-  onDatasetDeleted,
-  onDatasetUpdated,
-}) {
+function DatasetDetails({ projectId, dataset, onClose }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [uploading, setUploading] = useState(false);
-  const [replacing, setReplacing] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-
-  const uploadInputRef = useRef(null);
-  const replaceInputRef = useRef(null);
 
   const fileOrigin = baseURL.replace(/\/api$/, "");
 
@@ -44,71 +26,6 @@ function DatasetDetails({
     loadFiles();
   }, [loadFiles]);
 
-  const handleUploadFiles = async (event) => {
-    const files = Array.from(event.target.files || []);
-    event.target.value = "";
-    if (!files.length) return;
-
-    const formData = new FormData();
-    files.forEach((file) => formData.append("files", file));
-
-    setUploading(true);
-    try {
-      await uploadFilesToProjectDataset(projectId, dataset.id, formData);
-      toast.success("Upload files thanh cong");
-      await loadFiles();
-      onDatasetUpdated?.();
-    } catch (err) {
-      const message =
-        err?.response?.data?.message || err?.message || "Loi upload files";
-      toast.error(message);
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const handleReplaceFiles = async (event) => {
-    const files = Array.from(event.target.files || []);
-    event.target.value = "";
-    if (!files.length) return;
-
-    const formData = new FormData();
-    files.forEach((file) => formData.append("files", file));
-
-    setReplacing(true);
-    try {
-      await replaceProjectDatasetFiles(projectId, dataset.id, formData);
-      toast.success("Replace files thanh cong");
-      await loadFiles();
-      onDatasetUpdated?.();
-    } catch (err) {
-      const message =
-        err?.response?.data?.message || err?.message || "Loi replace files";
-      toast.error(message);
-    } finally {
-      setReplacing(false);
-    }
-  };
-
-  const handleDeleteDataset = async () => {
-    const ok = window.confirm(`Xoa dataset "${dataset.name}"?`);
-    if (!ok) return;
-
-    setDeleting(true);
-    try {
-      await deleteProjectDataset(projectId, dataset.id);
-      toast.success("Xoa dataset thanh cong");
-      onDatasetDeleted?.(dataset.id);
-      onClose();
-    } catch (err) {
-      const message =
-        err?.response?.data?.message || err?.message || "Loi xoa dataset";
-      toast.error(message);
-    } finally {
-      setDeleting(false);
-    }
-  };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 py-6">
       <div className="w-full max-w-6xl rounded-2xl bg-white shadow-2xl border border-slate-100 max-h-full overflow-auto">
@@ -121,51 +38,9 @@ function DatasetDetails({
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <input
-              ref={uploadInputRef}
-              type="file"
-              multiple
-              accept=".zip,.jpg,.jpeg,.png,.gif,.bmp,.webp,.svg"
-              className="hidden"
-              onChange={handleUploadFiles}
-            />
-            <input
-              ref={replaceInputRef}
-              type="file"
-              multiple
-              accept=".zip,.jpg,.jpeg,.png,.gif,.bmp,.webp,.svg"
-              className="hidden"
-              onChange={handleReplaceFiles}
-            />
-
-            <button
-              onClick={() => uploadInputRef.current?.click()}
-              disabled={uploading || replacing || deleting}
-              className="rounded-lg border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
-            >
-              {uploading ? "Dang upload..." : "Upload them files"}
-            </button>
-
-            <button
-              onClick={() => replaceInputRef.current?.click()}
-              disabled={uploading || replacing || deleting}
-              className="rounded-lg border border-amber-200 px-3 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-50 disabled:opacity-50"
-            >
-              {replacing ? "Dang replace..." : "Replace toan bo"}
-            </button>
-
-            <button
-              onClick={handleDeleteDataset}
-              disabled={uploading || replacing || deleting}
-              className="rounded-lg border border-rose-200 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-            >
-              {deleting ? "Dang xoa..." : "Xoa dataset"}
-            </button>
-
             <button
               onClick={onClose}
-              disabled={uploading || replacing || deleting}
-              className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               Dong
             </button>

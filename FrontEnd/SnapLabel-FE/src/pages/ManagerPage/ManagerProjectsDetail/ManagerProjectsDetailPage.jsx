@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
+import DOMPurify from "dompurify";
 import {
   deleteProject,
   fetchDatasetsByProject,
@@ -29,6 +30,7 @@ function ManagerProjectsDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedDataset, setSelectedDataset] = useState(null);
+  const [selectedGuideline, setSelectedGuideline] = useState(null);
   const [openDeleteModal, setOpenDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -186,7 +188,18 @@ function ManagerProjectsDetailPage() {
                   guidelines.map((g) => (
                     <div key={g.id} className="border border-slate-100 rounded-lg px-3 py-2">
                       <div className="font-semibold">{g.title}</div>
-                      <div className="text-xs text-slate-500 line-clamp-2">{g.contentMarkdown || "-"}</div>
+                      <div
+                        className="text-xs text-slate-600 mt-1 line-clamp-3"
+                        dangerouslySetInnerHTML={{
+                          __html: DOMPurify.sanitize(g.contentMarkdown || "-"),
+                        }}
+                      />
+                      <button
+                        onClick={() => setSelectedGuideline(g)}
+                        className="mt-2 text-xs font-semibold text-emerald-700 hover:underline"
+                      >
+                        Xem toan bo
+                      </button>
                     </div>
                   ))
                 ) : (
@@ -273,14 +286,41 @@ function ManagerProjectsDetailPage() {
           projectId={projectId}
           dataset={selectedDataset}
           onClose={() => setSelectedDataset(null)}
-          onDatasetDeleted={(datasetId) => {
-            setDatasets((prev) => prev.filter((d) => d.id !== datasetId));
-            setSelectedDataset(null);
-          }}
-          onDatasetUpdated={() => {
-            loadProjectData();
-          }}
         />
+      )}
+
+      {selectedGuideline && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="w-full max-w-3xl rounded-xl border border-slate-200 bg-white shadow-lg">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <h3 className="text-lg font-semibold text-slate-900">
+                {selectedGuideline.title || "Guideline"}
+              </h3>
+              <button
+                onClick={() => setSelectedGuideline(null)}
+                className="text-sm font-semibold text-slate-600 hover:text-slate-800"
+              >
+                Dong
+              </button>
+            </div>
+            <div className="max-h-[70vh] overflow-y-auto px-5 py-4">
+              <div
+                className="prose prose-sm max-w-none text-slate-700"
+                dangerouslySetInnerHTML={{
+                  __html: DOMPurify.sanitize(selectedGuideline.contentMarkdown || "-"),
+                }}
+              />
+            </div>
+            <div className="flex justify-end border-t border-slate-100 px-5 py-3">
+              <button
+                onClick={() => setSelectedGuideline(null)}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300"
+              >
+                Dong
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {openDeleteModal && (
