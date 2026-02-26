@@ -116,6 +116,26 @@ public class IndependentDatasetController {
         return ResponseEntity.ok(response);
     }
 
+    @PutMapping(value = "/{id}/replace-files", consumes = "multipart/form-data")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(
+        summary = "Replace all dataset files", 
+        description = "Replace all existing files in independent dataset with new files (old files will be deleted)"
+    )
+    public ResponseEntity<DatasetResponse> replaceIndependentDatasetFiles(
+            @PathVariable Long id,
+            @RequestPart(value = "files") 
+            @io.swagger.v3.oas.annotations.Parameter(
+                description = "New files to replace old ones (ZIP file or multiple image files)",
+                content = @io.swagger.v3.oas.annotations.media.Content(
+                    mediaType = "multipart/form-data"
+                )
+            ) List<MultipartFile> files) {
+        
+        DatasetResponse response = datasetService.replaceDatasetFiles(id, files);
+        return ResponseEntity.ok(response);
+    }
+
     @GetMapping("/{id}/items")
     @Operation(summary = "Get data items", description = "Retrieve all data items for a dataset")
     public ResponseEntity<List<com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse>> getDataItems(
