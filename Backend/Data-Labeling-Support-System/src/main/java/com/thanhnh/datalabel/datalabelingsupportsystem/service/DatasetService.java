@@ -50,11 +50,11 @@ public class DatasetService {
                     try {
                         // Check if it's a ZIP file
                         if (isZipFile(file)) {
-                            // Extract ZIP and create DataItems
-                            extractAndCreateDataItems(savedDataset, file);
+                            // Extract ZIP files only (DataItems will be created when annotation task starts)
+                            extractFilesOnly(savedDataset, file);
                         } else {
-                            // Single file upload
-                            createDataItem(savedDataset, file);
+                            // Single file upload only (DataItems will be created when annotation task starts)
+                            saveFileOnly(savedDataset, file);
                         }
                     } catch (IOException e) {
                         log.error("Error processing file: {}", file.getOriginalFilename(), e);
@@ -67,7 +67,11 @@ public class DatasetService {
         return mapToResponse(savedDataset);
     }
 
-    private void extractAndCreateDataItems(Dataset dataset, MultipartFile zipFile) throws IOException {
+    /**
+     * Extract ZIP file to storage without creating DataItem records
+     * DataItems will be created later when annotation task starts
+     */
+    private void extractFilesOnly(Dataset dataset, MultipartFile zipFile) throws IOException {
         log.info("Extracting ZIP file: {} for dataset: {}", zipFile.getOriginalFilename(), dataset.getId());
         
         // Extract ZIP file - use first project's ID if available, otherwise use "independent"
@@ -81,30 +85,14 @@ public class DatasetService {
             dataset.getId().toString()
         );
         
-        log.info("Extracted {} files from ZIP", extractedFilePaths.size());
-        
-        // Create DataItems for each extracted file
-        for (String filePath : extractedFilePaths) {
-            String fileName = filePath.substring(filePath.lastIndexOf("/") + 1);
-            
-            DataItem dataItem = new DataItem();
-            dataItem.setDataset(dataset);
-            dataItem.setFileName(fileName);
-            dataItem.setFileUrl("/api/files/" + filePath);
-            
-            // Add metadata
-            Map<String, Object> metadata = new HashMap<>();
-            metadata.put("source", "zip_upload");
-            metadata.put("originalZip", zipFile.getOriginalFilename());
-            metadata.put("uploadedAt", System.currentTimeMillis());
-            dataItem.setMetadata(metadata);
-            
-            dataItemRepository.save(dataItem);
-            log.info("Created DataItem: {}", fileName);
-        }
+        log.info("Extracted {} files from ZIP (DataItems will be created when task starts)", extractedFilePaths.size());
     }
 
-    private void createDataItem(Dataset dataset, MultipartFile file) throws IOException {
+    /**
+     * Save single file to storage without creating DataItem record
+     * DataItem will be created later when annotation task starts
+     */
+    private void saveFileOnly(Dataset dataset, MultipartFile file) throws IOException {
         log.info("Uploading single file: {} for dataset: {}", file.getOriginalFilename(), dataset.getId());
         
         // Save file - use first project's ID if available, otherwise use "independent"
@@ -118,22 +106,7 @@ public class DatasetService {
             dataset.getId().toString()
         );
         
-        // Create DataItem
-        DataItem dataItem = new DataItem();
-        dataItem.setDataset(dataset);
-        dataItem.setFileName(file.getOriginalFilename());
-        dataItem.setFileUrl("/api/files/" + filePath);
-        
-        // Add metadata
-        Map<String, Object> metadata = new HashMap<>();
-        metadata.put("source", "single_upload");
-        metadata.put("fileSize", file.getSize());
-        metadata.put("contentType", file.getContentType());
-        metadata.put("uploadedAt", System.currentTimeMillis());
-        dataItem.setMetadata(metadata);
-        
-        dataItemRepository.save(dataItem);
-        log.info("Created DataItem: {}", file.getOriginalFilename());
+        log.info("Saved file: {} (DataItem will be created when task starts)", file.getOriginalFilename());
     }
 
     @Transactional(readOnly = true)
@@ -159,6 +132,50 @@ public class DatasetService {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * Get files from storage (for datasets where DataItems haven't been created yet)
+     * This is useful after upload but before annotation task starts
+     */
+    @Transactional(readOnly = true)
+    public List<com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse> getDatasetFiles(Long datasetId) {
+        Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(datasetId)
+                .orElseThrow(() -> new RuntimeException("Dataset not found with id: " + datasetId));
+        
+        // First try to get DataItems if they exist
+        List<DataItem> existingItems = dataItemRepository.findByDatasetIdAndIsDeletedFalse(datasetId);
+        if (!existingItems.isEmpty()) {
+            return existingItems.stream()
+                    .map(this::mapDataItemToResponse)
+                    .collect(Collectors.toList());
+        }
+        
+        // If no DataItems exist, scan filesystem
+        String projectFolder = dataset.getProjects().isEmpty() 
+            ? "independent" 
+            : dataset.getProjects().iterator().next().getId().toString();
+        
+        try {
+            List<String> filePaths = fileStorageService.listDatasetFiles(projectFolder, dataset.getId().toString());
+            
+            // Convert file paths to DataItemResponse (without DB records)
+            return filePaths.stream()
+                    .map(filePath -> {
+                        String fileName = filePath.substring(filePath.lastIndexOf("/") + 1);
+                        return new com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse(
+                                null, // No ID yet (not in database)
+                                datasetId,
+                                fileName,
+                                "/api/files/" + filePath,
+                                Map.of("source", "filesystem_scan", "note", "DataItem not yet created")
+                        );
+                    })
+                    .collect(Collectors.toList());
+        } catch (IOException e) {
+            log.error("Error listing files for dataset {}", datasetId, e);
+            throw new RuntimeException("Error retrieving dataset files: " + datasetId, e);
+        }
+    }
+
     @Transactional
     public DatasetResponse uploadFilesToDataset(Long datasetId, List<MultipartFile> files) {
         Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(datasetId)
@@ -182,11 +199,11 @@ public class DatasetService {
                     try {
                         // Check if it's a ZIP file
                         if (isZipFile(file)) {
-                            // Extract ZIP and create DataItems
-                            extractAndCreateDataItems(dataset, file);
+                            // Extract ZIP files only (DataItems will be created when annotation task starts)
+                            extractFilesOnly(dataset, file);
                         } else {
-                            // Single file upload
-                            createDataItem(dataset, file);
+                            // Single file upload only (DataItems will be created when annotation task starts)
+                            saveFileOnly(dataset, file);
                         }
                     } catch (IOException e) {
                         log.error("Error processing file: {}", file.getOriginalFilename(), e);
@@ -225,15 +242,15 @@ public class DatasetService {
         fileStorageService.deleteDatasetFiles(projectFolder, dataset.getId().toString());
         log.info("Deleted old physical files");
         
-        // Upload new files
+        // Upload new files (DataItems will be created when task starts)
         for (MultipartFile file : files) {
             try {
                 if (isZipFile(file)) {
                     log.info("Processing ZIP file: {}", file.getOriginalFilename());
-                    extractAndCreateDataItems(dataset, file);
+                    extractFilesOnly(dataset, file);
                 } else {
                     log.info("Processing single file: {}", file.getOriginalFilename());
-                    createDataItem(dataset, file);
+                    saveFileOnly(dataset, file);
                 }
             } catch (Exception e) {
                 log.error("Failed to process file: {}", file.getOriginalFilename(), e);
@@ -310,11 +327,11 @@ public class DatasetService {
             for (MultipartFile file : request.getFiles()) {
                 if (!file.isEmpty()) {
                     try {
-                        // For independent datasets, use a special folder structure
+                        // For independent datasets, only save files (DataItems created when task starts)
                         if (isZipFile(file)) {
-                            extractAndCreateDataItemsIndependent(savedDataset, file);
+                            extractFilesOnlyIndependent(savedDataset, file);
                         } else {
-                            createDataItemIndependent(savedDataset, file);
+                            saveFileOnlyIndependent(savedDataset, file);
                         }
                     } catch (IOException e) {
                         log.error("Error processing file: {}", file.getOriginalFilename(), e);
@@ -425,9 +442,9 @@ public class DatasetService {
                 if (!file.isEmpty()) {
                     try {
                         if (isZipFile(file)) {
-                            extractAndCreateDataItemsIndependent(dataset, file);
+                            extractFilesOnlyIndependent(dataset, file);
                         } else {
-                            createDataItemIndependent(dataset, file);
+                            saveFileOnlyIndependent(dataset, file);
                         }
                     } catch (IOException e) {
                         log.error("Error processing file: {}", file.getOriginalFilename(), e);
@@ -440,7 +457,11 @@ public class DatasetService {
         return mapToResponse(dataset);
     }
     
-    private void extractAndCreateDataItemsIndependent(Dataset dataset, MultipartFile zipFile) throws IOException {
+    /**
+     * Extract ZIP file for independent dataset without creating DataItem records
+     * DataItems will be created later when annotation task starts
+     */
+    private void extractFilesOnlyIndependent(Dataset dataset, MultipartFile zipFile) throws IOException {
         log.info("Extracting ZIP file: {} for independent dataset: {}", zipFile.getOriginalFilename(), dataset.getId());
         
         // For independent datasets, use "independent" as the project folder
@@ -450,28 +471,14 @@ public class DatasetService {
             dataset.getId().toString()
         );
         
-        log.info("Extracted {} files from ZIP", extractedFilePaths.size());
-        
-        for (String filePath : extractedFilePaths) {
-            String fileName = filePath.substring(filePath.lastIndexOf("/") + 1);
-            
-            DataItem dataItem = new DataItem();
-            dataItem.setDataset(dataset);
-            dataItem.setFileName(fileName);
-            dataItem.setFileUrl("/api/files/" + filePath);
-            
-            Map<String, Object> metadata = new HashMap<>();
-            metadata.put("source", "zip_upload");
-            metadata.put("originalZip", zipFile.getOriginalFilename());
-            metadata.put("uploadedAt", System.currentTimeMillis());
-            dataItem.setMetadata(metadata);
-            
-            dataItemRepository.save(dataItem);
-            log.info("Created DataItem: {}", fileName);
-        }
+        log.info("Extracted {} files from ZIP (DataItems will be created when task starts)", extractedFilePaths.size());
     }
     
-    private void createDataItemIndependent(Dataset dataset, MultipartFile file) throws IOException {
+    /**
+     * Save single file for independent dataset without creating DataItem record
+     * DataItem will be created later when annotation task starts
+     */
+    private void saveFileOnlyIndependent(Dataset dataset, MultipartFile file) throws IOException {
         log.info("Uploading single file: {} for independent dataset: {}", file.getOriginalFilename(), dataset.getId());
         
         // For independent datasets, use "independent" as the project folder
@@ -481,20 +488,67 @@ public class DatasetService {
             dataset.getId().toString()
         );
         
-        DataItem dataItem = new DataItem();
-        dataItem.setDataset(dataset);
-        dataItem.setFileName(file.getOriginalFilename());
-        dataItem.setFileUrl("/api/files/" + filePath);
+        log.info("Saved file: {} (DataItem will be created when task starts)", file.getOriginalFilename());
+    }
+
+    /**
+     * Initialize DataItems from existing files in storage
+     * This is called when an annotation task is created for a dataset
+     * @param datasetId The dataset ID
+     */
+    @Transactional
+    public void initializeDataItemsFromFiles(Long datasetId) {
+        Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(datasetId)
+                .orElseThrow(() -> new RuntimeException("Dataset not found with id: " + datasetId));
         
-        Map<String, Object> metadata = new HashMap<>();
-        metadata.put("source", "single_upload");
-        metadata.put("fileSize", file.getSize());
-        metadata.put("contentType", file.getContentType());
-        metadata.put("uploadedAt", System.currentTimeMillis());
-        dataItem.setMetadata(metadata);
+        // Check if DataItems already exist
+        List<DataItem> existingItems = dataItemRepository.findByDatasetIdAndIsDeletedFalse(datasetId);
+        if (!existingItems.isEmpty()) {
+            log.info("DataItems already exist for dataset {}, skipping initialization", datasetId);
+            return;
+        }
         
-        dataItemRepository.save(dataItem);
-        log.info("Created DataItem: {}", file.getOriginalFilename());
+        // Get project folder
+        String projectFolder = dataset.getProjects().isEmpty() 
+            ? "independent" 
+            : dataset.getProjects().iterator().next().getId().toString();
+        
+        try {
+            // List all files in the dataset directory
+            List<String> filePaths = fileStorageService.listDatasetFiles(projectFolder, dataset.getId().toString());
+            
+            if (filePaths.isEmpty()) {
+                log.warn("No files found for dataset {}", datasetId);
+                return;
+            }
+            
+            log.info("Initializing {} DataItems for dataset {}", filePaths.size(), datasetId);
+            
+            // Create DataItems for each file
+            for (String filePath : filePaths) {
+                String fileName = filePath.substring(filePath.lastIndexOf("/") + 1);
+                
+                DataItem dataItem = new DataItem();
+                dataItem.setDataset(dataset);
+                dataItem.setFileName(fileName);
+                dataItem.setFileUrl("/api/files/" + filePath);
+                
+                // Add metadata
+                Map<String, Object> metadata = new HashMap<>();
+                metadata.put("source", "task_initialization");
+                metadata.put("initializedAt", System.currentTimeMillis());
+                dataItem.setMetadata(metadata);
+                
+                dataItemRepository.save(dataItem);
+                log.debug("Created DataItem: {}", fileName);
+            }
+            
+            log.info("Successfully initialized {} DataItems for dataset {}", filePaths.size(), datasetId);
+            
+        } catch (IOException e) {
+            log.error("Error listing files for dataset {}", datasetId, e);
+            throw new RuntimeException("Error initializing DataItems for dataset: " + datasetId, e);
+        }
     }
 
     private boolean isZipFile(MultipartFile file) {

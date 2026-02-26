@@ -23,6 +23,7 @@ public class AnnotationTaskService {
     private final ProjectMemberRepository projectMemberRepository;
     private final DataItemRepository dataItemRepository;
     private final AnnotationRepository annotationRepository;
+    private final DatasetService datasetService;
 
     /**
      * Create a new annotation task
@@ -51,6 +52,10 @@ public class AnnotationTaskService {
         if (!labelSchema.getProject().getId().equals(request.getProjectId())) {
             throw new IllegalArgumentException("Label schema does not belong to this project");
         }
+
+        // Initialize DataItems from files if not already created
+        // This is when we create DataItems for the first time (when annotation work starts)
+        datasetService.initializeDataItemsFromFiles(request.getDatasetId());
 
         // Create task
         AnnotationTask task = new AnnotationTask();
