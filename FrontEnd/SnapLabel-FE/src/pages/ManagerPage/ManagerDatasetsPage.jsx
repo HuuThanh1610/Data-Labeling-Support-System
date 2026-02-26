@@ -1,10 +1,14 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { toast } from "react-toastify";
+import { baseURL } from "../../constant/common";
 import {
   createIndependentDataset,
   deleteIndependentDataset,
   fetchAllDatasets,
+  fetchDatasetFiles,
+  replaceIndependentDatasetFiles,
   updateIndependentDataset,
+  uploadFilesToIndependentDataset,
 } from "../../feature/project/projectAPI";
 
 function ManagerDatasetsPage() {
@@ -18,6 +22,16 @@ function ManagerDatasetsPage() {
   const [editStorageUrl, setEditStorageUrl] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+
+  const [fileModalDataset, setFileModalDataset] = useState(null);
+  const [fileItems, setFileItems] = useState([]);
+  const [filesLoading, setFilesLoading] = useState(false);
+  const [fileActionLoading, setFileActionLoading] = useState(false);
+
+  const actionInputRef = useRef(null);
+  const [pendingAction, setPendingAction] = useState({ datasetId: null, mode: "upload" });
+
+  const fileOrigin = baseURL.replace(/\/api$/, "");
 
   const loadDatasets = async () => {
     setLoading(true);
@@ -121,15 +135,76 @@ function ManagerDatasetsPage() {
     }
   };
 
+  const openFileModal = async (dataset) => {
+    setFileModalDataset(dataset);
+    setFilesLoading(true);
+    try {
+      const res = await fetchDatasetFiles(dataset.id);
+      setFileItems(res || []);
+    } catch {
+      toast.error("Khong tai duoc files cua dataset");
+      setFileItems([]);
+    } finally {
+      setFilesLoading(false);
+    }
+  };
+
+  const triggerFileAction = (datasetId, mode) => {
+    setPendingAction({ datasetId, mode });
+    actionInputRef.current?.click();
+  };
+
+  const handleActionFilesSelected = async (event) => {
+    const selectedFiles = Array.from(event.target.files || []);
+    event.target.value = "";
+
+    if (!selectedFiles.length || !pendingAction.datasetId) return;
+
+    const formData = new FormData();
+    selectedFiles.forEach((f) => formData.append("files", f));
+
+    setFileActionLoading(true);
+    try {
+      if (pendingAction.mode === "replace") {
+        await replaceIndependentDatasetFiles(pendingAction.datasetId, formData);
+        toast.success("Replace files thanh cong");
+      } else {
+        await uploadFilesToIndependentDataset(pendingAction.datasetId, formData);
+        toast.success("Upload files thanh cong");
+      }
+
+      await loadDatasets();
+
+      if (fileModalDataset && fileModalDataset.id === pendingAction.datasetId) {
+        const refreshed = await fetchDatasetFiles(pendingAction.datasetId);
+        setFileItems(refreshed || []);
+      }
+    } catch (error) {
+      const msg =
+        error?.response?.data?.message ||
+        error?.message ||
+        "Loi xu ly files dataset";
+      toast.error(msg);
+    } finally {
+      setFileActionLoading(false);
+      setPendingAction({ datasetId: null, mode: "upload" });
+    }
+  };
+
   return (
     <div className="space-y-6">
+      <input
+        ref={actionInputRef}
+        type="file"
+        multiple
+        accept=".zip,.jpg,.jpeg,.png,.gif,.bmp,.webp,.svg"
+        className="hidden"
+        onChange={handleActionFilesSelected}
+      />
+
       <div>
-        <p className="text-xs uppercase tracking-[0.2em] text-slate-500">
-          Datasets
-        </p>
-        <h1 className="text-3xl font-semibold text-slate-900">
-          Quan ly dataset
-        </h1>
+        <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Datasets</p>
+        <h1 className="text-3xl font-semibold text-slate-900">Quan ly dataset</h1>
         <p className="text-sm text-slate-600">
           Tao dataset doc lap, upload file, sau do attach vao project.
         </p>
@@ -142,9 +217,7 @@ function ManagerDatasetsPage() {
         <h2 className="text-lg font-semibold text-slate-900">Tao dataset moi</h2>
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
-            <label className="text-sm font-medium text-slate-700">
-              Ten dataset
-            </label>
+            <label className="text-sm font-medium text-slate-700">Ten dataset</label>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -153,9 +226,7 @@ function ManagerDatasetsPage() {
             />
           </div>
           <div className="space-y-2 md:col-span-2">
-            <label className="text-sm font-medium text-slate-700">
-              Upload file (zip hoac image)
-            </label>
+            <label className="text-sm font-medium text-slate-700">Upload file (zip hoac image)</label>
             <input
               type="file"
               multiple
@@ -165,9 +236,7 @@ function ManagerDatasetsPage() {
             />
           </div>
         </div>
-        <div className="text-xs text-slate-500">
-          Da chon {files.length} file.
-        </div>
+        <div className="text-xs text-slate-500">Da chon {files.length} file.</div>
         <button
           type="submit"
           disabled={uploading}
@@ -179,9 +248,7 @@ function ManagerDatasetsPage() {
 
       <div className="rounded-2xl border border-slate-100 bg-white shadow-sm overflow-hidden">
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-          <h2 className="text-lg font-semibold text-slate-900">
-            Danh sach dataset
-          </h2>
+          <h2 className="text-lg font-semibold text-slate-900">Danh sach dataset</h2>
           {loading && <span className="text-xs text-slate-600">Dang tai...</span>}
         </div>
         <div className="overflow-x-auto">
@@ -196,92 +263,165 @@ function ManagerDatasetsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {datasets.map((d) => (
-                <tr key={d.id} className="hover:bg-slate-50/70">
-                  <td className="px-4 py-3 text-slate-700">{d.id}</td>
-                  <td className="px-4 py-3">
-                    {editingId === d.id ? (
-                      <div className="space-y-2">
-                        <input
-                          value={editName}
-                          onChange={(e) => setEditName(e.target.value)}
-                          className="w-full rounded-lg border border-slate-200 px-2 py-1 text-sm"
-                          placeholder="Ten dataset"
-                        />
-                        <input
-                          value={editStorageUrl}
-                          onChange={(e) => setEditStorageUrl(e.target.value)}
-                          className="w-full rounded-lg border border-slate-200 px-2 py-1 text-sm"
-                          placeholder="Storage URL"
-                        />
-                      </div>
-                    ) : (
-                      <div>
-                        <p className="font-semibold text-slate-900">{d.name}</p>
-                        <p className="text-xs text-slate-500">
-                          {d.storageUrl || "-"}
-                        </p>
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-slate-700">{d.itemCount ?? 0}</td>
-                  <td className="px-4 py-3">
-                    {d.projectIds?.length ? (
-                      <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">
-                        Attached ({d.projectIds.length})
-                      </span>
-                    ) : (
-                      <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-                        Independent
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    {editingId === d.id ? (
-                      <div className="flex gap-2">
-                        <button
-                          onClick={saveEdit}
-                          disabled={savingEdit}
-                          className="rounded-lg border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
-                        >
-                          {savingEdit ? "Dang luu..." : "Luu"}
-                        </button>
-                        <button
-                          onClick={cancelEdit}
-                          className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                        >
-                          Huy
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => startEdit(d)}
-                          className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:border-sky-200 hover:text-sky-700"
-                        >
-                          Sua
-                        </button>
-                        <button
-                          onClick={() => handleDelete(d.id, d.name)}
-                          disabled={deletingId === d.id}
-                          className="rounded-lg border border-rose-200 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-                        >
-                          {deletingId === d.id ? "Dang xoa..." : "Xoa"}
-                        </button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {datasets.map((d) => {
+                const isIndependent = !(d.projectIds?.length);
+                return (
+                  <tr key={d.id} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-3 text-slate-700">{d.id}</td>
+                    <td className="px-4 py-3">
+                      {editingId === d.id ? (
+                        <div className="space-y-2">
+                          <input
+                            value={editName}
+                            onChange={(e) => setEditName(e.target.value)}
+                            className="w-full rounded-lg border border-slate-200 px-2 py-1 text-sm"
+                            placeholder="Ten dataset"
+                          />
+                          <input
+                            value={editStorageUrl}
+                            onChange={(e) => setEditStorageUrl(e.target.value)}
+                            className="w-full rounded-lg border border-slate-200 px-2 py-1 text-sm"
+                            placeholder="Storage URL"
+                          />
+                        </div>
+                      ) : (
+                        <div>
+                          <p className="font-semibold text-slate-900">{d.name}</p>
+                          <p className="text-xs text-slate-500">{d.storageUrl || "-"}</p>
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-slate-700">{d.itemCount ?? 0}</td>
+                    <td className="px-4 py-3">
+                      {d.projectIds?.length ? (
+                        <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">
+                          Attached ({d.projectIds.length})
+                        </span>
+                      ) : (
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                          Independent
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {editingId === d.id ? (
+                        <div className="flex gap-2">
+                          <button
+                            onClick={saveEdit}
+                            disabled={savingEdit}
+                            className="rounded-lg border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                          >
+                            {savingEdit ? "Dang luu..." : "Luu"}
+                          </button>
+                          <button
+                            onClick={cancelEdit}
+                            className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            Huy
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            onClick={() => startEdit(d)}
+                            className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:border-sky-200 hover:text-sky-700"
+                          >
+                            Sua
+                          </button>
+
+                          <button
+                            onClick={() => openFileModal(d)}
+                            className="rounded-lg border border-indigo-200 px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+                          >
+                            Files
+                          </button>
+
+                          <button
+                            onClick={() => triggerFileAction(d.id, "upload")}
+                            disabled={!isIndependent || fileActionLoading}
+                            className="rounded-lg border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-40"
+                          >
+                            Upload
+                          </button>
+
+                          <button
+                            onClick={() => triggerFileAction(d.id, "replace")}
+                            disabled={!isIndependent || fileActionLoading}
+                            className="rounded-lg border border-amber-200 px-3 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-50 disabled:opacity-40"
+                          >
+                            Replace
+                          </button>
+
+                          <button
+                            onClick={() => handleDelete(d.id, d.name)}
+                            disabled={deletingId === d.id}
+                            className="rounded-lg border border-rose-200 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                          >
+                            {deletingId === d.id ? "Dang xoa..." : "Xoa"}
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           {!loading && !datasets.length && (
-            <div className="px-6 py-8 text-center text-sm text-slate-500">
-              Chua co dataset nao.
-            </div>
+            <div className="px-6 py-8 text-center text-sm text-slate-500">Chua co dataset nao.</div>
           )}
         </div>
       </div>
+
+      {fileModalDataset && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 py-6">
+          <div className="w-full max-w-5xl rounded-2xl bg-white shadow-2xl border border-slate-100 max-h-full overflow-auto">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+              <div>
+                <h3 className="text-lg font-semibold text-slate-900">Dataset: {fileModalDataset.name}</h3>
+                <p className="text-xs text-slate-500">{fileItems.length} files</p>
+              </div>
+              <button
+                onClick={() => setFileModalDataset(null)}
+                className="text-slate-500 hover:text-slate-800 text-xl"
+              >
+                x
+              </button>
+            </div>
+
+            <div className="p-6">
+              {filesLoading && <p className="text-sm text-slate-600">Dang tai files...</p>}
+              {!filesLoading && !fileItems.length && (
+                <p className="text-sm text-slate-500">Dataset chua co files</p>
+              )}
+
+              {!filesLoading && !!fileItems.length && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                  {fileItems.map((it, idx) => (
+                    <div
+                      key={`${it.fileName || "file"}-${idx}`}
+                      className="rounded-lg border border-slate-100 overflow-hidden"
+                    >
+                      <img
+                        src={
+                          it.fileUrl
+                            ? `${fileOrigin}${it.fileUrl}`
+                            : `${fileOrigin}/files/projects/independent/datasets/${fileModalDataset.id}/${encodeURIComponent(
+                                it.fileName,
+                              )}`
+                        }
+                        alt={it.fileName}
+                        className="h-32 w-full object-cover bg-slate-100"
+                      />
+                      <div className="px-2 py-1 text-[11px] text-slate-600 truncate">{it.fileName}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

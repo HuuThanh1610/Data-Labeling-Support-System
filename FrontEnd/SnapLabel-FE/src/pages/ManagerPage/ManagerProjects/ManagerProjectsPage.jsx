@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
+import {
+  deleteProject,
+} from "../../../feature/project/projectAPI";
 import { fetchProjectsRequest } from "../../../feature/project/projectSlice";
 import ProjectWizardModal from "./components/ProjectWizardModal/ProjectWizardModal";
 
@@ -16,6 +20,8 @@ function ManagerProjectsPage() {
   const { projects, loading, error } = useSelector((state) => state.project);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [projectToDelete, setProjectToDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     dispatch(fetchProjectsRequest());
@@ -26,6 +32,23 @@ function ManagerProjectsPage() {
     return (projects || []).filter((p) => p.status === statusFilter);
   }, [projects, statusFilter]);
 
+  const handleConfirmDelete = async () => {
+    if (!projectToDelete) return;
+    setDeleting(true);
+    try {
+      await deleteProject(projectToDelete.id);
+      toast.success("Xoa du an thanh cong");
+      setProjectToDelete(null);
+      dispatch(fetchProjectsRequest());
+    } catch (err) {
+      const message =
+        err?.response?.data?.message || err?.message || "Khong the xoa du an";
+      toast.error(message);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -33,36 +56,27 @@ function ManagerProjectsPage() {
           <p className="text-xs uppercase tracking-[0.2em] text-slate-500">
             Projects
           </p>
-          <h1 className="text-3xl font-semibold text-slate-900">
-            Quản lý dự án
-          </h1>
+          <h1 className="text-3xl font-semibold text-slate-900">Quan ly du an</h1>
         </div>
         <div className="flex gap-3">
           <button
             onClick={() => setWizardOpen(true)}
             className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow hover:bg-emerald-700"
           >
-            Tạo dự án mới
+            Tao du an moi
           </button>
         </div>
       </div>
 
-      {/* Filters */}
       <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-slate-600">
-              Trạng thái
-            </span>
+            <span className="text-sm font-medium text-slate-600">Trang thai</span>
             <div className="flex gap-2">
               {loading && (
-                <span className="text-xs text-emerald-700">
-                  Đang tải dữ liệu...
-                </span>
+                <span className="text-xs text-emerald-700">Dang tai du lieu...</span>
               )}
-              {error && (
-                <span className="text-xs text-rose-700">Lỗi: {error}</span>
-              )}
+              {error && <span className="text-xs text-rose-700">Loi: {error}</span>}
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -83,61 +97,55 @@ function ManagerProjectsPage() {
         </div>
       </div>
 
-      {/* Project table */}
       <div className="rounded-2xl border border-slate-100 bg-white shadow-sm overflow-hidden">
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-          <h2 className="text-lg font-semibold text-slate-900">
-            Danh sách dự án
-          </h2>
+          <h2 className="text-lg font-semibold text-slate-900">Danh sach du an</h2>
           <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-            {filtered.length} dự án
+            {filtered.length} du an
           </span>
         </div>
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-100 text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
               <tr>
-                <th className="px-4 py-3 text-left">Tên</th>
-                <th className="px-4 py-3 text-left">Quản lý</th>
-                <th className="px-4 py-3 text-left">Trạng thái</th>
-                <th className="px-4 py-3 text-left">Mô tả</th>
-                <th className="px-4 py-3 text-left">Tạo lúc</th>
-                <th className="px-4 py-3 text-left">Thao tác</th>
+                <th className="px-4 py-3 text-left">Ten</th>
+                <th className="px-4 py-3 text-left">Quan ly</th>
+                <th className="px-4 py-3 text-left">Trang thai</th>
+                <th className="px-4 py-3 text-left">Mo ta</th>
+                <th className="px-4 py-3 text-left">Tao luc</th>
+                <th className="px-4 py-3 text-left">Thao tac</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filtered.map((p) => (
                 <tr key={p.id} className="hover:bg-slate-50/70">
-                  <td className="px-4 py-3 font-semibold text-slate-900">
-                    {p.name}
-                  </td>
-                  <td className="px-4 py-3 text-slate-700">
-                    {p.managerName || "N/A"}
-                  </td>
+                  <td className="px-4 py-3 font-semibold text-slate-900">{p.name}</td>
+                  <td className="px-4 py-3 text-slate-700">{p.managerName || "N/A"}</td>
                   <td className="px-4 py-3">
                     <span
                       className={`rounded-full border px-3 py-1 text-xs font-semibold ${
                         statusColors[p.status] || "bg-slate-100 text-slate-700"
                       }`}
                     >
-                      {p.status || "—"}
+                      {p.status || "-"}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-slate-700">
-                    {p.description || "—"}
-                  </td>
+                  <td className="px-4 py-3 text-slate-700">{p.description || "-"}</td>
                   <td className="px-4 py-3 text-slate-600">
-                    {p.createdAt ? new Date(p.createdAt).toLocaleString() : "—"}
+                    {p.createdAt ? new Date(p.createdAt).toLocaleString() : "-"}
                   </td>
                   <td className="px-4 py-3 space-x-2">
                     <button
                       onClick={() => navigate(`/manager/projects/${p.id}`)}
                       className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:border-emerald-200 hover:text-emerald-700"
                     >
-                      Chi tiết
+                      Chi tiet
                     </button>
-                    <button className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:border-amber-200 hover:text-amber-700">
-                      Lưu trữ
+                    <button
+                      onClick={() => setProjectToDelete(p)}
+                      className="rounded-lg border border-rose-200 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                    >
+                      Xoa
                     </button>
                   </td>
                 </tr>
@@ -145,17 +153,39 @@ function ManagerProjectsPage() {
             </tbody>
           </table>
           {!filtered.length && (
-            <div className="px-6 py-8 text-center text-slate-500 text-sm">
-              Không có dự án nào.
-            </div>
+            <div className="px-6 py-8 text-center text-slate-500 text-sm">Khong co du an nao.</div>
           )}
         </div>
       </div>
 
-      <ProjectWizardModal
-        open={wizardOpen}
-        onClose={() => setWizardOpen(false)}
-      />
+      <ProjectWizardModal open={wizardOpen} onClose={() => setWizardOpen(false)} />
+
+      {projectToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="w-full max-w-md rounded-xl bg-white border border-slate-200 shadow-lg p-5">
+            <h3 className="text-lg font-semibold text-slate-900">Xac nhan xoa du an</h3>
+            <p className="mt-2 text-sm text-slate-600">
+              Ban co chac chan muon xoa du an <span className="font-semibold">{projectToDelete.name}</span>?
+            </p>
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                onClick={() => setProjectToDelete(null)}
+                disabled={deleting}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50"
+              >
+                Huy
+              </button>
+              <button
+                onClick={handleConfirmDelete}
+                disabled={deleting}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deleting ? "Dang xoa..." : "Xoa"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
