@@ -322,7 +322,13 @@ function ManagerDatasetsPage() {
                         <div className="flex flex-wrap gap-2">
                           <button
                             onClick={() => startEdit(d)}
-                            className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:border-sky-200 hover:text-sky-700"
+                            disabled={!isIndependent}
+                            title={
+                              !isIndependent
+                                ? "Dataset dang gan vao project, khong the sua"
+                                : ""
+                            }
+                            className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:border-sky-200 hover:text-sky-700 disabled:opacity-40"
                           >
                             Sua
                           </button>
@@ -352,8 +358,13 @@ function ManagerDatasetsPage() {
 
                           <button
                             onClick={() => handleDelete(d.id, d.name)}
-                            disabled={deletingId === d.id}
-                            className="rounded-lg border border-rose-200 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                            disabled={!isIndependent || deletingId === d.id}
+                            title={
+                              !isIndependent
+                                ? "Dataset dang gan vao project, khong the xoa"
+                                : ""
+                            }
+                            className="rounded-lg border border-rose-200 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-40"
                           >
                             {deletingId === d.id ? "Dang xoa..." : "Xoa"}
                           </button>
