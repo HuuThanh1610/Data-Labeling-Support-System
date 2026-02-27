@@ -1,5 +1,7 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.dto.project;
 
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.guideline.GuidelineResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.labelschema.LabelSchemaWithLabelsResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectStatus;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -28,4 +30,10 @@ public class ProjectResponse {
     
     // Danh sách dataset IDs
     private List<Long> datasetIds = new ArrayList<>();
+    
+    // Danh sách label schemas với labels
+    private List<LabelSchemaWithLabelsResponse> labelSchemas = new ArrayList<>();
+    
+    // Danh sách guidelines
+    private List<GuidelineResponse> guidelines = new ArrayList<>();
 }

@@ -1,7 +1,10 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.service;
 
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.guideline.GuidelineResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.guideline.UpdateGuidelineRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.LabelResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.UpdateLabelRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.labelschema.LabelSchemaWithLabelsResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.CreateProjectRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.MemberRole;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectMemberRequest;
@@ -261,6 +264,20 @@ public class ProjectService {
                 .map(dataset -> dataset.getId())
                 .collect(Collectors.toList());
         
+        // Lấy danh sách label schemas với labels
+        List<LabelSchemaWithLabelsResponse> labelSchemas = labelSchemaRepository
+                .findByProjectIdAndIsActiveTrue(project.getId())
+                .stream()
+                .map(this::mapToLabelSchemaWithLabelsResponse)
+                .collect(Collectors.toList());
+        
+        // Lấy danh sách guidelines
+        List<GuidelineResponse> guidelines = guidelineRepository
+                .findByProjectId(project.getId())
+                .stream()
+                .map(this::mapToGuidelineResponse)
+                .collect(Collectors.toList());
+        
         ProjectResponse response = new ProjectResponse();
         response.setId(project.getId());
         response.setManagerId(project.getManager().getId());
@@ -273,6 +290,8 @@ public class ProjectService {
         response.setEndDate(project.getEndDate());
         response.setMembers(members);
         response.setDatasetIds(datasetIds);
+        response.setLabelSchemas(labelSchemas);
+        response.setGuidelines(guidelines);
         
         return response;
     }
@@ -283,6 +302,45 @@ public class ProjectService {
                 member.getUser().getFullName(),
                 member.getUser().getEmail(),
                 MemberRole.fromProjectRole(member.getProjectRole())
+        );
+    }
+    
+    private LabelSchemaWithLabelsResponse mapToLabelSchemaWithLabelsResponse(LabelSchema schema) {
+        // Lấy danh sách labels của schema
+        List<LabelResponse> labels = labelRepository.findByLabelSchemaId(schema.getId())
+                .stream()
+                .map(this::mapToLabelResponse)
+                .collect(Collectors.toList());
+        
+        LabelSchemaWithLabelsResponse response = new LabelSchemaWithLabelsResponse();
+        response.setId(schema.getId());
+        response.setProjectId(schema.getProject().getId());
+        response.setSchemaName(schema.getSchemaName());
+        response.setAnnotationType(schema.getAnnotationType());
+        response.setDescription(schema.getDescription());
+        response.setIsActive(schema.getIsActive());
+        response.setLabels(labels);
+        
+        return response;
+    }
+    
+    private LabelResponse mapToLabelResponse(Label label) {
+        return new LabelResponse(
+                label.getId(),
+                label.getLabelSchema().getId(),
+                label.getLabelName(),
+                label.getColorCode(),
+                label.getShortcutKey()
+        );
+    }
+    
+    private GuidelineResponse mapToGuidelineResponse(LabelingGuideline guideline) {
+        return new GuidelineResponse(
+                guideline.getId(),
+                guideline.getProject().getId(),
+                guideline.getTitle(),
+                guideline.getContentMarkdown(),
+                guideline.getAttachmentUrl()
         );
     }
 }
