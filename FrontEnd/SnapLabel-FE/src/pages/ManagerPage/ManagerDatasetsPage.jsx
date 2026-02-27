@@ -17,6 +17,7 @@ function ManagerDatasetsPage() {
   const [uploading, setUploading] = useState(false);
   const [name, setName] = useState("");
   const [files, setFiles] = useState([]);
+  const [createErrors, setCreateErrors] = useState({ name: "", files: "" });
   const [editingId, setEditingId] = useState(null);
   const [editName, setEditName] = useState("");
   const [editStorageUrl, setEditStorageUrl] = useState("");
@@ -49,14 +50,28 @@ function ManagerDatasetsPage() {
     loadDatasets();
   }, []);
 
-  const handleCreateDataset = async (e) => {
-    e.preventDefault();
+  const validateCreateDataset = () => {
+    const nextErrors = { name: "", files: "" };
+
     if (!name.trim()) {
-      toast.error("Ten dataset la bat buoc");
-      return;
+      nextErrors.name = "Ten dataset la bat buoc";
     }
     if (!files.length) {
-      toast.error("Vui long chon it nhat 1 file");
+      nextErrors.files = "Vui long chon it nhat 1 file";
+    }
+
+    setCreateErrors(nextErrors);
+    return {
+      isValid: !nextErrors.name && !nextErrors.files,
+      errors: nextErrors,
+    };
+  };
+
+  const handleCreateDataset = async (e) => {
+    e.preventDefault();
+    const { isValid, errors } = validateCreateDataset();
+    if (!isValid) {
+      toast.error(errors.name || errors.files || "Vui long kiem tra form");
       return;
     }
 
@@ -70,6 +85,7 @@ function ManagerDatasetsPage() {
       toast.success("Tao dataset thanh cong");
       setName("");
       setFiles([]);
+      setCreateErrors({ name: "", files: "" });
       await loadDatasets();
     } catch (error) {
       const msg =
@@ -220,10 +236,23 @@ function ManagerDatasetsPage() {
             <label className="text-sm font-medium text-slate-700">Ten dataset</label>
             <input
               value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
+              onChange={(e) => {
+                const value = e.target.value;
+                setName(value);
+                if (createErrors.name) {
+                  setCreateErrors((prev) => ({ ...prev, name: value.trim() ? "" : prev.name }));
+                }
+              }}
+              className={`w-full rounded-xl border px-4 py-2 text-sm focus:ring-2 focus:outline-none ${
+                createErrors.name
+                  ? "border-rose-300 focus:ring-rose-300"
+                  : "border-slate-200 focus:ring-emerald-400"
+              }`}
               placeholder="VD: Traffic signs set v2"
             />
+            {!!createErrors.name && (
+              <p className="text-xs text-rose-600">{createErrors.name}</p>
+            )}
           </div>
           <div className="space-y-2 md:col-span-2">
             <label className="text-sm font-medium text-slate-700">Upload file (zip hoac image)</label>
@@ -231,9 +260,23 @@ function ManagerDatasetsPage() {
               type="file"
               multiple
               accept=".zip,.jpg,.jpeg,.png,.gif,.bmp,.webp,.svg"
-              onChange={(e) => setFiles(Array.from(e.target.files || []))}
-              className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm bg-white"
+              onChange={(e) => {
+                const selectedFiles = Array.from(e.target.files || []);
+                setFiles(selectedFiles);
+                if (createErrors.files) {
+                  setCreateErrors((prev) => ({
+                    ...prev,
+                    files: selectedFiles.length ? "" : prev.files,
+                  }));
+                }
+              }}
+              className={`w-full rounded-xl border px-4 py-2 text-sm bg-white ${
+                createErrors.files ? "border-rose-300" : "border-slate-200"
+              }`}
             />
+            {!!createErrors.files && (
+              <p className="text-xs text-rose-600">{createErrors.files}</p>
+            )}
           </div>
         </div>
         <div className="text-xs text-slate-500">Da chon {files.length} file.</div>
@@ -322,7 +365,13 @@ function ManagerDatasetsPage() {
                         <div className="flex flex-wrap gap-2">
                           <button
                             onClick={() => startEdit(d)}
-                            className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:border-sky-200 hover:text-sky-700"
+                            disabled={!isIndependent}
+                            title={
+                              !isIndependent
+                                ? "Dataset dang gan vao project, khong the sua"
+                                : ""
+                            }
+                            className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:border-sky-200 hover:text-sky-700 disabled:opacity-40"
                           >
                             Sua
                           </button>
@@ -352,8 +401,13 @@ function ManagerDatasetsPage() {
 
                           <button
                             onClick={() => handleDelete(d.id, d.name)}
-                            disabled={deletingId === d.id}
-                            className="rounded-lg border border-rose-200 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                            disabled={!isIndependent || deletingId === d.id}
+                            title={
+                              !isIndependent
+                                ? "Dataset dang gan vao project, khong the xoa"
+                                : ""
+                            }
+                            className="rounded-lg border border-rose-200 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-40"
                           >
                             {deletingId === d.id ? "Dang xoa..." : "Xoa"}
                           </button>
