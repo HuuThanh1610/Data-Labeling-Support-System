@@ -1,10 +1,11 @@
-import { useState, useCallback } from "react";
+import { useState, useRef, useCallback } from "react";
 import { fabric } from "fabric";
 
 export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
   const [drawingPoints, setDrawingPoints] = useState([]);
-  const [tempPolygon, setTempPolygon] = useState(null);
-  const [tempLine, setTempLine] = useState(null);
+  // Dùng ref thay state để tránh stale closure khi mouse:move chạy liên tục
+  const tempPolygonRef = useRef(null);
+  const tempLineRef = useRef(null);
 
   // Add a drawing point
   const addDrawingPoint = useCallback(
@@ -15,20 +16,19 @@ export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
       setDrawingPoints(newPoints);
 
       // Remove previous temp polygon
-      if (tempPolygon) {
-        fabricCanvas.remove(tempPolygon);
+      if (tempPolygonRef.current) {
+        fabricCanvas.remove(tempPolygonRef.current);
+        tempPolygonRef.current = null;
       }
 
       // Remove preview line when a point is placed
-      if (tempLine) {
-        fabricCanvas.remove(tempLine);
-        setTempLine(null);
+      if (tempLineRef.current) {
+        fabricCanvas.remove(tempLineRef.current);
+        tempLineRef.current = null;
       }
 
       // Draw temporary visual feedback
       if (newPoints.length >= 2) {
-        const points = newPoints.flatMap((p) => [p.x, p.y]);
-
         const polygon = new fabric.Polygon(
           newPoints.map((p) => ({ x: p.x, y: p.y })),
           {
@@ -41,9 +41,8 @@ export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
             isTemporary: true,
           },
         );
-
         fabricCanvas.add(polygon);
-        setTempPolygon(polygon);
+        tempPolygonRef.current = polygon;
       }
 
       // Add point marker
@@ -56,25 +55,48 @@ export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
         evented: false,
         isTemporary: true,
       });
-
       fabricCanvas.add(circle);
       fabricCanvas.renderAll();
 
-      // Auto-complete if we have 4 points (rectangle)
+      // Auto-complete khi đủ 4 điểm — dùng newPoints trực tiếp, tránh stale closure
       if (newPoints.length === 4) {
-        setTimeout(() => completeDrawing(), 100);
+        const xCoords = newPoints.map((p) => p.x);
+        const yCoords = newPoints.map((p) => p.y);
+        const left = Math.min(...xCoords);
+        const top = Math.min(...yCoords);
+        const right = Math.max(...xCoords);
+        const bottom = Math.max(...yCoords);
+        const bboxWidth = right - left;
+        const bboxHeight = bottom - top;
+
+        setTimeout(() => {
+          const toRemove = fabricCanvas
+            .getObjects()
+            .filter((o) => o.isTemporary);
+          toRemove.forEach((o) => fabricCanvas.remove(o));
+          fabricCanvas.renderAll();
+          setDrawingPoints([]);
+          tempPolygonRef.current = null;
+          tempLineRef.current = null;
+
+          if (onBoxCreate && bboxWidth > 5 && bboxHeight > 5) {
+            onBoxCreate(left, top, bboxWidth, bboxHeight);
+          }
+        }, 80);
       }
     },
-    [fabricCanvas, drawingPoints, tempPolygon, tempLine],
+    [fabricCanvas, drawingPoints, onBoxCreate],
   );
 
-  // Update live preview line from last placed point to current cursor
+  // Preview line từ điểm cuối tới con trỏ — ref đảm bảo luôn xóa đúng line cũ
   const updatePreviewLine = useCallback(
     (pointer) => {
       if (!fabricCanvas || drawingPoints.length === 0) return;
 
-      if (tempLine) {
-        fabricCanvas.remove(tempLine);
+      // Xóa line cũ qua ref (không bao giờ stale)
+      if (tempLineRef.current) {
+        fabricCanvas.remove(tempLineRef.current);
+        tempLineRef.current = null;
       }
 
       const lastPoint = drawingPoints[drawingPoints.length - 1];
@@ -89,39 +111,28 @@ export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
           isTemporary: true,
         },
       );
-
       fabricCanvas.add(line);
-      setTempLine(line);
+      tempLineRef.current = line;
       fabricCanvas.renderAll();
     },
-    [fabricCanvas, drawingPoints, tempLine],
+    [fabricCanvas, drawingPoints],
   );
 
   // Complete the current drawing
   const completeDrawing = useCallback(() => {
     if (!fabricCanvas || drawingPoints.length < 3) return;
-
     try {
-      // Calculate bounding box from points
       const xCoords = drawingPoints.map((p) => p.x);
       const yCoords = drawingPoints.map((p) => p.y);
-
       const left = Math.min(...xCoords);
       const top = Math.min(...yCoords);
-      const right = Math.max(...xCoords);
-      const bottom = Math.max(...yCoords);
-
-      const width = right - left;
-      const height = bottom - top;
-
-      // Clear temporary drawing objects
+      const width = Math.max(...xCoords) - left;
+      const height = Math.max(...yCoords) - top;
       clearDrawing();
-
-      // Create the bounding box
       if (onBoxCreate && width > 10 && height > 10) {
         onBoxCreate(left, top, width, height);
       }
-    } catch (error) {
+    } catch {
       clearDrawing();
     }
   }, [fabricCanvas, drawingPoints, onBoxCreate]);
@@ -129,22 +140,13 @@ export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
   // Clear current drawing
   const clearDrawing = useCallback(() => {
     if (!fabricCanvas) return;
-
-    // Remove temporary objects
-    const objectsToRemove = fabricCanvas
-      .getObjects()
-      .filter((obj) => obj.isTemporary);
-    objectsToRemove.forEach((obj) => fabricCanvas.remove(obj));
-
-    if (tempPolygon) {
-      fabricCanvas.remove(tempPolygon);
-      setTempPolygon(null);
-    }
-
+    const toRemove = fabricCanvas.getObjects().filter((o) => o.isTemporary);
+    toRemove.forEach((o) => fabricCanvas.remove(o));
+    tempPolygonRef.current = null;
+    tempLineRef.current = null;
     setDrawingPoints([]);
-    setTempLine(null);
     fabricCanvas.renderAll();
-  }, [fabricCanvas, tempPolygon]);
+  }, [fabricCanvas]);
 
   return {
     drawingPoints,

@@ -1,13 +1,14 @@
 import React from "react";
 
 /**
- * Thanh hành động phía dưới: chỉ số ảnh, nút Xóa lựa chọn, nút Nộp & Tiếp theo.
- * Props: currentIndex, totalCount, annotationType, onClear, onSubmit
+ * Thanh hành động phía dưới: chỉ số ảnh, nút Xóa lựa chọn, nút Nộp.
+ * Props: currentIndex, totalCount, annotationType, isAllDone, onClear, onSubmit
  */
 function AnnotationActionBar({
   currentIndex,
   totalCount,
   annotationType,
+  isAllDone,
   onClear,
   onSubmit,
 }) {
@@ -28,13 +29,23 @@ function AnnotationActionBar({
           )}
           <button
             onClick={onSubmit}
-            disabled={!annotationType}
-            className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={!isAllDone}
+            className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed"
+            title={
+              !isAllDone
+                ? `Hoàn thành tất cả ${totalCount} ảnh rồi mới nộp được`
+                : "Nộp toàn bộ"
+            }
           >
-            Nộp &amp; Tiếp theo
+            Nộp
           </button>
         </div>
       </div>
+      {!isAllDone && (
+        <p className="text-xs text-gray-400 text-right mt-1">
+          Cần hoàn thành tất cả {totalCount} ảnh trước khi nộp
+        </p>
+      )}
     </div>
   );
 }

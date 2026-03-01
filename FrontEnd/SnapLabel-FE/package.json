@@ -13,7 +13,7 @@
     "@reduxjs/toolkit": "^2.11.2",
     "@tailwindcss/vite": "^4.1.18",
     "axios": "^1.13.2",
-    "dompurify": "^3.3.0",
+    "dompurify": "^3.3.1",
     "fabric": "^5.3.0",
     "formik": "^2.4.9",
     "jwt-decode": "^4.0.0",

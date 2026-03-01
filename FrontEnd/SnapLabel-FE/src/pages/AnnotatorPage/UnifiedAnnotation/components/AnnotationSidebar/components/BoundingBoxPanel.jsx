@@ -1,20 +1,18 @@
-import React from "react";
-import { useSelector, useDispatch } from "react-redux";
-import { setBoundingBoxes } from "../../../../../../feature/annotator/annotatorSlice";
+import React, { useRef } from "react";
 import { useBoundingBoxSync } from "../../../../../../hooks/useBoundingBoxSync";
 
 const BoundingBoxPanel = ({
   currentItem,
   boundingBoxes,
   onDeleteBox,
+  onBoxesChange,
   labelSchema,
 }) => {
-  const dispatch = useDispatch();
+  const colorInputRefs = useRef({});
 
-  // Get color function from the hook
   const { getBoxColor } = useBoundingBoxSync(
-    null, // fabricCanvas not needed for just getting colors
-    null, // imageRef not needed for just getting colors
+    null,
+    null,
     boundingBoxes,
     currentItem?.id,
     labelSchema,
@@ -26,10 +24,17 @@ const BoundingBoxPanel = ({
   );
 
   const handleBoxRename = (boxId, newName) => {
-    const updatedBoxes = boundingBoxes.map((b) =>
-      b.id === boxId ? { ...b, name: newName } : b,
+    onBoxesChange(
+      boundingBoxes.map((b) => (b.id === boxId ? { ...b, name: newName } : b)),
     );
-    dispatch(setBoundingBoxes(updatedBoxes));
+  };
+
+  const handleColorChange = (boxId, newColor) => {
+    onBoxesChange(
+      boundingBoxes.map((b) =>
+        b.id === boxId ? { ...b, color: newColor } : b,
+      ),
+    );
   };
 
   return (
@@ -39,7 +44,8 @@ const BoundingBoxPanel = ({
       </h4>
       <div className="space-y-2">
         {currentItemBoxes.map((box, index) => {
-          const boxColor = getBoxColor ? getBoxColor(box) : "#ef4444";
+          const boxColor =
+            box.color || (getBoxColor ? getBoxColor(box) : "#ef4444");
 
           return (
             <div
@@ -48,12 +54,25 @@ const BoundingBoxPanel = ({
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center flex-1 gap-2">
-                  {/* Color indicator */}
-                  <div
-                    className="w-4 h-4 rounded border shrink-0"
-                    style={{ backgroundColor: boxColor }}
-                    title={`Màu khung: ${boxColor}`}
-                  ></div>
+                  {/* Color picker trigger */}
+                  <div className="relative shrink-0">
+                    <div
+                      className="w-4 h-4 rounded border cursor-pointer hover:scale-110 transition-transform"
+                      style={{ backgroundColor: boxColor }}
+                      title="Click để đổi màu"
+                      onClick={() => colorInputRefs.current[box.id]?.click()}
+                    />
+                    <input
+                      ref={(el) => (colorInputRefs.current[box.id] = el)}
+                      type="color"
+                      value={boxColor}
+                      onChange={(e) =>
+                        handleColorChange(box.id, e.target.value)
+                      }
+                      className="absolute inset-0 opacity-0 w-0 h-0 pointer-events-none"
+                      tabIndex={-1}
+                    />
+                  </div>
 
                   {/* Editable box name */}
                   <input
@@ -65,7 +84,6 @@ const BoundingBoxPanel = ({
                   />
                 </div>
 
-                {/* Delete button */}
                 <button
                   onClick={() => onDeleteBox(box.id)}
                   className="text-red-500 hover:text-red-700 text-sm ml-2 px-2 py-1 shrink-0"
@@ -75,11 +93,9 @@ const BoundingBoxPanel = ({
                 </button>
               </div>
 
-              {/* Coordinates info */}
               <div className="text-xs text-gray-500 mt-1 ml-6">
-                ({Math.round(box.x * 100)}%, {Math.round(box.y * 100)}%) - (
-                {Math.round((box.x + box.width) * 100)}%,{" "}
-                {Math.round((box.y + box.height) * 100)}%)
+                ({Math.round(box.x)}, {Math.round(box.y)}) &nbsp;
+                {Math.round(box.width)}&times;{Math.round(box.height)}px
               </div>
             </div>
           );

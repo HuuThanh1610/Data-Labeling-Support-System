@@ -18,6 +18,7 @@ function AnnotationSidebar({
   onTypeChange,
   onLabelSelect,
   onDeleteBox,
+  onBoxesChange,
 }) {
   return (
     <div className="w-80 bg-white border-l border-gray-200 flex flex-col">
@@ -115,29 +116,31 @@ function AnnotationSidebar({
             currentItem={currentItem}
             boundingBoxes={boundingBoxes}
             onDeleteBox={onDeleteBox}
+            onBoxesChange={onBoxesChange}
             labelSchema={labelSchema}
           />
           <div className="mt-6">
             <h4 className="font-medium text-gray-700 mb-2">Nhãn có sẵn</h4>
             <div className="space-y-2">
-              {labelSchema.map((schema) => (
-                <div key={schema.id}>
-                  <h5 className="text-sm font-medium text-gray-600 mb-1">
-                    {schema.name}
-                  </h5>
-                  <div className="flex flex-wrap gap-1">
-                    {schema.labels.map((label) => (
-                      <span
-                        key={label.id}
-                        className="px-2 py-1 text-xs rounded-full text-white"
-                        style={{ backgroundColor: label.color }}
-                      >
-                        {label.name}
-                      </span>
-                    ))}
+              {labelSchema
+                .filter((schema) => schema.name !== "Chất lượng")
+                .map((schema) => (
+                  <div key={schema.id}>
+                    <h5 className="text-sm font-medium text-gray-600 mb-1">
+                      {schema.name}
+                    </h5>
+                    <div className="flex flex-wrap gap-1">
+                      {schema.labels.map((label) => (
+                        <span
+                          key={label.id}
+                          className="px-2 py-1 text-xs rounded-full border border-gray-300 text-gray-700 bg-gray-100"
+                        >
+                          {label.name}
+                        </span>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
             </div>
           </div>
         </div>
