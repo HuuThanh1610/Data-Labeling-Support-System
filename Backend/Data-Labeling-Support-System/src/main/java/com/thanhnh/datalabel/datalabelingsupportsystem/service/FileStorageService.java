@@ -201,4 +201,12 @@ public class FileStorageService {
         log.info("Found {} files in dataset {}", files.size(), datasetId);
         return files;
     }
+    
+    /**
+     * Get the upload directory path
+     * @return Upload directory path
+     */
+    public String getUploadDir() {
+        return uploadDir;
+    }
 }

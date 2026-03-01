@@ -167,7 +167,7 @@ public class DataInitializer {
         addProjectMember(project1, reviewer1, ProjectRole.REVIEWER);
         
         // Create dataset for project 1
-        Dataset dataset1 = createDataset(project1, "Traffic Signs Dataset", "/uploads/projects/1/datasets/1");
+        Dataset dataset1 = createDataset(project1, "Traffic Signs Dataset");
         
         // Create data items
         createDataItem(dataset1, "stop_sign_001.jpg", "/uploads/projects/1/datasets/1/stop_sign_001.jpg");
@@ -204,7 +204,7 @@ public class DataInitializer {
         addProjectMember(project2, manager, ProjectRole.MANAGER);
         
         // Create dataset for project 2
-        Dataset dataset2 = createDataset(project2, "Medical Scans", "/uploads/projects/2/datasets/2");
+        Dataset dataset2 = createDataset(project2, "Medical Scans");
         
         createDataItem(dataset2, "scan_001.dcm", "/uploads/projects/2/datasets/2/scan_001.dcm");
         createDataItem(dataset2, "scan_002.dcm", "/uploads/projects/2/datasets/2/scan_002.dcm");
@@ -234,7 +234,7 @@ public class DataInitializer {
         addProjectMember(project3, annotator3, ProjectRole.ANNOTATOR);
         addProjectMember(project3, reviewer1, ProjectRole.REVIEWER);
         
-        Dataset dataset3 = createDataset(project3, "Customer Reviews", "/uploads/projects/3/datasets/3");
+        Dataset dataset3 = createDataset(project3, "Customer Reviews");
         
         LabelSchema schema3 = createLabelSchema(project3, "Sentiment Labels", AnnotationType.CLASSIFICATION,
             "Classification schema for sentiment analysis");
@@ -387,10 +387,9 @@ public class DataInitializer {
         log.info("Added {} {} to project {}", role, user.getUsername(), project.getName());
     }
     
-    private Dataset createDataset(Project project, String name, String storageUrl) {
+    private Dataset createDataset(Project project, String name) {
         Dataset dataset = new Dataset();
         dataset.setName(name);
-        dataset.setStorageUrl(storageUrl);
         dataset.setIsDeleted(false);
         
         // Add to both sides of the N-N relationship

@@ -26,15 +26,13 @@ public class IndependentDatasetController {
 
     @PostMapping(consumes = "multipart/form-data")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
-    @Operation(summary = "Create independent dataset", description = "Create a new dataset without attaching it to any project")
+    @Operation(summary = "Create independent dataset", description = "Create a new dataset without attaching it to any project. Upload files to Cloudinary (ZIP or multiple images).")
     public ResponseEntity<DatasetResponse> createIndependentDataset(
             @RequestParam String name,
-            @RequestParam(required = false) String storageUrl,
             @RequestParam(required = false) List<MultipartFile> files) {
 
         CreateDatasetRequest request = new CreateDatasetRequest();
         request.setName(name);
-        request.setStorageUrl(storageUrl);
         request.setFiles(files);
 
         DatasetResponse response = datasetService.createIndependentDataset(request);
@@ -88,7 +86,7 @@ public class IndependentDatasetController {
 
     @PostMapping(value = "/{id}/upload-files", consumes = "multipart/form-data")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
-    @Operation(summary = "Upload files to independent dataset")
+    @Operation(summary = "Upload files to independent dataset", description = "Upload additional files to Cloudinary for independent dataset. Supports ZIP files or multiple images.")
     public ResponseEntity<DatasetResponse> uploadFilesToIndependentDataset(
             @PathVariable Long id,
             @RequestPart(value = "files", required = false) List<MultipartFile> files) {
@@ -97,7 +95,7 @@ public class IndependentDatasetController {
 
     @PutMapping(value = "/{id}/replace-files", consumes = "multipart/form-data")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
-    @Operation(summary = "Replace all dataset files")
+    @Operation(summary = "Replace all dataset files", description = "Replace all existing files with new ones. Old files are deleted from Cloudinary. Upload new files (ZIP or multiple images).")
     public ResponseEntity<DatasetResponse> replaceIndependentDatasetFiles(
             @PathVariable Long id,
             @RequestPart(value = "files") List<MultipartFile> files) {
@@ -114,7 +112,7 @@ public class IndependentDatasetController {
     @GetMapping("/{id}/files")
     @Operation(
         summary = "Get dataset files",
-        description = "Get all files in dataset. Returns DataItems if created, otherwise scans filesystem."
+        description = "Get all files in dataset. Returns DataItems if initialized, otherwise fetches from Cloudinary. Returns Cloudinary CDN URLs."
     )
     public ResponseEntity<List<com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse>> getDatasetFiles(
             @PathVariable Long id) {
@@ -123,7 +121,7 @@ public class IndependentDatasetController {
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
-    @Operation(summary = "Delete dataset")
+    @Operation(summary = "Delete dataset", description = "Soft delete a dataset. Removes all files from Cloudinary and marks data items as deleted in database.")
     public ResponseEntity<Void> deleteDataset(@PathVariable Long id) {
         datasetService.deleteDataset(id);
         return ResponseEntity.noContent().build();
