@@ -255,6 +255,7 @@ public class UserService {
                             .row(rowNumber)
                             .username(getCellValueAsString(row.getCell(0)))
                             .email(getCellValueAsString(row.getCell(1)))
+                            .fullName(getCellValueAsString(row.getCell(3)))
                             .error(e.getMessage())
                             .build());
                 }
@@ -297,3 +298,4 @@ public class UserService {
                 .build();
     }
 }
+
