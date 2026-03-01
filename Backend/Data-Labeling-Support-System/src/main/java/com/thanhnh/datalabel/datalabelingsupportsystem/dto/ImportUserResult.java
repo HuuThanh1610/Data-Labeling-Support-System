@@ -31,6 +31,8 @@ public class ImportUserResult {
         private int row;
         private String username;
         private String email;
+        private String fullName;
         private String error;
     }
 }
+

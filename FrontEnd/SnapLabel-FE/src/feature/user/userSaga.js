@@ -30,6 +30,17 @@ import {
   importUsers,
 } from "./userAPI";
 
+const formatImportErrorLine = (errorItem, index) => {
+  const fullNameLabel =
+    errorItem?.fullName ||
+    errorItem?.fullname ||
+    errorItem?.username ||
+    `User ${index + 1}`;
+  const reasonLabel = errorItem?.error || "Khong ro loi";
+
+  return `${fullNameLabel}: ${reasonLabel}`;
+};
+
 function* fetchUsersSaga(action) {
   try {
     const data = yield call(fetchUsers, action.payload);
@@ -38,7 +49,7 @@ function* fetchUsersSaga(action) {
     const message =
       error.response?.data?.message ||
       error.message ||
-      "Lỗi tải danh sách user";
+      "Loi tai danh sach user";
     yield put(fetchUsersFailure(message));
     toast.error(message);
   }
@@ -52,7 +63,7 @@ function* fetchRolesSaga() {
     const message =
       error.response?.data?.message ||
       error.message ||
-      "Lỗi tải danh sách role";
+      "Loi tai danh sach role";
     yield put(fetchRolesFailure(message));
     toast.error(message);
   }
@@ -62,10 +73,10 @@ function* createUserSaga(action) {
   try {
     const data = yield call(createUser, action.payload);
     yield put(createUserSuccess(data));
-    toast.success("Tạo user thành công!");
+    toast.success("Tao user thanh cong!");
   } catch (error) {
     const message =
-      error.response?.data?.message || error.message || "Lỗi tạo user";
+      error.response?.data?.message || error.message || "Loi tao user";
     yield put(createUserFailure(message));
     toast.error(message);
   }
@@ -76,10 +87,10 @@ function* updateUserSaga(action) {
     const { id, payload } = action.payload;
     const data = yield call(updateUser, id, payload);
     yield put(updateUserSuccess(data));
-    toast.success("Cập nhật user thành công!");
+    toast.success("Cap nhat user thanh cong!");
   } catch (error) {
     const message =
-      error.response?.data?.message || error.message || "Lỗi cập nhật user";
+      error.response?.data?.message || error.message || "Loi cap nhat user";
     yield put(updateUserFailure(message));
     toast.error(message);
   }
@@ -91,15 +102,13 @@ function* updateUserStatusSaga(action) {
     const data = yield call(updateUserStatus, id, status);
     yield put(updateUserStatusSuccess({ id, status: data?.status || status }));
     const successMessage =
-      status === "ACTIVE"
-        ? "Kích hoạt thành công!"
-        : "Vô hiệu hóa thành công!";
+      status === "ACTIVE" ? "Kich hoat thanh cong!" : "Vo hieu hoa thanh cong!";
     toast.success(successMessage);
   } catch (error) {
     const message =
       error.response?.data?.message ||
       error.message ||
-      "Lỗi cập nhật trạng thái";
+      "Loi cap nhat trang thai";
     yield put(updateUserStatusFailure(message));
     toast.error(message);
   }
@@ -109,16 +118,51 @@ function* importUsersSaga(action) {
   try {
     const result = yield call(importUsers, action.payload);
     yield put(importUsersSuccess(result));
-    toast.success(
-      `Import thành công ${result.successCount}/${result.totalRows}. Lỗi: ${result.failureCount}`,
-    );
+
+    const successCount = Number(result?.successCount || 0);
+    const failureCount = Number(result?.failureCount || 0);
+    const importErrors = Array.isArray(result?.errors) ? result.errors : [];
+
+    if (successCount > 0) {
+      toast.success(`Da import thanh cong ${successCount} user`);
+    }
+
+    if (failureCount > 0) {
+      if (importErrors.length) {
+        const maxErrorLines = 5;
+        const errorLines = importErrors
+          .slice(0, maxErrorLines)
+          .map((item, index) => formatImportErrorLine(item, index))
+          .join("\n");
+        const remainingCount = importErrors.length - maxErrorLines;
+        const moreErrorsSuffix =
+          remainingCount > 0 ? `\n... va ${remainingCount} loi khac` : "";
+
+        toast.error(
+          `Co ${failureCount} user import that bai:\n${errorLines}${moreErrorsSuffix}`,
+          {
+            autoClose: 12000,
+            style: { whiteSpace: "pre-line" },
+          }
+        );
+      } else {
+        toast.error(
+          `Co ${failureCount} user import that bai. Vui long kiem tra file Excel.`
+        );
+      }
+    }
+
+    if (successCount === 0 && failureCount === 0) {
+      toast.info("Khong co user nao duoc import.");
+    }
+
     // refresh list after import
     yield put(
-      fetchUsersRequest({ size: 50, sortBy: "createdAt", direction: "DESC" }),
+      fetchUsersRequest({ size: 50, sortBy: "createdAt", direction: "DESC" })
     );
   } catch (error) {
     const message =
-      error.response?.data?.message || error.message || "Lỗi import user";
+      error.response?.data?.message || error.message || "Loi import user";
     yield put(importUsersFailure(message));
     toast.error(message);
   }
