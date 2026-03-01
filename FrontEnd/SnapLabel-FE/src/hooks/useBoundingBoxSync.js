@@ -48,13 +48,13 @@ export const useBoundingBoxSync = (
         try {
           const boxColor = getBoxColor(box, labelSchema);
 
-          const { width: imgWidth, height: imgHeight, scale } = imageRef;
+          const { scale } = imageRef;
 
-          // Convert relative to canvas coordinates
-          const left = box.x * imgWidth * scale;
-          const top = box.y * imgHeight * scale;
-          const width = box.width * imgWidth * scale;
-          const height = box.height * imgHeight * scale;
+          // Convert native image pixels (COCO) → canvas pixels
+          const left = box.x * scale;
+          const top = box.y * scale;
+          const width = box.width * scale;
+          const height = box.height * scale;
 
           // Create rectangle with colored overlay
           const rect = new fabric.Rect({

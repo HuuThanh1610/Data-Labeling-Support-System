@@ -6,8 +6,6 @@ import {
   selectCurrentItemIndex,
   selectDataItems,
   selectAnnotationType,
-  selectBoundingBoxes,
-  selectSelectedBoxId,
   selectSelectedLabels,
   selectLabelSchema,
   selectProgress,
@@ -21,11 +19,9 @@ import {
   addSelectedLabel,
   removeSelectedLabel,
   clearSelectedLabels,
-  removeBoundingBox,
-  setBoundingBoxes,
-  setSelectedBoxId,
   setCurrentItemIndex,
   addAnnotation,
+  setAnnotations,
 } from "../../../feature/annotator/annotatorSlice";
 import AnnotationPageHeader from "./components/AnnotationPageHeader";
 
@@ -151,38 +147,113 @@ import ImageContainer from "./components/ImageContainer/ImageContainer";
 import AnnotationActionBar from "./components/AnnotationActionBar";
 import AnnotationSidebar from "./components/AnnotationSidebar/AnnotationSidebar";
 
+// localStorage helpers
+const loadFromStorage = (key, fallback = null) => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+const saveToStorage = (key, value) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {}
+};
+
 const UnifiedAnnotationPage = () => {
   const dispatch = useDispatch();
   const { taskId } = useParams();
 
+  // localStorage keys scoped per task
+  const STORAGE_KEYS = {
+    boxes: `snaplabel_boxes_${taskId}`,
+    annotations: `snaplabel_annotations_${taskId}`,
+    labeledItems: `snaplabel_labeled_items_${taskId}`,
+  };
+
   const imgRef = useRef(null);
+  const hasInitialized = useRef(false);
   const [imgSize, setImgSize] = useState({ width: 800, height: 600 });
 
   const currentItem = useSelector(selectCurrentItem);
   const currentItemIndex = useSelector(selectCurrentItemIndex);
   const dataItems = useSelector(selectDataItems);
   const annotationType = useSelector(selectAnnotationType);
-  const boundingBoxes = useSelector(selectBoundingBoxes);
-  const selectedBoxId = useSelector(selectSelectedBoxId);
   const selectedLabels = useSelector(selectSelectedLabels);
   const labelSchema = useSelector(selectLabelSchema);
   const progress = useSelector(selectProgress);
   const annotations = useSelector(selectAnnotations);
 
-  // Khá»Ÿi táº¡o mock data chá»‰ khi Redux rá»—ng
+  // boundingBoxes và selectedBoxId chỉ lưu local + localStorage, không dùng Redux
+  const [boundingBoxes, setBoundingBoxesLocal] = useState([]);
+  const [selectedBoxId, setSelectedBoxIdLocal] = useState(null);
+
+  const updateBoundingBoxes = (newBoxes) => {
+    setBoundingBoxesLocal(newBoxes);
+    if (newBoxes.length === 0) {
+      localStorage.removeItem(`snaplabel_boxes_${taskId}`);
+    } else {
+      saveToStorage(`snaplabel_boxes_${taskId}`, newBoxes);
+    }
+  };
+
+  // Khởi tạo: ưu tiên load từ localStorage, fallback về mock data
   useEffect(() => {
     if (dataItems.length > 0) return;
-    const items = mockDataItems.map((item) => ({
-      ...item,
-      annotationType: item.annotationType || "",
-      selectedLabels: item.selectedLabels || [],
-    }));
+
+    // Load saved boxes, annotations và labeled items từ localStorage
+    const savedBoxes = loadFromStorage(STORAGE_KEYS.boxes, []);
+    const savedAnnotations = loadFromStorage(STORAGE_KEYS.annotations, []);
+    const savedLabeledItems = loadFromStorage(STORAGE_KEYS.labeledItems, []);
+
+    const items = mockDataItems.map((item) => {
+      const saved = savedLabeledItems.find((s) => s.id === item.id);
+      return {
+        ...item,
+        annotationType: saved?.annotationType || "",
+        selectedLabels: saved?.selectedLabels || [],
+      };
+    });
+
     dispatch(setDataItems(items));
     dispatch(setLabelSchema(mockLabelSchema));
     dispatch(setCurrentItem(items[0]));
     dispatch(setCurrentItemIndex(0));
     dispatch(setAnnotationType(items[0].annotationType || ""));
+
+    if (savedBoxes.length > 0) setBoundingBoxesLocal(savedBoxes);
+    if (savedAnnotations.length > 0) dispatch(setAnnotations(savedAnnotations));
+    hasInitialized.current = true;
   }, [dispatch, taskId]); // eslint-disable-line
+
+  // Lưu annotations vào localStorage (chỉ sau khi init xong)
+  useEffect(() => {
+    if (!hasInitialized.current) return;
+    if (annotations.length === 0) {
+      localStorage.removeItem(STORAGE_KEYS.annotations);
+    } else {
+      saveToStorage(STORAGE_KEYS.annotations, annotations);
+    }
+  }, [annotations]); // eslint-disable-line
+
+  // Lưu item đã gán nhãn vào localStorage; xóa item khi không còn nhãn nào
+  useEffect(() => {
+    if (!hasInitialized.current) return;
+    const labeled = dataItems
+      .filter((item) => item.annotationType || item.selectedLabels?.length > 0)
+      .map(({ id, annotationType, selectedLabels }) => ({
+        id,
+        annotationType,
+        selectedLabels,
+      }));
+    if (labeled.length === 0) {
+      localStorage.removeItem(STORAGE_KEYS.labeledItems);
+    } else {
+      saveToStorage(STORAGE_KEYS.labeledItems, labeled);
+    }
+  }, [dataItems]); // eslint-disable-line
 
   // Sync annotationType + selectedLabels khi chuyá»ƒn áº£nh
   useEffect(() => {
@@ -259,7 +330,7 @@ const UnifiedAnnotationPage = () => {
   };
 
   const handleBoundingBoxDelete = (boxId) => {
-    dispatch(removeBoundingBox(boxId));
+    updateBoundingBoxes(boundingBoxes.filter((b) => b.id !== boxId));
   };
 
   const handleClearSelection = () => {
@@ -388,14 +459,15 @@ const UnifiedAnnotationPage = () => {
             boundingBoxes={boundingBoxes}
             selectedBoxId={selectedBoxId}
             labelSchema={labelSchema}
-            onBoxesChange={(updated) => dispatch(setBoundingBoxes(updated))}
-            onBoxSelect={(boxId) => dispatch(setSelectedBoxId(boxId))}
+            onBoxesChange={updateBoundingBoxes}
+            onBoxSelect={setSelectedBoxIdLocal}
           />
 
           <AnnotationActionBar
             currentIndex={currentItemIndex}
             totalCount={dataItems.length}
             annotationType={annotationType}
+            isAllDone={annotatedCount >= dataItems.length}
             onClear={handleClearSelection}
             onSubmit={handleSubmitAnnotation}
           />
@@ -412,6 +484,7 @@ const UnifiedAnnotationPage = () => {
           onTypeChange={handleAnnotationTypeChange}
           onLabelSelect={handleLabelSelect}
           onDeleteBox={handleBoundingBoxDelete}
+          onBoxesChange={updateBoundingBoxes}
         />
       </div>
     </div>

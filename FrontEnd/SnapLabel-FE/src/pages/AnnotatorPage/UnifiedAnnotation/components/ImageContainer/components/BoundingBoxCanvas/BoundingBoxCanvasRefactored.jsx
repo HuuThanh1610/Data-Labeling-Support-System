@@ -60,25 +60,25 @@ const BoundingBoxCanvas = ({
 
       const { width: imgWidth, height: imgHeight, scale } = imageRef;
 
-      // Convert to relative coordinates
-      const relativeCoords = {
-        x: left / scale / imgWidth,
-        y: top / scale / imgHeight,
-        width: width / scale / imgWidth,
-        height: height / scale / imgHeight,
+      // Convert canvas pixels → native image pixels (COCO format)
+      const pixelCoords = {
+        x: left / scale,
+        y: top / scale,
+        width: width / scale,
+        height: height / scale,
       };
 
-      // Ensure bounds
+      // Ensure bounds within image dimensions
       const boundedCoords = {
-        x: Math.max(0, Math.min(1 - relativeCoords.width, relativeCoords.x)),
-        y: Math.max(0, Math.min(1 - relativeCoords.height, relativeCoords.y)),
+        x: Math.max(0, Math.min(imgWidth - pixelCoords.width, pixelCoords.x)),
+        y: Math.max(0, Math.min(imgHeight - pixelCoords.height, pixelCoords.y)),
         width: Math.max(
-          0.01,
-          Math.min(1 - relativeCoords.x, relativeCoords.width),
+          1,
+          Math.min(imgWidth - pixelCoords.x, pixelCoords.width),
         ),
         height: Math.max(
-          0.01,
-          Math.min(1 - relativeCoords.y, relativeCoords.height),
+          1,
+          Math.min(imgHeight - pixelCoords.y, pixelCoords.height),
         ),
       };
 
@@ -150,8 +150,7 @@ const BoundingBoxCanvas = ({
         onBoxSelect(activeObject.boundingBoxId);
       }
     };
-
-    // Add listeners
+    /// Add listeners
     fabricCanvas.on("mouse:down", handleMouseDown);
     fabricCanvas.on("mouse:move", handleMouseMove);
     document.addEventListener("keydown", handleKeyDown);

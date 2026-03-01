@@ -36,6 +36,8 @@ export function findLabelById(labelId, labelSchema) {
 }
 
 export function getBoxColor(box, labelSchema) {
+  // Ưu tiên màu tùy chỉnh (do user chọn)
+  if (box.color) return box.color;
   if (box.labelId) {
     const label = findLabelById(box.labelId, labelSchema);
     if (label?.color) return label.color;
