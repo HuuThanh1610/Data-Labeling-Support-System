@@ -1,26 +1,19 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect } from "react";
+import { useDispatch, useSelector } from "react-redux";
 import { baseURL } from "../../../../constant/common";
-import { fetchProjectDatasetFiles } from "../../../../feature/project/projectAPI";
+import { fetchProjectDatasetFilesRequest } from "../../../../feature/project/projectSlice";
 
 function DatasetDetails({ projectId, dataset, onClose }) {
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const dispatch = useDispatch();
+  const { items, loading, error } = useSelector(
+    (state) => state.project.projectDatasetFiles,
+  );
 
   const fileOrigin = baseURL.replace(/\/api$/, "");
 
   const loadFiles = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const res = await fetchProjectDatasetFiles(projectId, dataset.id);
-      setItems(res || []);
-    } catch {
-      setError("Khong tai duoc danh sach files");
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId, dataset.id]);
+    dispatch(fetchProjectDatasetFilesRequest({ projectId, datasetId: dataset.id }));
+  }, [dispatch, projectId, dataset.id]);
 
   useEffect(() => {
     loadFiles();

@@ -3,9 +3,9 @@ import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
-  deleteProject,
-} from "../../../feature/project/projectAPI";
-import { fetchProjectsRequest } from "../../../feature/project/projectSlice";
+  deleteProjectRequest,
+  fetchProjectsRequest,
+} from "../../../feature/project/projectSlice";
 import ProjectWizardModal from "./components/ProjectWizardModal/ProjectWizardModal";
 
 const statusColors = {
@@ -35,18 +35,21 @@ function ManagerProjectsPage() {
   const handleConfirmDelete = async () => {
     if (!projectToDelete) return;
     setDeleting(true);
-    try {
-      await deleteProject(projectToDelete.id);
-      toast.success("Xoa du an thanh cong");
-      setProjectToDelete(null);
-      dispatch(fetchProjectsRequest());
-    } catch (err) {
-      const message =
-        err?.response?.data?.message || err?.message || "Khong the xoa du an";
-      toast.error(message);
-    } finally {
-      setDeleting(false);
-    }
+    dispatch(
+      deleteProjectRequest({
+        projectId: projectToDelete.id,
+        onSuccess: () => {
+          toast.success("Xoa du an thanh cong");
+          setProjectToDelete(null);
+          dispatch(fetchProjectsRequest());
+          setDeleting(false);
+        },
+        onError: (message) => {
+          toast.error(message || "Khong the xoa du an");
+          setDeleting(false);
+        },
+      }),
+    );
   };
 
   return (

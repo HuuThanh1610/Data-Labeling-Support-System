@@ -1,15 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import DOMPurify from "dompurify";
 import {
-  deleteProject,
-  fetchDatasetsByProject,
-  fetchGuidelinesByProject,
-  fetchLabelSchemasByProject,
-  fetchLabelsBySchema,
-  fetchProjectById,
-} from "../../../feature/project/projectAPI";
+  deleteProjectRequest,
+  fetchProjectDetailRequest,
+} from "../../../feature/project/projectSlice";
 import DatasetDetails from "./components/DatasetDetails";
 
 const statusColors = {
@@ -21,54 +18,19 @@ const statusColors = {
 function ManagerProjectsDetailPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();
+  const dispatch = useDispatch();
 
-  const [project, setProject] = useState(null);
-  const [datasets, setDatasets] = useState([]);
-  const [schemas, setSchemas] = useState([]);
-  const [labelsMap, setLabelsMap] = useState({});
-  const [guidelines, setGuidelines] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const { project, datasets, schemas, labelsMap, guidelines, loading, error } =
+    useSelector((state) => state.project.projectDetail);
+
   const [selectedDataset, setSelectedDataset] = useState(null);
   const [selectedGuideline, setSelectedGuideline] = useState(null);
   const [openDeleteModal, setOpenDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   const loadProjectData = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const [proj, ds, sc, gl] = await Promise.all([
-        fetchProjectById(projectId),
-        fetchDatasetsByProject(projectId),
-        fetchLabelSchemasByProject(projectId),
-        fetchGuidelinesByProject(projectId),
-      ]);
-      setProject(proj);
-      setDatasets(ds || []);
-      setSchemas(sc || []);
-      setGuidelines(gl || []);
-
-      if (sc?.length) {
-        const labelCalls = sc.map(async (schema) => ({
-          schemaId: schema.id,
-          labels: await fetchLabelsBySchema(schema.id),
-        }));
-        const results = await Promise.all(labelCalls);
-        const map = {};
-        results.forEach((r) => {
-          map[r.schemaId] = r.labels || [];
-        });
-        setLabelsMap(map);
-      } else {
-        setLabelsMap({});
-      }
-    } catch {
-      setError("Khong tai duoc thong tin du an");
-    } finally {
-      setLoading(false);
-    }
-  }, [projectId]);
+    dispatch(fetchProjectDetailRequest({ projectId }));
+  }, [dispatch, projectId]);
 
   useEffect(() => {
     loadProjectData();
@@ -78,18 +40,22 @@ function ManagerProjectsDetailPage() {
 
   const handleDeleteProject = async () => {
     setDeleting(true);
-    try {
-      await deleteProject(projectId);
-      toast.success("Xoa du an thanh cong");
-      navigate("/manager/projects", { replace: true });
-    } catch (err) {
-      const message =
-        err?.response?.data?.message || err?.message || "Khong the xoa du an";
-      toast.error(message);
-    } finally {
-      setDeleting(false);
-      setOpenDeleteModal(false);
-    }
+    dispatch(
+      deleteProjectRequest({
+        projectId,
+        onSuccess: () => {
+          toast.success("Xoa du an thanh cong");
+          setDeleting(false);
+          setOpenDeleteModal(false);
+          navigate("/manager/projects", { replace: true });
+        },
+        onError: (message) => {
+          toast.error(message || "Khong the xoa du an");
+          setDeleting(false);
+          setOpenDeleteModal(false);
+        },
+      }),
+    );
   };
 
   return (

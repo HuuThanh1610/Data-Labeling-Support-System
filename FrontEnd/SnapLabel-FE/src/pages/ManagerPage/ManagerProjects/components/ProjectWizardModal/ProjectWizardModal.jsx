@@ -1,16 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import {
-  attachDatasetToProject,
-  createGuideline,
-  createLabel,
-  createLabelSchema,
-  createProject,
-  fetchAssignableUsers,
-  fetchIndependentDatasets,
-} from "../../../../../feature/project/projectAPI";
-import { fetchProjectsRequest } from "../../../../../feature/project/projectSlice";
+  fetchProjectsRequest,
+  fetchWizardBootstrapRequest,
+  submitProjectWizardRequest,
+} from "../../../../../feature/project/projectSlice";
 import { normalizeInputDateTime } from "../../../../../util/format";
 import Step1ProjectInfo from "./components/Step1ProjectInfo";
 import Step2LabelSchema from "./components/Step2LabelSchema";
@@ -64,6 +59,9 @@ const StepIndicator = ({ current }) => (
 
 const ProjectWizardModal = ({ open, onClose }) => {
   const dispatch = useDispatch();
+  const { assignableUsers, independentDatasets, loading, error } = useSelector(
+    (state) => state.project.wizard,
+  );
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
 
@@ -85,46 +83,18 @@ const ProjectWizardModal = ({ open, onClose }) => {
     { labelName: "", colorCode: "#22c55e", shortcutKey: "" },
   ]);
 
-  const [availableDatasets, setAvailableDatasets] = useState([]);
   const [selectedDatasetIds, setSelectedDatasetIds] = useState([]);
-  const [loadingDatasets, setLoadingDatasets] = useState(false);
-  const [datasetError, setDatasetError] = useState("");
 
   const [guidelines, setGuidelines] = useState([
     { title: "", contentMarkdown: "" },
   ]);
 
   const [members, setMembers] = useState([{ userId: "", role: "ANNOTATOR" }]);
-  const [assignableUsers, setAssignableUsers] = useState([]);
-  const [loadingUsers, setLoadingUsers] = useState(false);
-  const [userError, setUserError] = useState("");
 
   useEffect(() => {
     if (!open) return;
-
-    const loadData = async () => {
-      setLoadingUsers(true);
-      setUserError("");
-      setLoadingDatasets(true);
-      setDatasetError("");
-      try {
-        const [users, datasets] = await Promise.all([
-          fetchAssignableUsers(),
-          fetchIndependentDatasets(),
-        ]);
-        setAssignableUsers(users || []);
-        setAvailableDatasets(datasets || []);
-      } catch {
-        setUserError("Khong tai duoc danh sach Annotator/Reviewer");
-        setDatasetError("Khong tai duoc danh sach dataset");
-      } finally {
-        setLoadingUsers(false);
-        setLoadingDatasets(false);
-      }
-    };
-
-    loadData();
-  }, [open]);
+    dispatch(fetchWizardBootstrapRequest());
+  }, [dispatch, open]);
 
   const canNext = useMemo(() => {
     if (step === 0)
@@ -165,63 +135,43 @@ const ProjectWizardModal = ({ open, onClose }) => {
 
   const handleSubmit = async () => {
     setSubmitting(true);
-    try {
-      const projectPayload = {
-        name: projectInfo.name,
-        description: projectInfo.description,
-        status: projectInfo.status,
-        startDate: normalizeInputDateTime(projectInfo.startDate),
-        endDate: normalizeInputDateTime(projectInfo.endDateTime),
-        members: members
-          .filter((m) => m.userId)
-          .map((m) => ({
-            userId: Number(m.userId),
-            role: m.role,
-          })),
-      };
+    const projectPayload = {
+      name: projectInfo.name,
+      description: projectInfo.description,
+      status: projectInfo.status,
+      startDate: normalizeInputDateTime(projectInfo.startDate),
+      endDate: normalizeInputDateTime(projectInfo.endDateTime),
+      members: members
+        .filter((m) => m.userId)
+        .map((m) => ({
+          userId: Number(m.userId),
+          role: m.role,
+        })),
+    };
 
-      const project = await createProject(projectPayload);
-      const projectId = project?.id;
-      if (!projectId) throw new Error("Khong lay duoc projectId");
-
-      if (selectedDatasetIds.length > 0) {
-        await Promise.all(
-          selectedDatasetIds.map((datasetId) =>
-            attachDatasetToProject(Number(datasetId), projectId),
-          ),
-        );
-      }
-
-      let schemaId = null;
-      if (labelSchema.schemaName) {
-        const schema = await createLabelSchema(projectId, labelSchema);
-        schemaId = schema?.id;
-      }
-
-      if (schemaId) {
-        const labelCalls = labels
-          .filter((l) => l.labelName)
-          .map((l) => createLabel(schemaId, l));
-        await Promise.all(labelCalls);
-      }
-
-      const guideCalls = guidelines
-        .filter((g) => g.title)
-        .map((g) => createGuideline(projectId, g));
-      if (guideCalls.length) await Promise.all(guideCalls);
-
-      toast.success("Tao du an va cau hinh thanh cong");
-      dispatch(fetchProjectsRequest());
-      onClose();
-      setStep(0);
-      setSelectedDatasetIds([]);
-    } catch (err) {
-      const msg =
-        err?.response?.data?.message || err.message || "Loi tao du an";
-      toast.error(msg);
-    } finally {
-      setSubmitting(false);
-    }
+    dispatch(
+      submitProjectWizardRequest({
+        payload: {
+          projectPayload,
+          selectedDatasetIds,
+          labelSchema,
+          labels,
+          guidelines,
+        },
+        onSuccess: () => {
+          toast.success("Tao du an va cau hinh thanh cong");
+          dispatch(fetchProjectsRequest());
+          onClose();
+          setStep(0);
+          setSelectedDatasetIds([]);
+          setSubmitting(false);
+        },
+        onError: (msg) => {
+          toast.error(msg || "Loi tao du an");
+          setSubmitting(false);
+        },
+      }),
+    );
   };
 
   const goNext = () => {
@@ -254,11 +204,11 @@ const ProjectWizardModal = ({ open, onClose }) => {
       case 2:
         return (
           <Step3Dataset
-            availableDatasets={availableDatasets}
+            availableDatasets={independentDatasets}
             selectedDatasetIds={selectedDatasetIds}
             setSelectedDatasetIds={setSelectedDatasetIds}
-            loadingDatasets={loadingDatasets}
-            datasetError={datasetError}
+            loadingDatasets={loading}
+            datasetError={error}
           />
         );
       case 3:
@@ -274,8 +224,8 @@ const ProjectWizardModal = ({ open, onClose }) => {
             members={members}
             setMembers={setMembers}
             assignableUsers={assignableUsers}
-            loadingUsers={loadingUsers}
-            userError={userError}
+            loadingUsers={loading}
+            userError={error}
           />
         );
       case 5:
@@ -285,7 +235,7 @@ const ProjectWizardModal = ({ open, onClose }) => {
             labelSchema={labelSchema}
             labels={labels}
             selectedDatasetIds={selectedDatasetIds}
-            availableDatasets={availableDatasets}
+            availableDatasets={independentDatasets}
             guidelines={guidelines}
             members={members}
             assignableUsers={assignableUsers}

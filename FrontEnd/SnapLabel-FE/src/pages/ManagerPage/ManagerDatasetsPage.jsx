@@ -1,19 +1,22 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import { baseURL } from "../../constant/common";
 import {
-  createIndependentDataset,
-  deleteIndependentDataset,
-  fetchAllDatasets,
-  fetchDatasetFiles,
-  replaceIndependentDatasetFiles,
-  updateIndependentDataset,
-  uploadFilesToIndependentDataset,
-} from "../../feature/project/projectAPI";
+  createIndependentDatasetRequest,
+  deleteIndependentDatasetRequest,
+  fetchAllDatasetsRequest,
+  fetchDatasetFilesRequest,
+  replaceIndependentDatasetFilesRequest,
+  updateIndependentDatasetRequest,
+  uploadFilesToIndependentDatasetRequest,
+} from "../../feature/project/projectSlice";
 
 function ManagerDatasetsPage() {
-  const [datasets, setDatasets] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const dispatch = useDispatch();
+  const { datasets, loading, fileItems, filesLoading } = useSelector(
+    (state) => state.project.managerDatasets,
+  );
   const [uploading, setUploading] = useState(false);
   const [name, setName] = useState("");
   const [files, setFiles] = useState([]);
@@ -25,8 +28,6 @@ function ManagerDatasetsPage() {
   const [deletingId, setDeletingId] = useState(null);
 
   const [fileModalDataset, setFileModalDataset] = useState(null);
-  const [fileItems, setFileItems] = useState([]);
-  const [filesLoading, setFilesLoading] = useState(false);
   const [fileActionLoading, setFileActionLoading] = useState(false);
 
   const actionInputRef = useRef(null);
@@ -34,21 +35,13 @@ function ManagerDatasetsPage() {
 
   const fileOrigin = baseURL.replace(/\/api$/, "");
 
-  const loadDatasets = async () => {
-    setLoading(true);
-    try {
-      const data = await fetchAllDatasets();
-      setDatasets(data || []);
-    } catch {
-      toast.error("Khong tai duoc danh sach dataset");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    loadDatasets();
-  }, []);
+    dispatch(
+      fetchAllDatasetsRequest({
+        onError: () => toast.error("Khong tai duoc danh sach dataset"),
+      }),
+    );
+  }, [dispatch]);
 
   const validateCreateDataset = () => {
     const nextErrors = { name: "", files: "" };
@@ -80,20 +73,22 @@ function ManagerDatasetsPage() {
     files.forEach((file) => formData.append("files", file));
 
     setUploading(true);
-    try {
-      await createIndependentDataset(formData);
-      toast.success("Tao dataset thanh cong");
-      setName("");
-      setFiles([]);
-      setCreateErrors({ name: "", files: "" });
-      await loadDatasets();
-    } catch (error) {
-      const msg =
-        error?.response?.data?.message || error?.message || "Loi tao dataset";
-      toast.error(msg);
-    } finally {
-      setUploading(false);
-    }
+    dispatch(
+      createIndependentDatasetRequest({
+        formData,
+        onSuccess: () => {
+          toast.success("Tao dataset thanh cong");
+          setName("");
+          setFiles([]);
+          setCreateErrors({ name: "", files: "" });
+          setUploading(false);
+        },
+        onError: (msg) => {
+          toast.error(msg || "Loi tao dataset");
+          setUploading(false);
+        },
+      }),
+    );
   };
 
   const startEdit = (dataset) => {
@@ -116,21 +111,24 @@ function ManagerDatasetsPage() {
     }
 
     setSavingEdit(true);
-    try {
-      await updateIndependentDataset(editingId, {
-        name: editName.trim(),
-        storageUrl: editStorageUrl.trim() || null,
-      });
-      toast.success("Cap nhat dataset thanh cong");
-      cancelEdit();
-      await loadDatasets();
-    } catch (error) {
-      const msg =
-        error?.response?.data?.message || error?.message || "Loi cap nhat dataset";
-      toast.error(msg);
-    } finally {
-      setSavingEdit(false);
-    }
+    dispatch(
+      updateIndependentDatasetRequest({
+        datasetId: editingId,
+        payload: {
+          name: editName.trim(),
+          storageUrl: editStorageUrl.trim() || null,
+        },
+        onSuccess: () => {
+          toast.success("Cap nhat dataset thanh cong");
+          cancelEdit();
+          setSavingEdit(false);
+        },
+        onError: (msg) => {
+          toast.error(msg || "Loi cap nhat dataset");
+          setSavingEdit(false);
+        },
+      }),
+    );
   };
 
   const handleDelete = async (datasetId, datasetName) => {
@@ -138,31 +136,29 @@ function ManagerDatasetsPage() {
     if (!ok) return;
 
     setDeletingId(datasetId);
-    try {
-      await deleteIndependentDataset(datasetId);
-      toast.success("Xoa dataset thanh cong");
-      await loadDatasets();
-    } catch (error) {
-      const msg =
-        error?.response?.data?.message || error?.message || "Loi xoa dataset";
-      toast.error(msg);
-    } finally {
-      setDeletingId(null);
-    }
+    dispatch(
+      deleteIndependentDatasetRequest({
+        datasetId,
+        onSuccess: () => {
+          toast.success("Xoa dataset thanh cong");
+          setDeletingId(null);
+        },
+        onError: (msg) => {
+          toast.error(msg || "Loi xoa dataset");
+          setDeletingId(null);
+        },
+      }),
+    );
   };
 
-  const openFileModal = async (dataset) => {
+  const openFileModal = (dataset) => {
     setFileModalDataset(dataset);
-    setFilesLoading(true);
-    try {
-      const res = await fetchDatasetFiles(dataset.id);
-      setFileItems(res || []);
-    } catch {
-      toast.error("Khong tai duoc files cua dataset");
-      setFileItems([]);
-    } finally {
-      setFilesLoading(false);
-    }
+    dispatch(
+      fetchDatasetFilesRequest({
+        datasetId: dataset.id,
+        onError: () => toast.error("Khong tai duoc files cua dataset"),
+      }),
+    );
   };
 
   const triggerFileAction = (datasetId, mode) => {
@@ -180,31 +176,31 @@ function ManagerDatasetsPage() {
     selectedFiles.forEach((f) => formData.append("files", f));
 
     setFileActionLoading(true);
-    try {
-      if (pendingAction.mode === "replace") {
-        await replaceIndependentDatasetFiles(pendingAction.datasetId, formData);
-        toast.success("Replace files thanh cong");
-      } else {
-        await uploadFilesToIndependentDataset(pendingAction.datasetId, formData);
-        toast.success("Upload files thanh cong");
-      }
+    const actionCreator =
+      pendingAction.mode === "replace"
+        ? replaceIndependentDatasetFilesRequest
+        : uploadFilesToIndependentDatasetRequest;
 
-      await loadDatasets();
-
-      if (fileModalDataset && fileModalDataset.id === pendingAction.datasetId) {
-        const refreshed = await fetchDatasetFiles(pendingAction.datasetId);
-        setFileItems(refreshed || []);
-      }
-    } catch (error) {
-      const msg =
-        error?.response?.data?.message ||
-        error?.message ||
-        "Loi xu ly files dataset";
-      toast.error(msg);
-    } finally {
-      setFileActionLoading(false);
-      setPendingAction({ datasetId: null, mode: "upload" });
-    }
+    dispatch(
+      actionCreator({
+        datasetId: pendingAction.datasetId,
+        formData,
+        onSuccess: () => {
+          toast.success(
+            pendingAction.mode === "replace"
+              ? "Replace files thanh cong"
+              : "Upload files thanh cong",
+          );
+          setFileActionLoading(false);
+          setPendingAction({ datasetId: null, mode: "upload" });
+        },
+        onError: (msg) => {
+          toast.error(msg || "Loi xu ly files dataset");
+          setFileActionLoading(false);
+          setPendingAction({ datasetId: null, mode: "upload" });
+        },
+      }),
+    );
   };
 
   return (
