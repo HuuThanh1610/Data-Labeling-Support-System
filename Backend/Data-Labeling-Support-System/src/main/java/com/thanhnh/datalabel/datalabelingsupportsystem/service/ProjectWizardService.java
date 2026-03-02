@@ -46,7 +46,6 @@ public class ProjectWizardService {
         if (request.getDatasetName() != null && !request.getDatasetName().isEmpty()) {
             CreateDatasetRequest datasetRequest = new CreateDatasetRequest();
             datasetRequest.setName(request.getDatasetName());
-            datasetRequest.setStorageUrl(request.getDatasetStorageUrl());
             datasetRequest.setFiles(null); // Files uploaded separately
             
             dataset = datasetService.createDataset(project.getId(), datasetRequest);

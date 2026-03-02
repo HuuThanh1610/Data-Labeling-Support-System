@@ -15,16 +15,14 @@ public class DatasetResponse {
     private Long projectId; // Can be null for independent datasets (backward compatibility - first project)
     private List<Long> projectIds; // List of all projects this dataset is attached to
     private String name;
-    private String storageUrl;
     private Integer itemCount;
     
     // Constructor for backward compatibility
-    public DatasetResponse(Long id, Long projectId, String name, String storageUrl, Integer itemCount) {
+    public DatasetResponse(Long id, Long projectId, String name, Integer itemCount) {
         this.id = id;
         this.projectId = projectId;
         this.projectIds = projectId != null ? List.of(projectId) : new ArrayList<>();
         this.name = name;
-        this.storageUrl = storageUrl;
         this.itemCount = itemCount;
     }
 }

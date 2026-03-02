@@ -26,7 +26,7 @@ public class DatasetController {
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(
         summary = "Upload dataset to project",
-        description = "Create a new dataset and upload data items (ZIP or multiple images)"
+        description = "Create a new dataset and upload images to Cloudinary. Supports ZIP files or multiple images. Files are stored on Cloudinary cloud storage."
     )
     public ResponseEntity<DatasetResponse> createDataset(
             @PathVariable Long projectId,
@@ -34,11 +34,8 @@ public class DatasetController {
             @io.swagger.v3.oas.annotations.Parameter(description = "Dataset name")
             String name,
             @RequestParam(required = false)
-            @io.swagger.v3.oas.annotations.Parameter(description = "Storage URL")
-            String storageUrl,
-            @RequestParam(required = false)
             @io.swagger.v3.oas.annotations.Parameter(
-                description = "Upload files (ZIP or multiple images)",
+                description = "Upload files to Cloudinary (ZIP file or multiple images)",
                 content = @io.swagger.v3.oas.annotations.media.Content(
                     mediaType = "multipart/form-data"
                 )
@@ -47,7 +44,6 @@ public class DatasetController {
 
         CreateDatasetRequest request = new CreateDatasetRequest();
         request.setName(name);
-        request.setStorageUrl(storageUrl);
         request.setFiles(files);
 
         DatasetResponse response = datasetService.createDataset(projectId, request);
@@ -101,7 +97,7 @@ public class DatasetController {
     @GetMapping("/{datasetId}/files")
     @Operation(
         summary = "Get dataset files",
-        description = "Get all files in dataset. Returns DataItems if created, otherwise scans filesystem. Useful after upload before annotation task starts."
+        description = "Get all files in dataset. Returns DataItems if initialized, otherwise fetches from Cloudinary. Returns Cloudinary CDN URLs. Useful after upload before annotation task starts."
     )
     public ResponseEntity<List<com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse>> getDatasetFiles(
             @PathVariable Long projectId,
@@ -117,14 +113,14 @@ public class DatasetController {
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(
         summary = "Upload files to existing dataset",
-        description = "Upload files (ZIP or multiple images) to a dataset that was already created"
+        description = "Upload additional files to Cloudinary for an existing dataset. Supports ZIP files or multiple images."
     )
     public ResponseEntity<DatasetResponse> uploadFilesToDataset(
             @PathVariable Long projectId,
             @PathVariable Long datasetId,
             @RequestPart(value = "files", required = false)
             @io.swagger.v3.oas.annotations.Parameter(
-                description = "Upload files (ZIP file or multiple image files)",
+                description = "Upload additional files to Cloudinary (ZIP file or multiple images)",
                 content = @io.swagger.v3.oas.annotations.media.Content(
                     mediaType = "multipart/form-data"
                 )
@@ -141,14 +137,14 @@ public class DatasetController {
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(
         summary = "Replace all dataset files",
-        description = "Replace all existing files in dataset with new files (old files will be deleted)"
+        description = "Replace all existing files with new ones. Old files are deleted from Cloudinary and database. Upload new files (ZIP or multiple images)."
     )
     public ResponseEntity<DatasetResponse> replaceDatasetFiles(
             @PathVariable Long projectId,
             @PathVariable Long datasetId,
             @RequestPart(value = "files")
             @io.swagger.v3.oas.annotations.Parameter(
-                description = "New files to replace old ones (ZIP file or multiple image files)",
+                description = "New files to upload to Cloudinary (ZIP file or multiple images). Old files will be deleted from cloud.",
                 content = @io.swagger.v3.oas.annotations.media.Content(
                     mediaType = "multipart/form-data"
                 )
@@ -165,7 +161,7 @@ public class DatasetController {
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(
         summary = "Delete dataset",
-        description = "Soft delete a dataset and all its data items"
+        description = "Soft delete a dataset. Removes all files from Cloudinary and marks data items as deleted in database."
     )
     public ResponseEntity<Void> deleteDataset(
             @PathVariable Long projectId,
