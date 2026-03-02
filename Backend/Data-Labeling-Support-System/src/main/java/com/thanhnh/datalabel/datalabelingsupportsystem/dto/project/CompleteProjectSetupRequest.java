@@ -33,9 +33,6 @@ public class CompleteProjectSetupRequest {
     @Schema(description = "Dataset name", example = "Traffic Signs Dataset")
     private String datasetName;
     
-    @Schema(description = "Dataset storage URL")
-    private String datasetStorageUrl;
-    
     // Step 3: Label Schema
     @Schema(description = "Label schema configuration")
     private CreateLabelSchemaRequest labelSchema;

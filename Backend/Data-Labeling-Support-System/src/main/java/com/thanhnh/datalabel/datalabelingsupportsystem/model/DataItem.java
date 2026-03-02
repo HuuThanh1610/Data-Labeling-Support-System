@@ -30,6 +30,9 @@ public class DataItem {
 
     @Column(name = "file_url", nullable = false)
     private String fileUrl;
+    
+    @Column(name = "cloudinary_public_id")
+    private String cloudinaryPublicId;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")

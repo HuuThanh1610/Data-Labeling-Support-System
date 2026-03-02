@@ -10,7 +10,4 @@ public class UpdateDatasetRequest {
     @NotBlank(message = "Dataset name is required")
     @Schema(description = "Name of the dataset", example = "Updated Traffic Signs Dataset")
     private String name;
-    
-    @Schema(description = "Storage URL (optional)", example = "")
-    private String storageUrl;
 }

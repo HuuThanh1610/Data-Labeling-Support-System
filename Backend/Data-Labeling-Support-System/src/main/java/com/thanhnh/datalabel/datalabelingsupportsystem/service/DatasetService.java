@@ -28,6 +28,7 @@ public class DatasetService {
     private final ProjectRepository projectRepository;
     private final DataItemRepository dataItemRepository;
     private final FileStorageService fileStorageService;
+    private final CloudinaryService cloudinaryService;
 
     @Transactional
     public DatasetResponse createDataset(Long projectId, CreateDatasetRequest request) {
@@ -37,7 +38,6 @@ public class DatasetService {
         Dataset dataset = new Dataset();
         dataset.getProjects().add(project);
         dataset.setName(request.getName());
-        dataset.setStorageUrl(request.getStorageUrl());
         
         Dataset savedDataset = datasetRepository.save(dataset);
         project.getDatasets().add(savedDataset);
@@ -71,6 +71,10 @@ public class DatasetService {
      * Extract ZIP file to storage without creating DataItem records
      * DataItems will be created later when annotation task starts
      */
+    /**
+     * Extract ZIP file and upload to Cloudinary without creating DataItem records
+     * DataItems will be created later when annotation task starts
+     */
     private void extractFilesOnly(Dataset dataset, MultipartFile zipFile) throws IOException {
         log.info("Extracting ZIP file: {} for dataset: {}", zipFile.getOriginalFilename(), dataset.getId());
         
@@ -79,34 +83,46 @@ public class DatasetService {
             ? "independent" 
             : dataset.getProjects().iterator().next().getId().toString();
         
+        // Extract ZIP file to temporary location
         List<String> extractedFilePaths = fileStorageService.extractZipFile(
             zipFile, 
             projectFolder, 
             dataset.getId().toString()
         );
         
-        log.info("Extracted {} files from ZIP (DataItems will be created when task starts)", extractedFilePaths.size());
+        // Upload each extracted file to Cloudinary
+        for (String filePath : extractedFilePaths) {
+            try {
+                java.io.File file = new java.io.File(fileStorageService.getUploadDir(), filePath);
+                if (file.exists()) {
+                    cloudinaryService.uploadFile(file, projectFolder, dataset.getId().toString());
+                }
+            } catch (Exception e) {
+                log.error("Error uploading extracted file to Cloudinary: {}", filePath, e);
+            }
+        }
+        
+        // Clean up local files after uploading to Cloudinary
+        fileStorageService.deleteDatasetFiles(projectFolder, dataset.getId().toString());
+        
+        log.info("Uploaded {} files from ZIP to Cloudinary", extractedFilePaths.size());
     }
 
     /**
-     * Save single file to storage without creating DataItem record
+     * Save single file to Cloudinary without creating DataItem record
      * DataItem will be created later when annotation task starts
      */
     private void saveFileOnly(Dataset dataset, MultipartFile file) throws IOException {
-        log.info("Uploading single file: {} for dataset: {}", file.getOriginalFilename(), dataset.getId());
+        log.info("Uploading single file to Cloudinary: {} for dataset: {}", file.getOriginalFilename(), dataset.getId());
         
-        // Save file - use first project's ID if available, otherwise use "independent"
+        // Upload file to Cloudinary - use first project's ID if available, otherwise use "independent"
         String projectFolder = dataset.getProjects().isEmpty() 
             ? "independent" 
             : dataset.getProjects().iterator().next().getId().toString();
         
-        String filePath = fileStorageService.saveFile(
-            file, 
-            projectFolder, 
-            dataset.getId().toString()
-        );
+        cloudinaryService.uploadFile(file, projectFolder, dataset.getId().toString());
         
-        log.info("Saved file: {} (DataItem will be created when task starts)", file.getOriginalFilename());
+        log.info("Uploaded file to Cloudinary: {} (DataItem will be created when task starts)", file.getOriginalFilename());
     }
 
     @Transactional(readOnly = true)
@@ -149,29 +165,39 @@ public class DatasetService {
                     .collect(Collectors.toList());
         }
         
-        // If no DataItems exist, scan filesystem
+        // If no DataItems exist, fetch from Cloudinary
         String projectFolder = dataset.getProjects().isEmpty() 
             ? "independent" 
             : dataset.getProjects().iterator().next().getId().toString();
         
         try {
-            List<String> filePaths = fileStorageService.listDatasetFiles(projectFolder, dataset.getId().toString());
+            List<Map<String, Object>> cloudinaryFiles = cloudinaryService.listDatasetFiles(
+                projectFolder, 
+                dataset.getId().toString()
+            );
             
-            // Convert file paths to DataItemResponse (without DB records)
-            return filePaths.stream()
-                    .map(filePath -> {
-                        String fileName = filePath.substring(filePath.lastIndexOf("/") + 1);
+            // Convert Cloudinary files to DataItemResponse (without DB records)
+            return cloudinaryFiles.stream()
+                    .map(fileInfo -> {
+                        String publicId = (String) fileInfo.get("public_id");
+                        String secureUrl = (String) fileInfo.get("secure_url");
+                        String fileName = publicId.substring(publicId.lastIndexOf("/") + 1);
+                        
                         return new com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse(
                                 null, // No ID yet (not in database)
                                 datasetId,
                                 fileName,
-                                "/api/files/" + filePath,
-                                Map.of("source", "filesystem_scan", "note", "DataItem not yet created")
+                                secureUrl,
+                                Map.of(
+                                    "source", "cloudinary_scan", 
+                                    "note", "DataItem not yet created",
+                                    "public_id", publicId
+                                )
                         );
                     })
                     .collect(Collectors.toList());
-        } catch (IOException e) {
-            log.error("Error listing files for dataset {}", datasetId, e);
+        } catch (Exception e) {
+            log.error("Error listing files from Cloudinary for dataset {}", datasetId, e);
             throw new RuntimeException("Error retrieving dataset files: " + datasetId, e);
         }
     }
@@ -232,15 +258,22 @@ public class DatasetService {
             ? "independent" 
             : dataset.getProjects().iterator().next().getId().toString();
         
-        // Delete all old data items (soft delete)
+        // Delete all old data items and their files from Cloudinary
         List<DataItem> oldDataItems = dataItemRepository.findByDatasetIdAndIsDeletedFalse(datasetId);
+        
+        for (DataItem item : oldDataItems) {
+            if (item.getCloudinaryPublicId() != null) {
+                try {
+                    cloudinaryService.deleteFile(item.getCloudinaryPublicId());
+                } catch (Exception e) {
+                    log.error("Error deleting file from Cloudinary: {}", item.getCloudinaryPublicId(), e);
+                }
+            }
+        }
+        
         oldDataItems.forEach(item -> item.setIsDeleted(true));
         dataItemRepository.saveAll(oldDataItems);
-        log.info("Soft deleted {} old data items", oldDataItems.size());
-        
-        // Delete physical files
-        fileStorageService.deleteDatasetFiles(projectFolder, dataset.getId().toString());
-        log.info("Deleted old physical files");
+        log.info("Soft deleted {} old data items and removed files from Cloudinary", oldDataItems.size());
         
         // Upload new files (DataItems will be created when task starts)
         for (MultipartFile file : files) {
@@ -271,41 +304,58 @@ public class DatasetService {
         dataset.setIsDeleted(true);
         datasetRepository.save(dataset);
         
-        // Soft delete all data items
+        // Soft delete all data items and delete files from Cloudinary
         List<DataItem> dataItems = dataItemRepository.findByDatasetIdAndIsDeletedFalse(id);
+        
+        for (DataItem item : dataItems) {
+            if (item.getCloudinaryPublicId() != null) {
+                try {
+                    cloudinaryService.deleteFile(item.getCloudinaryPublicId());
+                } catch (Exception e) {
+                    log.error("Error deleting file from Cloudinary: {}", item.getCloudinaryPublicId(), e);
+                }
+            }
+        }
+        
         dataItems.forEach(item -> item.setIsDeleted(true));
         dataItemRepository.saveAll(dataItems);
         
-        // Delete physical files
-        String projectFolder = dataset.getProjects().isEmpty() 
-            ? "independent" 
-            : dataset.getProjects().iterator().next().getId().toString();
-        fileStorageService.deleteDatasetFiles(
-            projectFolder, 
-            dataset.getId().toString()
-        );
-        
-        log.info("Deleted dataset: {}", id);
+        log.info("Deleted dataset: {} and removed files from Cloudinary", id);
     }
 
     private DatasetResponse mapToResponse(Dataset dataset) {
-        int itemCount = dataItemRepository.findByDatasetIdAndIsDeletedFalse(dataset.getId()).size();
-        
         // Get all project IDs
         List<Long> allProjectIds = dataset.getProjects().stream()
                 .filter(project -> !project.getIsDeleted())
                 .map(project -> project.getId())
                 .collect(Collectors.toList());
         
-        // For backward compatibility, return the first project's ID if available
+        // For backward compatibility, use the first project's ID if available
         Long projectId = allProjectIds.isEmpty() ? null : allProjectIds.get(0);
+        
+        // Get project folder for Cloudinary
+        String projectFolder = dataset.getProjects().isEmpty() 
+            ? "independent" 
+            : dataset.getProjects().iterator().next().getId().toString();
+        
+        // Count images from Cloudinary
+        int itemCount = 0;
+        try {
+            List<Map<String, Object>> files = cloudinaryService.listDatasetFiles(
+                projectFolder, 
+                dataset.getId().toString()
+            );
+            itemCount = files.size();
+        } catch (Exception e) {
+            log.warn("Error counting files from Cloudinary for dataset {}: {}", dataset.getId(), e.getMessage());
+            itemCount = 0;
+        }
         
         DatasetResponse response = new DatasetResponse();
         response.setId(dataset.getId());
         response.setProjectId(projectId);
         response.setProjectIds(allProjectIds);
         response.setName(dataset.getName());
-        response.setStorageUrl(dataset.getStorageUrl());
         response.setItemCount(itemCount);
         
         return response;
@@ -318,7 +368,6 @@ public class DatasetService {
         Dataset dataset = new Dataset();
         // Independent dataset - no projects added to the Set
         dataset.setName(request.getName());
-        dataset.setStorageUrl(request.getStorageUrl());
         
         Dataset savedDataset = datasetRepository.save(dataset);
         
@@ -367,7 +416,6 @@ public class DatasetService {
                 .orElseThrow(() -> new RuntimeException("Dataset not found with id: " + id));
         
         dataset.setName(request.getName());
-        dataset.setStorageUrl(request.getStorageUrl());
         
         Dataset updatedDataset = datasetRepository.save(dataset);
         log.info("Updated dataset: {}", id);
@@ -464,35 +512,46 @@ public class DatasetService {
     private void extractFilesOnlyIndependent(Dataset dataset, MultipartFile zipFile) throws IOException {
         log.info("Extracting ZIP file: {} for independent dataset: {}", zipFile.getOriginalFilename(), dataset.getId());
         
-        // For independent datasets, use "independent" as the project folder
+        // Extract ZIP file to temporary location
         List<String> extractedFilePaths = fileStorageService.extractZipFile(
             zipFile, 
             "independent", 
             dataset.getId().toString()
         );
         
-        log.info("Extracted {} files from ZIP (DataItems will be created when task starts)", extractedFilePaths.size());
+        // Upload each extracted file to Cloudinary
+        for (String filePath : extractedFilePaths) {
+            try {
+                java.io.File file = new java.io.File(fileStorageService.getUploadDir(), filePath);
+                if (file.exists()) {
+                    cloudinaryService.uploadFile(file, "independent", dataset.getId().toString());
+                }
+            } catch (Exception e) {
+                log.error("Error uploading extracted file to Cloudinary: {}", filePath, e);
+            }
+        }
+        
+        // Clean up local files after uploading to Cloudinary
+        fileStorageService.deleteDatasetFiles("independent", dataset.getId().toString());
+        
+        log.info("Uploaded {} files from ZIP to Cloudinary", extractedFilePaths.size());
     }
     
     /**
-     * Save single file for independent dataset without creating DataItem record
+     * Save single file for independent dataset to Cloudinary without creating DataItem record
      * DataItem will be created later when annotation task starts
      */
     private void saveFileOnlyIndependent(Dataset dataset, MultipartFile file) throws IOException {
-        log.info("Uploading single file: {} for independent dataset: {}", file.getOriginalFilename(), dataset.getId());
+        log.info("Uploading single file to Cloudinary: {} for independent dataset: {}", file.getOriginalFilename(), dataset.getId());
         
         // For independent datasets, use "independent" as the project folder
-        String filePath = fileStorageService.saveFile(
-            file, 
-            "independent", 
-            dataset.getId().toString()
-        );
+        cloudinaryService.uploadFile(file, "independent", dataset.getId().toString());
         
-        log.info("Saved file: {} (DataItem will be created when task starts)", file.getOriginalFilename());
+        log.info("Uploaded file to Cloudinary: {} (DataItem will be created when task starts)", file.getOriginalFilename());
     }
 
     /**
-     * Initialize DataItems from existing files in storage
+     * Initialize DataItems from existing files in Cloudinary
      * This is called when an annotation task is created for a dataset
      * @param datasetId The dataset ID
      */
@@ -514,39 +573,48 @@ public class DatasetService {
             : dataset.getProjects().iterator().next().getId().toString();
         
         try {
-            // List all files in the dataset directory
-            List<String> filePaths = fileStorageService.listDatasetFiles(projectFolder, dataset.getId().toString());
+            // List all files from Cloudinary
+            List<Map<String, Object>> cloudinaryFiles = cloudinaryService.listDatasetFiles(
+                projectFolder, 
+                dataset.getId().toString()
+            );
             
-            if (filePaths.isEmpty()) {
-                log.warn("No files found for dataset {}", datasetId);
+            if (cloudinaryFiles.isEmpty()) {
+                log.warn("No files found in Cloudinary for dataset {}", datasetId);
                 return;
             }
             
-            log.info("Initializing {} DataItems for dataset {}", filePaths.size(), datasetId);
+            log.info("Initializing {} DataItems from Cloudinary for dataset {}", cloudinaryFiles.size(), datasetId);
             
-            // Create DataItems for each file
-            for (String filePath : filePaths) {
-                String fileName = filePath.substring(filePath.lastIndexOf("/") + 1);
+            // Create DataItems for each file from Cloudinary
+            for (Map<String, Object> fileInfo : cloudinaryFiles) {
+                String publicId = (String) fileInfo.get("public_id");
+                String secureUrl = (String) fileInfo.get("secure_url");
+                String fileName = publicId.substring(publicId.lastIndexOf("/") + 1);
                 
                 DataItem dataItem = new DataItem();
                 dataItem.setDataset(dataset);
                 dataItem.setFileName(fileName);
-                dataItem.setFileUrl("/api/files/" + filePath);
+                dataItem.setFileUrl(secureUrl);
+                dataItem.setCloudinaryPublicId(publicId);
                 
                 // Add metadata
                 Map<String, Object> metadata = new HashMap<>();
-                metadata.put("source", "task_initialization");
+                metadata.put("source", "cloudinary");
                 metadata.put("initializedAt", System.currentTimeMillis());
+                metadata.put("format", fileInfo.get("format"));
+                metadata.put("width", fileInfo.get("width"));
+                metadata.put("height", fileInfo.get("height"));
                 dataItem.setMetadata(metadata);
                 
                 dataItemRepository.save(dataItem);
-                log.debug("Created DataItem: {}", fileName);
+                log.debug("Created DataItem from Cloudinary: {}", fileName);
             }
             
-            log.info("Successfully initialized {} DataItems for dataset {}", filePaths.size(), datasetId);
+            log.info("Successfully initialized {} DataItems from Cloudinary for dataset {}", cloudinaryFiles.size(), datasetId);
             
-        } catch (IOException e) {
-            log.error("Error listing files for dataset {}", datasetId, e);
+        } catch (Exception e) {
+            log.error("Error listing files from Cloudinary for dataset {}", datasetId, e);
             throw new RuntimeException("Error initializing DataItems for dataset: " + datasetId, e);
         }
     }

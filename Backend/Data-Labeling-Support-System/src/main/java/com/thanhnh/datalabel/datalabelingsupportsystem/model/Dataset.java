@@ -28,9 +28,6 @@ public class Dataset {
     @Column(nullable = false)
     private String name;
 
-    @Column(name = "storage_url")
-    private String storageUrl;
-
     @Column(name = "is_deleted", nullable = false)
     private Boolean isDeleted = false;
 
