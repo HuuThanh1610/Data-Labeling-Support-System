@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+﻿import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import TasksHeader from "./components/TasksHeader";
 import TasksFilter from "./components/TasksFilter";
@@ -15,7 +15,7 @@ const mockTasks = [
     dueDate: "2026-02-28",
     priority: "high",
     status: "in_progress",
-    description: "Phân loại động vật trong các ảnh môi trường tự nhiên",
+    description: "Classify animals in wildlife environment images",
   },
   {
     id: 2,
@@ -27,7 +27,7 @@ const mockTasks = [
     dueDate: "2026-03-05",
     priority: "medium",
     status: "pending",
-    description: "Xác định bất thường trong ảnh X-quang ngực",
+    description: "Identify abnormalities in chest X-ray images",
   },
   {
     id: 3,
@@ -39,7 +39,7 @@ const mockTasks = [
     dueDate: "2026-02-20",
     priority: "low",
     status: "completed",
-    description: "Phân loại tài liệu pháp lý theo từng loại",
+    description: "Classify legal documents by category",
   },
   {
     id: 4,
@@ -51,7 +51,7 @@ const mockTasks = [
     dueDate: "2026-03-01",
     priority: "high",
     status: "in_progress",
-    description: "Phân tích cảm xúc khách hàng qua đánh giá sản phẩm",
+    description: "Analyze customer sentiment from product reviews",
   },
   {
     id: 5,
@@ -63,7 +63,7 @@ const mockTasks = [
     dueDate: "2026-03-10",
     priority: "medium",
     status: "pending",
-    description: "Phát hiện và gán nhãn phương tiện giao thông trong ảnh",
+    description: "Detect and label transportation vehicles in traffic images",
   },
 ];
 
@@ -120,10 +120,10 @@ const TasksPage = () => {
           <div className="bg-white rounded-xl p-12 shadow-sm border border-slate-100 text-center">
             <div className="text-6xl mb-4">🔍</div>
             <h3 className="text-lg font-medium text-slate-800 mb-2">
-              Không tìm thấy task nào
+              No tasks found
             </h3>
             <p className="text-slate-600">
-              Thử thay đổi bộ lọc để xem thêm task.
+              Try changing filters to view more tasks.
             </p>
           </div>
         )}
@@ -133,3 +133,4 @@ const TasksPage = () => {
 };
 
 export default TasksPage;
+

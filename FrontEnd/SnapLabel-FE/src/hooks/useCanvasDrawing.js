@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+﻿import { useState, useRef, useCallback } from "react";
 import { fabric } from "fabric";
 
 export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
@@ -93,7 +93,7 @@ export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
     (pointer) => {
       if (!fabricCanvas || drawingPoints.length === 0) return;
 
-      // Xóa line cũ qua ref (không bao giờ stale)
+      // Delete line cũ qua ref (không bao giờ stale)
       if (tempLineRef.current) {
         fabricCanvas.remove(tempLineRef.current);
         tempLineRef.current = null;

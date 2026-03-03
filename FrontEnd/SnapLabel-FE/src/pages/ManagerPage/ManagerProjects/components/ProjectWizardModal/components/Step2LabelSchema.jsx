@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 
 const annotationTypes = [
   "CLASSIFICATION",
@@ -41,7 +41,7 @@ const Step2LabelSchema = ({
                 schemaName: e.target.value,
               }))
             }
-            className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
+            className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
           />
         </div>
         <div className="flex flex-col gap-2">
@@ -56,7 +56,7 @@ const Step2LabelSchema = ({
                 annotationType: e.target.value,
               }))
             }
-            className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
+            className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
           >
             {annotationTypes.map((t) => (
               <option key={t}>{t}</option>
@@ -65,7 +65,7 @@ const Step2LabelSchema = ({
         </div>
         <div className="flex flex-col gap-2">
           <label className="text-sm font-medium text-slate-700">
-            Mô tả schema
+            Schema Description
           </label>
           <input
             value={labelSchema.description}
@@ -75,7 +75,7 @@ const Step2LabelSchema = ({
                 description: e.target.value,
               }))
             }
-            className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
+            className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
           />
         </div>
       </div>
@@ -84,9 +84,9 @@ const Step2LabelSchema = ({
         <h4 className="text-sm font-semibold text-slate-800">Labels</h4>
         <button
           onClick={addLabel}
-          className="text-sm font-semibold text-emerald-700 hover:underline"
+          className="text-sm font-semibold text-indigo-700 hover:underline"
         >
-          + Thêm label
+          + Add label
         </button>
       </div>
       <div className="space-y-3">
@@ -96,7 +96,7 @@ const Step2LabelSchema = ({
             className="grid gap-3 md:grid-cols-4 rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3"
           >
             <div className="flex flex-col gap-1">
-              <label className="text-xs text-slate-600">Tên</label>
+              <label className="text-xs text-slate-600">Name</label>
               <input
                 value={l.labelName}
                 onChange={(e) =>
@@ -106,12 +106,12 @@ const Step2LabelSchema = ({
                     ),
                   )
                 }
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
+                className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
                 placeholder="Car, Person..."
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-xs text-slate-600">Mã màu (#hex)</label>
+              <label className="text-xs text-slate-600">Color Code (#hex)</label>
               <input
                 value={l.colorCode}
                 onChange={(e) =>
@@ -121,12 +121,12 @@ const Step2LabelSchema = ({
                     ),
                   )
                 }
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
+                className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
                 placeholder="#22c55e"
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-xs text-slate-600">Phím tắt</label>
+              <label className="text-xs text-slate-600">Shortcut</label>
               <input
                 value={l.shortcutKey}
                 onChange={(e) =>
@@ -138,7 +138,7 @@ const Step2LabelSchema = ({
                     ),
                   )
                 }
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
+                className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
                 placeholder="Q / W / E..."
               />
             </div>
@@ -148,7 +148,7 @@ const Step2LabelSchema = ({
                   onClick={() => removeLabel(idx)}
                   className="text-xs text-rose-600 hover:underline"
                 >
-                  Xóa
+                  Delete
                 </button>
               )}
             </div>
@@ -160,3 +160,4 @@ const Step2LabelSchema = ({
 };
 
 export default Step2LabelSchema;
+

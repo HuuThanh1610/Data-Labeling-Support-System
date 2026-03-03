@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 
 const memberRoles = ["ANNOTATOR", "REVIEWER"];
 
@@ -21,13 +21,13 @@ const Step5Members = ({
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <h4 className="text-sm font-semibold text-slate-800">
-          Thành viên (annotator/reviewer)
+          Members (annotator/reviewer)
         </h4>
         <button
           onClick={addMember}
-          className="text-sm font-semibold text-emerald-700 hover:underline"
+          className="text-sm font-semibold text-indigo-700 hover:underline"
         >
-          + Thêm thành viên
+          + Add member
         </button>
       </div>
       {members.map((m, idx) => {
@@ -44,7 +44,7 @@ const Step5Members = ({
           >
             <div className="flex flex-col gap-1">
               <label className="text-xs text-slate-600">
-                Vai trò <span className="text-rose-500">*</span>
+                Role <span className="text-rose-500">*</span>
               </label>
               <select
                 value={m.role}
@@ -57,7 +57,7 @@ const Step5Members = ({
                     ),
                   )
                 }
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
+                className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
               >
                 {memberRoles.map((r) => (
                   <option key={r} value={r}>
@@ -68,7 +68,7 @@ const Step5Members = ({
             </div>
             <div className="flex flex-col gap-1">
               <label className="text-xs text-slate-600">
-                Người dùng <span className="text-rose-500">*</span>
+                User <span className="text-rose-500">*</span>
               </label>
               <select
                 value={m.userId}
@@ -79,10 +79,10 @@ const Step5Members = ({
                     ),
                   )
                 }
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-400 focus:outline-none"
+                className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
                 disabled={loadingUsers || !!userError}
               >
-                <option value="">Chọn người dùng</option>
+                <option value="">Select user</option>
                 {filteredUsers.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.username || u.fullName || `User ${u.id}`}
@@ -96,7 +96,7 @@ const Step5Members = ({
                   onClick={() => removeMember(idx)}
                   className="text-xs text-rose-600 hover:underline"
                 >
-                  Xóa
+                  Delete
                 </button>
               )}
             </div>
@@ -104,7 +104,7 @@ const Step5Members = ({
         );
       })}
       {loadingUsers && (
-        <p className="text-xs text-slate-500">Đang tải danh sách...</p>
+        <p className="text-xs text-slate-500">Loading list...</p>
       )}
       {userError && <p className="text-xs text-rose-500">{userError}</p>}
     </div>
@@ -112,3 +112,4 @@ const Step5Members = ({
 };
 
 export default Step5Members;
+

@@ -1,4 +1,4 @@
-import { createSlice } from "@reduxjs/toolkit";
+﻿import { createSlice } from "@reduxjs/toolkit";
 
 const initialState = {
   // { [taskId]: { [itemId]: { decision: 'approve'|'reject'|null, comment: '' } } }
@@ -59,7 +59,7 @@ const reviewerSlice = createSlice({
       state.taskCurrentIndex[taskId] = index;
     },
 
-    // Xóa dữ liệu sau khi nộp
+    // Delete dữ liệu sau khi nộp
     clearTaskReview(state, action) {
       const { taskId } = action.payload;
       delete state.taskDecisions[taskId];

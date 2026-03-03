@@ -1,4 +1,4 @@
-export const BOX_COLORS = [
+﻿export const BOX_COLORS = [
   "#FF5722",
   "#2196F3",
   "#4CAF50",
@@ -36,7 +36,7 @@ export function findLabelById(labelId, labelSchema) {
 }
 
 export function getBoxColor(box, labelSchema) {
-  // Ưu tiên màu tùy chỉnh (do user chọn)
+  // Priority màu tùy chỉnh (do user chọn)
   if (box.color) return box.color;
   if (box.labelId) {
     const label = findLabelById(box.labelId, labelSchema);

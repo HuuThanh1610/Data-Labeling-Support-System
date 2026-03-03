@@ -1,16 +1,11 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { useDispatch } from "react-redux";
+﻿import React, { useEffect, useMemo, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import {
-  attachDatasetToProject,
-  createGuideline,
-  createLabel,
-  createLabelSchema,
-  createProject,
-  fetchAssignableUsers,
-  fetchIndependentDatasets,
-} from "../../../../../feature/project/projectAPI";
-import { fetchProjectsRequest } from "../../../../../feature/project/projectSlice";
+  fetchProjectsRequest,
+  fetchWizardBootstrapRequest,
+  submitProjectWizardRequest,
+} from "../../../../../feature/project/projectSlice";
 import { normalizeInputDateTime } from "../../../../../util/format";
 import Step1ProjectInfo from "./components/Step1ProjectInfo";
 import Step2LabelSchema from "./components/Step2LabelSchema";
@@ -20,12 +15,12 @@ import Step5Members from "./components/Step5Members";
 import Step6Confirmation from "./components/Step6Confirmation";
 
 const stepTitles = [
-  "Thong tin du an",
+  "Project Information",
   "Label schema and labels",
-  "Chon dataset",
+  "Select Dataset",
   "Guideline",
-  "Thanh vien",
-  "Xac nhan",
+  "Members",
+  "Confirmation",
 ];
 
 const StepIndicator = ({ current }) => (
@@ -38,9 +33,9 @@ const StepIndicator = ({ current }) => (
           <span
             className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold ${
               done
-                ? "bg-emerald-600 text-white"
+                ? "bg-indigo-600 text-white"
                 : active
-                  ? "bg-emerald-100 text-emerald-700 border border-emerald-200"
+                  ? "bg-indigo-100 text-indigo-700 border border-indigo-200"
                   : "bg-slate-100 text-slate-600"
             }`}
           >
@@ -48,7 +43,7 @@ const StepIndicator = ({ current }) => (
           </span>
           <span
             className={`text-sm ${
-              active ? "text-emerald-700 font-semibold" : "text-slate-600"
+              active ? "text-indigo-700 font-semibold" : "text-slate-600"
             }`}
           >
             {title}
@@ -64,6 +59,9 @@ const StepIndicator = ({ current }) => (
 
 const ProjectWizardModal = ({ open, onClose }) => {
   const dispatch = useDispatch();
+  const { assignableUsers, independentDatasets, loading, error } = useSelector(
+    (state) => state.project.wizard,
+  );
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
 
@@ -85,46 +83,18 @@ const ProjectWizardModal = ({ open, onClose }) => {
     { labelName: "", colorCode: "#22c55e", shortcutKey: "" },
   ]);
 
-  const [availableDatasets, setAvailableDatasets] = useState([]);
   const [selectedDatasetIds, setSelectedDatasetIds] = useState([]);
-  const [loadingDatasets, setLoadingDatasets] = useState(false);
-  const [datasetError, setDatasetError] = useState("");
 
   const [guidelines, setGuidelines] = useState([
     { title: "", contentMarkdown: "" },
   ]);
 
   const [members, setMembers] = useState([{ userId: "", role: "ANNOTATOR" }]);
-  const [assignableUsers, setAssignableUsers] = useState([]);
-  const [loadingUsers, setLoadingUsers] = useState(false);
-  const [userError, setUserError] = useState("");
 
   useEffect(() => {
     if (!open) return;
-
-    const loadData = async () => {
-      setLoadingUsers(true);
-      setUserError("");
-      setLoadingDatasets(true);
-      setDatasetError("");
-      try {
-        const [users, datasets] = await Promise.all([
-          fetchAssignableUsers(),
-          fetchIndependentDatasets(),
-        ]);
-        setAssignableUsers(users || []);
-        setAvailableDatasets(datasets || []);
-      } catch {
-        setUserError("Khong tai duoc danh sach Annotator/Reviewer");
-        setDatasetError("Khong tai duoc danh sach dataset");
-      } finally {
-        setLoadingUsers(false);
-        setLoadingDatasets(false);
-      }
-    };
-
-    loadData();
-  }, [open]);
+    dispatch(fetchWizardBootstrapRequest());
+  }, [dispatch, open]);
 
   const canNext = useMemo(() => {
     if (step === 0)
@@ -165,63 +135,43 @@ const ProjectWizardModal = ({ open, onClose }) => {
 
   const handleSubmit = async () => {
     setSubmitting(true);
-    try {
-      const projectPayload = {
-        name: projectInfo.name,
-        description: projectInfo.description,
-        status: projectInfo.status,
-        startDate: normalizeInputDateTime(projectInfo.startDate),
-        endDate: normalizeInputDateTime(projectInfo.endDateTime),
-        members: members
-          .filter((m) => m.userId)
-          .map((m) => ({
-            userId: Number(m.userId),
-            role: m.role,
-          })),
-      };
+    const projectPayload = {
+      name: projectInfo.name,
+      description: projectInfo.description,
+      status: projectInfo.status,
+      startDate: normalizeInputDateTime(projectInfo.startDate),
+      endDate: normalizeInputDateTime(projectInfo.endDateTime),
+      members: members
+        .filter((m) => m.userId)
+        .map((m) => ({
+          userId: Number(m.userId),
+          role: m.role,
+        })),
+    };
 
-      const project = await createProject(projectPayload);
-      const projectId = project?.id;
-      if (!projectId) throw new Error("Khong lay duoc projectId");
-
-      if (selectedDatasetIds.length > 0) {
-        await Promise.all(
-          selectedDatasetIds.map((datasetId) =>
-            attachDatasetToProject(Number(datasetId), projectId),
-          ),
-        );
-      }
-
-      let schemaId = null;
-      if (labelSchema.schemaName) {
-        const schema = await createLabelSchema(projectId, labelSchema);
-        schemaId = schema?.id;
-      }
-
-      if (schemaId) {
-        const labelCalls = labels
-          .filter((l) => l.labelName)
-          .map((l) => createLabel(schemaId, l));
-        await Promise.all(labelCalls);
-      }
-
-      const guideCalls = guidelines
-        .filter((g) => g.title)
-        .map((g) => createGuideline(projectId, g));
-      if (guideCalls.length) await Promise.all(guideCalls);
-
-      toast.success("Tao du an va cau hinh thanh cong");
-      dispatch(fetchProjectsRequest());
-      onClose();
-      setStep(0);
-      setSelectedDatasetIds([]);
-    } catch (err) {
-      const msg =
-        err?.response?.data?.message || err.message || "Loi tao du an";
-      toast.error(msg);
-    } finally {
-      setSubmitting(false);
-    }
+    dispatch(
+      submitProjectWizardRequest({
+        payload: {
+          projectPayload,
+          selectedDatasetIds,
+          labelSchema,
+          labels,
+          guidelines,
+        },
+        onSuccess: () => {
+          toast.success("Project and configuration created successfully");
+          dispatch(fetchProjectsRequest());
+          onClose();
+          setStep(0);
+          setSelectedDatasetIds([]);
+          setSubmitting(false);
+        },
+        onError: (msg) => {
+          toast.error(msg || "Failed to create project");
+          setSubmitting(false);
+        },
+      }),
+    );
   };
 
   const goNext = () => {
@@ -254,11 +204,11 @@ const ProjectWizardModal = ({ open, onClose }) => {
       case 2:
         return (
           <Step3Dataset
-            availableDatasets={availableDatasets}
+            availableDatasets={independentDatasets}
             selectedDatasetIds={selectedDatasetIds}
             setSelectedDatasetIds={setSelectedDatasetIds}
-            loadingDatasets={loadingDatasets}
-            datasetError={datasetError}
+            loadingDatasets={loading}
+            datasetError={error}
           />
         );
       case 3:
@@ -274,8 +224,8 @@ const ProjectWizardModal = ({ open, onClose }) => {
             members={members}
             setMembers={setMembers}
             assignableUsers={assignableUsers}
-            loadingUsers={loadingUsers}
-            userError={userError}
+            loadingUsers={loading}
+            userError={error}
           />
         );
       case 5:
@@ -285,7 +235,7 @@ const ProjectWizardModal = ({ open, onClose }) => {
             labelSchema={labelSchema}
             labels={labels}
             selectedDatasetIds={selectedDatasetIds}
-            availableDatasets={availableDatasets}
+            availableDatasets={independentDatasets}
             guidelines={guidelines}
             members={members}
             assignableUsers={assignableUsers}
@@ -301,9 +251,9 @@ const ProjectWizardModal = ({ open, onClose }) => {
       <div className="w-full max-w-5xl rounded-2xl bg-white shadow-2xl border border-slate-100">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
           <div>
-            <h3 className="text-lg font-semibold text-slate-900">Tao du an moi (6 buoc)</h3>
+            <h3 className="text-lg font-semibold text-slate-900">Create New Project (6 steps)</h3>
             <p className="text-xs text-slate-500">
-              Flow moi: tao dataset rieng, wizard project chi chon dataset de attach.
+              New flow: create datasets separately, then pick datasets in the project wizard to attach.
             </p>
           </div>
           <button
@@ -323,27 +273,27 @@ const ProjectWizardModal = ({ open, onClose }) => {
           <button
             onClick={goBack}
             disabled={step === 0 || submitting}
-            className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 border border-slate-200 hover:border-emerald-200 hover:text-emerald-700 disabled:opacity-50"
+            className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 border border-slate-200 hover:border-indigo-200 hover:text-indigo-700 disabled:opacity-50"
           >
-            Quay lai
+            Back
           </button>
           <div className="flex gap-3">
             {step < stepTitles.length - 1 && (
               <button
                 onClick={goNext}
                 disabled={!canNext || submitting}
-                className="rounded-lg px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50"
+                className="rounded-lg px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
               >
-                Tiep tuc
+                Next
               </button>
             )}
             {step === stepTitles.length - 1 && (
               <button
                 onClick={handleSubmit}
                 disabled={submitting}
-                className="rounded-lg px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50"
+                className="rounded-lg px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
               >
-                {submitting ? "Dang gui..." : "Submit va tao du an"}
+                {submitting ? "Submitting..." : "Submit and Create Project"}
               </button>
             )}
           </div>
@@ -354,3 +304,4 @@ const ProjectWizardModal = ({ open, onClose }) => {
 };
 
 export default ProjectWizardModal;
+

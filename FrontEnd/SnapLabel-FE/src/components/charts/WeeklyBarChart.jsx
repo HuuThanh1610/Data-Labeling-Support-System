@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 import {
   BarChart,
   Bar,
@@ -27,7 +27,7 @@ const WeeklyBarChart = ({
 }) => (
   <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-100">
     <h2 className="text-lg font-semibold text-slate-800 mb-1">
-      Hoạt động trong tuần
+      Weekly activity
     </h2>
     <p className="text-sm text-slate-500 mb-4">{subtitle}</p>
     <ResponsiveContainer width="100%" height={260}>

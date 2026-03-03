@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+﻿import React, { useState, useEffect } from "react";
 import StatCard from "../../components/StatCard/StatCard";
 import DoughnutChart from "../../components/charts/DoughnutChart";
 import WeeklyBarChart from "../../components/charts/WeeklyBarChart";
@@ -25,35 +25,35 @@ function ReviewerDashboardPage() {
 
     setResultData([
       {
-        name: "Đã duyệt",
+        name: "Approved",
         value: approved,
         percent: Math.round((approved / total) * 100),
       },
       {
-        name: "Từ chối",
+        name: "Rejected",
         value: rejected,
         percent: Math.round((rejected / total) * 100),
       },
     ]);
 
     setWeeklyData([
-      { day: "T2", reviewed: 18 },
-      { day: "T3", reviewed: 32 },
-      { day: "T4", reviewed: 25 },
-      { day: "T5", reviewed: 41 },
-      { day: "T6", reviewed: 29 },
-      { day: "T7", reviewed: 12 },
-      { day: "CN", reviewed: 5 },
+      { day: "Mon", reviewed: 18 },
+      { day: "Tue", reviewed: 32 },
+      { day: "Wed", reviewed: 25 },
+      { day: "Thu", reviewed: 41 },
+      { day: "Fri", reviewed: 29 },
+      { day: "Sat", reviewed: 12 },
+      { day: "Sun", reviewed: 5 },
     ]);
 
     setMonthlyData([
-      { month: "Th8", approved: 30, rejected: 5 },
-      { month: "Th9", approved: 42, rejected: 8 },
-      { month: "Th10", approved: 55, rejected: 10 },
-      { month: "Th11", approved: 48, rejected: 9 },
-      { month: "Th12", approved: 70, rejected: 12 },
-      { month: "Th1", approved: 88, rejected: 15 },
-      { month: "Th2", approved: 142, rejected: 28 },
+      { month: "Aug", approved: 30, rejected: 5 },
+      { month: "Sep", approved: 42, rejected: 8 },
+      { month: "Oct", approved: 55, rejected: 10 },
+      { month: "Nov", approved: 48, rejected: 9 },
+      { month: "Dec", approved: 70, rejected: 12 },
+      { month: "Jan", approved: 88, rejected: 15 },
+      { month: "Feb", approved: 142, rejected: 28 },
     ]);
   }, []);
 
@@ -62,35 +62,35 @@ function ReviewerDashboardPage() {
       {/* Header */}
       <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-100">
         <h1 className="text-2xl font-bold text-slate-800 mb-2">Dashboard</h1>
-        <p className="text-slate-600">Tổng quan hoạt động review của bạn.</p>
+        <p className="text-slate-600">Overview of your review activity.</p>
       </div>
 
       {/* Stat Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatCard
-          title="Tổng đã review"
+          title="Total reviewed"
           value={stats.totalReviewed}
           icon="🔍"
           color="violet"
         />
         <StatCard
-          title="Đã duyệt"
+          title="Approved"
           value={stats.approved}
-          subValue={`${Math.round((stats.approved / (stats.totalReviewed || 1)) * 100)}% tổng review`}
+          subValue={`${Math.round((stats.approved / (stats.totalReviewed || 1)) * 100)}% of total reviews`}
           icon="✅"
           color="green"
         />
         <StatCard
-          title="Từ chối"
+          title="Rejected"
           value={stats.rejected}
-          subValue={`${Math.round((stats.rejected / (stats.totalReviewed || 1)) * 100)}% tổng review`}
+          subValue={`${Math.round((stats.rejected / (stats.totalReviewed || 1)) * 100)}% of total reviews`}
           icon="❌"
           color="red"
         />
         <StatCard
-          title="Chờ review"
+          title="Pending review"
           value={stats.pendingQueue}
-          subValue="Trong hàng đợi"
+          subValue="In queue"
           icon="⏳"
           color="orange"
         />
@@ -100,25 +100,25 @@ function ReviewerDashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <DoughnutChart
           data={resultData}
-          title="Kết quả review"
-          subtitle="Tỉ lệ annotation được duyệt và từ chối"
+          title="Review results"
+          subtitle="Percentage of approved and rejected annotations"
           colors={["#10b981", "#f43f5e"]}
           paddingAngle={4}
         />
         <WeeklyBarChart
           data={weeklyData}
-          subtitle="Số annotation đã review trong 7 ngày qua"
+          subtitle="Number of annotations reviewed in the last 7 days"
           dataKey="reviewed"
           barColor="#8b5cf6"
-          tooltipFormatter={(v) => [`${v} annotation`, "Đã review"]}
+          tooltipFormatter={(v) => [`${v} annotation`, "Reviewed"]}
         />
       </div>
 
       {/* Area chart */}
       <MonthlyAreaChart
         data={monthlyData}
-        title="Lịch sử review theo tháng"
-        subtitle="So sánh số annotation được duyệt và từ chối qua từng tháng"
+        title="Monthly review history"
+        subtitle="Compare approved and rejected annotations by month"
         tooltipUnit="annotation"
         areas={[
           {
@@ -128,7 +128,7 @@ function ReviewerDashboardPage() {
             gradientColor: "#10b981",
             gradientOpacity: 0.35,
             hasDot: true,
-            label: "Đã duyệt",
+            label: "Approved",
           },
           {
             dataKey: "rejected",
@@ -137,7 +137,7 @@ function ReviewerDashboardPage() {
             gradientColor: "#f43f5e",
             gradientOpacity: 0.3,
             hasDot: false,
-            label: "Từ chối",
+            label: "Rejected",
           },
         ]}
       />
@@ -146,3 +146,4 @@ function ReviewerDashboardPage() {
 }
 
 export default ReviewerDashboardPage;
+

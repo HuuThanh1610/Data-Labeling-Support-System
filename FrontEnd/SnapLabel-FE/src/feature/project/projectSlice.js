@@ -4,6 +4,34 @@ const initialState = {
   projects: [],
   loading: false,
   error: null,
+  managerDatasets: {
+    datasets: [],
+    loading: false,
+    error: null,
+    fileItems: [],
+    filesLoading: false,
+    filesError: null,
+  },
+  projectDetail: {
+    project: null,
+    datasets: [],
+    schemas: [],
+    labelsMap: {},
+    guidelines: [],
+    loading: false,
+    error: null,
+  },
+  projectDatasetFiles: {
+    items: [],
+    loading: false,
+    error: null,
+  },
+  wizard: {
+    assignableUsers: [],
+    independentDatasets: [],
+    loading: false,
+    error: null,
+  },
 };
 
 const projectSlice = createSlice({
@@ -25,6 +53,98 @@ const projectSlice = createSlice({
     clearProjectError: (state) => {
       state.error = null;
     },
+    deleteProjectRequest: () => {},
+
+    fetchAllDatasetsRequest: (state) => {
+      state.managerDatasets.loading = true;
+      state.managerDatasets.error = null;
+    },
+    fetchAllDatasetsSuccess: (state, action) => {
+      state.managerDatasets.loading = false;
+      state.managerDatasets.datasets = action.payload || [];
+    },
+    fetchAllDatasetsFailure: (state, action) => {
+      state.managerDatasets.loading = false;
+      state.managerDatasets.error = action.payload;
+    },
+    createIndependentDatasetRequest: () => {},
+    updateIndependentDatasetRequest: () => {},
+    deleteIndependentDatasetRequest: () => {},
+    uploadFilesToIndependentDatasetRequest: () => {},
+    replaceIndependentDatasetFilesRequest: () => {},
+
+    fetchDatasetFilesRequest: (state) => {
+      state.managerDatasets.filesLoading = true;
+      state.managerDatasets.filesError = null;
+    },
+    fetchDatasetFilesSuccess: (state, action) => {
+      state.managerDatasets.filesLoading = false;
+      state.managerDatasets.fileItems = action.payload || [];
+    },
+    fetchDatasetFilesFailure: (state, action) => {
+      state.managerDatasets.filesLoading = false;
+      state.managerDatasets.filesError = action.payload;
+      state.managerDatasets.fileItems = [];
+    },
+    clearDatasetFiles: (state) => {
+      state.managerDatasets.fileItems = [];
+      state.managerDatasets.filesLoading = false;
+      state.managerDatasets.filesError = null;
+    },
+
+    fetchProjectDetailRequest: (state) => {
+      state.projectDetail.loading = true;
+      state.projectDetail.error = null;
+    },
+    fetchProjectDetailSuccess: (state, action) => {
+      const payload = action.payload || {};
+      state.projectDetail.loading = false;
+      state.projectDetail.project = payload.project || null;
+      state.projectDetail.datasets = payload.datasets || [];
+      state.projectDetail.schemas = payload.schemas || [];
+      state.projectDetail.labelsMap = payload.labelsMap || {};
+      state.projectDetail.guidelines = payload.guidelines || [];
+    },
+    fetchProjectDetailFailure: (state, action) => {
+      state.projectDetail.loading = false;
+      state.projectDetail.error = action.payload;
+    },
+    clearProjectDetail: (state) => {
+      state.projectDetail = initialState.projectDetail;
+    },
+
+    fetchProjectDatasetFilesRequest: (state) => {
+      state.projectDatasetFiles.loading = true;
+      state.projectDatasetFiles.error = null;
+    },
+    fetchProjectDatasetFilesSuccess: (state, action) => {
+      state.projectDatasetFiles.loading = false;
+      state.projectDatasetFiles.items = action.payload || [];
+    },
+    fetchProjectDatasetFilesFailure: (state, action) => {
+      state.projectDatasetFiles.loading = false;
+      state.projectDatasetFiles.error = action.payload;
+      state.projectDatasetFiles.items = [];
+    },
+    clearProjectDatasetFiles: (state) => {
+      state.projectDatasetFiles = initialState.projectDatasetFiles;
+    },
+
+    fetchWizardBootstrapRequest: (state) => {
+      state.wizard.loading = true;
+      state.wizard.error = null;
+    },
+    fetchWizardBootstrapSuccess: (state, action) => {
+      const payload = action.payload || {};
+      state.wizard.loading = false;
+      state.wizard.assignableUsers = payload.assignableUsers || [];
+      state.wizard.independentDatasets = payload.independentDatasets || [];
+    },
+    fetchWizardBootstrapFailure: (state, action) => {
+      state.wizard.loading = false;
+      state.wizard.error = action.payload;
+    },
+    submitProjectWizardRequest: () => {},
   },
 });
 
@@ -33,6 +153,31 @@ export const {
   fetchProjectsSuccess,
   fetchProjectsFailure,
   clearProjectError,
+  deleteProjectRequest,
+  fetchAllDatasetsRequest,
+  fetchAllDatasetsSuccess,
+  fetchAllDatasetsFailure,
+  createIndependentDatasetRequest,
+  updateIndependentDatasetRequest,
+  deleteIndependentDatasetRequest,
+  uploadFilesToIndependentDatasetRequest,
+  replaceIndependentDatasetFilesRequest,
+  fetchDatasetFilesRequest,
+  fetchDatasetFilesSuccess,
+  fetchDatasetFilesFailure,
+  clearDatasetFiles,
+  fetchProjectDetailRequest,
+  fetchProjectDetailSuccess,
+  fetchProjectDetailFailure,
+  clearProjectDetail,
+  fetchProjectDatasetFilesRequest,
+  fetchProjectDatasetFilesSuccess,
+  fetchProjectDatasetFilesFailure,
+  clearProjectDatasetFiles,
+  fetchWizardBootstrapRequest,
+  fetchWizardBootstrapSuccess,
+  fetchWizardBootstrapFailure,
+  submitProjectWizardRequest,
 } = projectSlice.actions;
 
 export default projectSlice.reducer;

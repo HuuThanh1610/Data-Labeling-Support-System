@@ -1,15 +1,9 @@
 import React from "react";
 
-/**
- * Hiển thị nhãn do annotator gán (classification labels hoặc danh sách bounding box).
- * Props: item, boxColors
- */
 function AnnotationInfoPanel({ item, boxColors }) {
   return (
     <div className="bg-white rounded-xl p-5 shadow-sm border border-slate-100">
-      <h3 className="text-sm font-semibold text-slate-700 mb-3">
-        Nhãn của annotator
-      </h3>
+      <h3 className="text-sm font-semibold text-slate-700 mb-3">Annotator Labels</h3>
 
       {item.annotationType === "classification" && (
         <div className="flex flex-wrap gap-2">
@@ -23,7 +17,7 @@ function AnnotationInfoPanel({ item, boxColors }) {
               </span>
             ))
           ) : (
-            <p className="text-slate-400 text-sm">Chưa gán nhãn</p>
+            <p className="text-slate-400 text-sm">No labels assigned</p>
           )}
         </div>
       )}
@@ -39,12 +33,12 @@ function AnnotationInfoPanel({ item, boxColors }) {
                 />
                 <span className="text-slate-700 font-medium">{box.label}</span>
                 <span className="text-slate-400 text-xs ml-auto">
-                  {box.width}×{box.height}
+                  {box.width}x{box.height}
                 </span>
               </div>
             ))
           ) : (
-            <p className="text-slate-400 text-sm">Không có bounding box</p>
+            <p className="text-slate-400 text-sm">No bounding boxes</p>
           )}
         </div>
       )}

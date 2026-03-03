@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+﻿import React, { useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { createUserRequest } from "../../../../feature/user/userSlice";
 import { Formik, Form, Field, ErrorMessage } from "formik";
@@ -7,19 +7,19 @@ import * as Yup from "yup";
 // Schema validation
 const validationSchema = Yup.object({
   username: Yup.string()
-    .required("Username là bắt buộc")
-    .min(3, "Username phải có ít nhất 3 ký tự")
-    .max(50, "Username không được quá 50 ký tự")
-    .matches(/^[a-zA-Z0-9_]+$/, "Username chỉ chứa chữ, số và dấu gạch dưới"),
-  email: Yup.string().required("Email là bắt buộc").email("Email không hợp lệ"),
+    .required("Username is required")
+    .min(3, "Username must be at least 3 characters")
+    .max(50, "Username must be at most 50 characters")
+    .matches(/^[a-zA-Z0-9_]+$/, "Username can only contain letters, numbers, and underscores"),
+  email: Yup.string().required("Email is required").email("Invalid email format"),
   fullName: Yup.string()
-    .required("Họ tên là bắt buộc")
-    .min(2, "Họ tên phải có ít nhất 2 ký tự")
-    .max(100, "Họ tên không được quá 100 ký tự"),
+    .required("Full name is required")
+    .min(2, "Full name must be at least 2 characters")
+    .max(100, "Full name must be at most 100 characters"),
   password: Yup.string()
-    .required("Mật khẩu là bắt buộc")
-    .min(6, "Mật khẩu phải có ít nhất 6 ký tự")
-    .max(50, "Mật khẩu không được quá 50 ký tự"),
+    .required("Password is required")
+    .min(6, "Password must be at least 6 characters")
+    .max(50, "Password must be at most 50 characters"),
 });
 
 function PopupCreateUser({ isOpen, onClose, roles }) {
@@ -48,10 +48,10 @@ function PopupCreateUser({ isOpen, onClose, roles }) {
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
           <div>
             <h3 className="text-lg font-semibold text-slate-900">
-              Tạo tài khoản mới
+              Create new account
             </h3>
             <p className="text-xs text-slate-500">
-              Admin tạo tài khoản cho annotator / reviewer / manager.
+              Admin creates accounts for annotators, reviewers, and managers.
             </p>
           </div>
           <button
@@ -77,7 +77,7 @@ function PopupCreateUser({ isOpen, onClose, roles }) {
                 <Field
                   name="username"
                   type="text"
-                  placeholder="Nhập username"
+                  placeholder="Enter username"
                   className={`rounded-xl border px-4 py-2 text-sm focus:outline-none focus:ring-2 ${
                     errors.username && touched.username
                       ? "border-rose-300 focus:ring-rose-400"
@@ -98,7 +98,7 @@ function PopupCreateUser({ isOpen, onClose, roles }) {
                 <Field
                   name="email"
                   type="email"
-                  placeholder="Nhập email"
+                  placeholder="Enter email"
                   className={`rounded-xl border px-4 py-2 text-sm focus:outline-none focus:ring-2 ${
                     errors.email && touched.email
                       ? "border-rose-300 focus:ring-rose-400"
@@ -114,12 +114,12 @@ function PopupCreateUser({ isOpen, onClose, roles }) {
 
               <div className="flex flex-col gap-1.5">
                 <label className="text-sm font-medium text-slate-700">
-                  Họ tên <span className="text-rose-500">*</span>
+                  Full name <span className="text-rose-500">*</span>
                 </label>
                 <Field
                   name="fullName"
                   type="text"
-                  placeholder="Nhập họ tên đầy đủ"
+                  placeholder="Enter full name"
                   className={`rounded-xl border px-4 py-2 text-sm focus:outline-none focus:ring-2 ${
                     errors.fullName && touched.fullName
                       ? "border-rose-300 focus:ring-rose-400"
@@ -135,12 +135,12 @@ function PopupCreateUser({ isOpen, onClose, roles }) {
 
               <div className="flex flex-col gap-1.5">
                 <label className="text-sm font-medium text-slate-700">
-                  Mật khẩu <span className="text-rose-500">*</span>
+                  Password <span className="text-rose-500">*</span>
                 </label>
                 <Field
                   name="password"
                   type="password"
-                  placeholder="Nhập mật khẩu tạm"
+                  placeholder="Enter temporary password"
                   className={`rounded-xl border px-4 py-2 text-sm focus:outline-none focus:ring-2 ${
                     errors.password && touched.password
                       ? "border-rose-300 focus:ring-rose-400"
@@ -188,14 +188,14 @@ function PopupCreateUser({ isOpen, onClose, roles }) {
                       : "bg-indigo-600 hover:bg-indigo-700"
                   }`}
                 >
-                  Tạo tài khoản
+                  Create account
                 </button>
                 <button
                   type="button"
                   onClick={onClose}
                   className="rounded-xl px-4 py-2 font-semibold border border-slate-200 text-slate-700 hover:border-indigo-300 hover:text-indigo-700 transition"
                 >
-                  Hủy
+                  Cancel
                 </button>
               </div>
             </Form>
@@ -207,3 +207,4 @@ function PopupCreateUser({ isOpen, onClose, roles }) {
 }
 
 export default PopupCreateUser;
+
