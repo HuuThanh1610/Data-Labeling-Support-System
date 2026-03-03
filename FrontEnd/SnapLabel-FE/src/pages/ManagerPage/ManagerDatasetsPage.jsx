@@ -12,6 +12,8 @@ import {
   uploadFilesToIndependentDatasetRequest,
 } from "../../feature/project/projectSlice";
 
+const FILES_PER_PAGE = 20;
+
 function ManagerDatasetsPage() {
   const dispatch = useDispatch();
   const { datasets, loading, fileItems, filesLoading } = useSelector(
@@ -25,9 +27,11 @@ function ManagerDatasetsPage() {
   const [editName, setEditName] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   const [fileModalDataset, setFileModalDataset] = useState(null);
   const [fileActionLoading, setFileActionLoading] = useState(false);
+  const [filePage, setFilePage] = useState(1);
 
   const actionInputRef = useRef(null);
   const [pendingAction, setPendingAction] = useState({ datasetId: null, mode: "upload" });
@@ -132,10 +136,18 @@ function ManagerDatasetsPage() {
     );
   };
 
-  const handleDelete = async (datasetId, datasetName) => {
-    const ok = window.confirm(`Delete dataset "${datasetName}"?`);
-    if (!ok) return;
+  const openDeleteModal = (datasetId, datasetName) => {
+    setDeleteTarget({ id: datasetId, name: datasetName });
+  };
 
+  const closeDeleteModal = () => {
+    if (deletingId) return;
+    setDeleteTarget(null);
+  };
+
+  const confirmDeleteDataset = () => {
+    if (!deleteTarget) return;
+    const { id: datasetId } = deleteTarget;
     setDeletingId(datasetId);
     dispatch(
       deleteIndependentDatasetRequest({
@@ -143,6 +155,7 @@ function ManagerDatasetsPage() {
         onSuccess: () => {
           toast.success("Dataset deleted successfully");
           setDeletingId(null);
+          setDeleteTarget(null);
         },
         onError: (msg) => {
           toast.error(msg || "Failed to delete dataset");
@@ -154,6 +167,7 @@ function ManagerDatasetsPage() {
 
   const openFileModal = (dataset) => {
     setFileModalDataset(dataset);
+    setFilePage(1);
     dispatch(
       fetchDatasetFilesRequest({
         datasetId: dataset.id,
@@ -203,6 +217,22 @@ function ManagerDatasetsPage() {
       }),
     );
   };
+
+  useEffect(() => {
+    const totalPages = Math.max(1, Math.ceil(fileItems.length / FILES_PER_PAGE));
+    if (filePage > totalPages) {
+      setFilePage(totalPages);
+    }
+  }, [fileItems.length, filePage]);
+
+  const fileTotalPages = Math.max(1, Math.ceil(fileItems.length / FILES_PER_PAGE));
+  const fileStartIndex = (filePage - 1) * FILES_PER_PAGE;
+  const pagedFileItems = fileItems.slice(
+    fileStartIndex,
+    fileStartIndex + FILES_PER_PAGE,
+  );
+  const fromItem = fileItems.length === 0 ? 0 : fileStartIndex + 1;
+  const toItem = Math.min(fileStartIndex + FILES_PER_PAGE, fileItems.length);
 
   return (
     <div className="space-y-6">
@@ -391,7 +421,7 @@ function ManagerDatasetsPage() {
                           </button>
 
                           <button
-                            onClick={() => handleDelete(d.id, d.name)}
+                            onClick={() => openDeleteModal(d.id, d.name)}
                             disabled={!isIndependent || deletingId === d.id}
                             title={
                               !isIndependent
@@ -416,6 +446,36 @@ function ManagerDatasetsPage() {
         </div>
       </div>
 
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-lg">
+            <h3 className="text-lg font-semibold text-slate-900">
+              Confirm dataset deletion
+            </h3>
+            <p className="mt-2 text-sm text-slate-600">
+              Are you sure you want to delete dataset{" "}
+              <span className="font-semibold">{deleteTarget.name}</span>?
+            </p>
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                onClick={closeDeleteModal}
+                disabled={!!deletingId}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={confirmDeleteDataset}
+                disabled={!!deletingId}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deletingId === deleteTarget.id ? "Deleting..." : "Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {fileModalDataset && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 py-6">
           <div className="w-full max-w-5xl rounded-2xl bg-white shadow-2xl border border-slate-100 max-h-full overflow-auto">
@@ -425,7 +485,10 @@ function ManagerDatasetsPage() {
                 <p className="text-xs text-slate-500">{fileItems.length} files</p>
               </div>
               <button
-                onClick={() => setFileModalDataset(null)}
+                onClick={() => {
+                  setFileModalDataset(null);
+                  setFilePage(1);
+                }}
                 className="text-slate-500 hover:text-slate-800 text-xl"
               >
                 x
@@ -439,26 +502,55 @@ function ManagerDatasetsPage() {
               )}
 
               {!filesLoading && !!fileItems.length && (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                  {fileItems.map((it, idx) => (
-                    <div
-                      key={`${it.fileName || "file"}-${idx}`}
-                      className="rounded-lg border border-slate-100 overflow-hidden"
-                    >
-                      <img
-                        src={resolveImageSrc(
-                          it.fileUrl,
-                          `${fileOrigin}/files/projects/independent/datasets/${fileModalDataset.id}/${encodeURIComponent(
-                            it.fileName,
-                          )}`,
-                        )}
-                        alt={it.fileName}
-                        className="h-32 w-full object-cover bg-slate-100"
-                      />
-                      <div className="px-2 py-1 text-[11px] text-slate-600 truncate">{it.fileName}</div>
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                    {pagedFileItems.map((it, idx) => (
+                      <div
+                        key={`${it.fileName || "file"}-${fileStartIndex + idx}`}
+                        className="rounded-lg border border-slate-100 overflow-hidden"
+                      >
+                        <img
+                          src={resolveImageSrc(
+                            it.fileUrl,
+                            `${fileOrigin}/files/projects/independent/datasets/${fileModalDataset.id}/${encodeURIComponent(
+                              it.fileName,
+                            )}`,
+                          )}
+                          alt={it.fileName}
+                          className="h-32 w-full object-cover bg-slate-100"
+                        />
+                        <div className="px-2 py-1 text-[11px] text-slate-600 truncate">{it.fileName}</div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs text-slate-600">
+                      Showing {fromItem}-{toItem} of {fileItems.length} files
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => setFilePage((page) => Math.max(page - 1, 1))}
+                        disabled={filePage === 1}
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        Previous
+                      </button>
+                      <span className="text-xs text-slate-600">
+                        Page {filePage}/{fileTotalPages}
+                      </span>
+                      <button
+                        onClick={() =>
+                          setFilePage((page) => Math.min(page + 1, fileTotalPages))
+                        }
+                        disabled={filePage === fileTotalPages}
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        Next
+                      </button>
                     </div>
-                  ))}
-                </div>
+                  </div>
+                </>
               )}
             </div>
           </div>
