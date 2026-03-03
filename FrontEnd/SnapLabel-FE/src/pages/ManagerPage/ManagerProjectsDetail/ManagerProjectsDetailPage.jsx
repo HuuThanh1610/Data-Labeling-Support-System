@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+﻿import React, { useCallback, useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
@@ -11,7 +11,7 @@ import DatasetDetails from "./components/DatasetDetails";
 
 const statusColors = {
   DRAFT: "bg-slate-50 text-slate-700 border-slate-200",
-  ACTIVE: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  ACTIVE: "bg-indigo-50 text-indigo-700 border-indigo-200",
   ARCHIVED: "bg-amber-50 text-amber-700 border-amber-200",
 };
 
@@ -44,13 +44,13 @@ function ManagerProjectsDetailPage() {
       deleteProjectRequest({
         projectId,
         onSuccess: () => {
-          toast.success("Xoa du an thanh cong");
+          toast.success("Project deleted successfully");
           setDeleting(false);
           setOpenDeleteModal(false);
           navigate("/manager/projects", { replace: true });
         },
         onError: (message) => {
-          toast.error(message || "Khong the xoa du an");
+          toast.error(message || "Unable to delete project");
           setDeleting(false);
           setOpenDeleteModal(false);
         },
@@ -63,7 +63,7 @@ function ManagerProjectsDetailPage() {
       <div className="flex items-center justify-between">
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Project Detail</p>
-          <h1 className="text-3xl font-semibold text-slate-900">{project?.name || "Dang tai..."}</h1>
+          <h1 className="text-3xl font-semibold text-slate-900">{project?.name || "Loading..."}</h1>
           <p className="text-sm text-slate-600">{project?.description || "-"}</p>
         </div>
         <div className="flex gap-3">
@@ -71,13 +71,13 @@ function ManagerProjectsDetailPage() {
             onClick={() => setOpenDeleteModal(true)}
             className="rounded-lg border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50"
           >
-            Xoa du an
+            Delete project
           </button>
           <button
             onClick={() => navigate(-1)}
-            className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-emerald-200 hover:text-emerald-700"
+            className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-indigo-200 hover:text-indigo-700"
           >
-            {"<- Quay lai"}
+            {"<- Back"}
           </button>
         </div>
       </div>
@@ -90,7 +90,7 @@ function ManagerProjectsDetailPage() {
 
       {loading && (
         <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 text-sm text-slate-600 shadow-sm">
-          Dang tai du lieu...
+          Loading data...
         </div>
       )}
 
@@ -98,10 +98,10 @@ function ManagerProjectsDetailPage() {
         <>
           <div className="grid gap-4 md:grid-cols-3">
             <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
-              <h4 className="text-sm font-semibold text-slate-800 mb-2">Thong tin chung</h4>
+              <h4 className="text-sm font-semibold text-slate-800 mb-2">General Information</h4>
               <div className="space-y-1 text-sm text-slate-700">
                 <div>
-                  <span className="font-semibold">Trang thai: </span>
+                  <span className="font-semibold">Status: </span>
                   <span
                     className={`rounded-full border px-3 py-1 text-xs font-semibold ${statusColors[project.status] || "bg-slate-50 text-slate-700 border-slate-200"}`}
                   >
@@ -109,22 +109,22 @@ function ManagerProjectsDetailPage() {
                   </span>
                 </div>
                 <div>
-                  <span className="font-semibold">Quan ly: </span>
+                  <span className="font-semibold">Manager: </span>
                   {project.managerName || "-"}
                 </div>
                 <div>
-                  <span className="font-semibold">Thoi gian: </span>
+                  <span className="font-semibold">Time: </span>
                   {formatDate(project.startDate)} - {formatDate(project.endDate)}
                 </div>
                 <div>
-                  <span className="font-semibold">Tao luc: </span>
+                  <span className="font-semibold">Created at: </span>
                   {formatDate(project.createdAt)}
                 </div>
               </div>
             </div>
 
             <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
-              <h4 className="text-sm font-semibold text-slate-800 mb-2">Thanh vien</h4>
+              <h4 className="text-sm font-semibold text-slate-800 mb-2">Members</h4>
               <div className="space-y-2 text-sm text-slate-700">
                 {project.members?.length ? (
                   project.members.map((m) => (
@@ -142,7 +142,7 @@ function ManagerProjectsDetailPage() {
                     </div>
                   ))
                 ) : (
-                  <p className="text-xs text-slate-500">Chua co thanh vien</p>
+                  <p className="text-xs text-slate-500">No members yet</p>
                 )}
               </div>
             </div>
@@ -162,14 +162,14 @@ function ManagerProjectsDetailPage() {
                       />
                       <button
                         onClick={() => setSelectedGuideline(g)}
-                        className="mt-2 text-xs font-semibold text-emerald-700 hover:underline"
+                        className="mt-2 text-xs font-semibold text-indigo-700 hover:underline"
                       >
-                        Xem toan bo
+                        View full
                       </button>
                     </div>
                   ))
                 ) : (
-                  <p className="text-xs text-slate-500">Chua co guideline</p>
+                  <p className="text-xs text-slate-500">No guidelines yet</p>
                 )}
               </div>
             </div>
@@ -204,12 +204,12 @@ function ManagerProjectsDetailPage() {
                           ))}
                         </div>
                       ) : (
-                        <p className="text-xs text-slate-500 mt-1">Chua co label</p>
+                        <p className="text-xs text-slate-500 mt-1">No labels yet</p>
                       )}
                     </div>
                   ))
                 ) : (
-                  <p className="text-xs text-slate-500">Chua co label schema</p>
+                  <p className="text-xs text-slate-500">No label schemas yet</p>
                 )}
               </div>
             </div>
@@ -232,14 +232,14 @@ function ManagerProjectsDetailPage() {
                       </div>
                       <button
                         onClick={() => setSelectedDataset(d)}
-                        className="text-xs font-semibold text-emerald-700 hover:underline"
+                        className="text-xs font-semibold text-indigo-700 hover:underline"
                       >
-                        Xem chi tiet
+                        View details
                       </button>
                     </div>
                   ))
                 ) : (
-                  <p className="text-xs text-slate-500">Chua co dataset</p>
+                  <p className="text-xs text-slate-500">No datasets yet</p>
                 )}
               </div>
             </div>
@@ -266,7 +266,7 @@ function ManagerProjectsDetailPage() {
                 onClick={() => setSelectedGuideline(null)}
                 className="text-sm font-semibold text-slate-600 hover:text-slate-800"
               >
-                Dong
+                Close
               </button>
             </div>
             <div className="max-h-[70vh] overflow-y-auto px-5 py-4">
@@ -282,7 +282,7 @@ function ManagerProjectsDetailPage() {
                 onClick={() => setSelectedGuideline(null)}
                 className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300"
               >
-                Dong
+                Close
               </button>
             </div>
           </div>
@@ -292,9 +292,9 @@ function ManagerProjectsDetailPage() {
       {openDeleteModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="w-full max-w-md rounded-xl bg-white border border-slate-200 shadow-lg p-5">
-            <h3 className="text-lg font-semibold text-slate-900">Xac nhan xoa du an</h3>
+            <h3 className="text-lg font-semibold text-slate-900">Confirm project deletion</h3>
             <p className="mt-2 text-sm text-slate-600">
-              Ban co chac chan muon xoa du an <span className="font-semibold">{project?.name}</span>?
+              Are you sure you want to delete project <span className="font-semibold">{project?.name}</span>?
             </p>
             <div className="mt-5 flex justify-end gap-3">
               <button
@@ -302,14 +302,14 @@ function ManagerProjectsDetailPage() {
                 disabled={deleting}
                 className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50"
               >
-                Huy
+                Cancel
               </button>
               <button
                 onClick={handleDeleteProject}
                 disabled={deleting}
                 className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
               >
-                {deleting ? "Dang xoa..." : "Xoa"}
+                {deleting ? "Deleting..." : "Delete"}
               </button>
             </div>
           </div>
@@ -320,3 +320,5 @@ function ManagerProjectsDetailPage() {
 }
 
 export default ManagerProjectsDetailPage;
+
+

@@ -1,17 +1,11 @@
 import React from "react";
 import BBoxOverlay from "./components/BBoxOverlay";
 
-/**
- * Panel hiển thị ảnh kèm overlay bounding box (nếu có).
- * Props: item, imgSize, onImgLoad
- */
 function ReviewImagePanel({ item, imgSize, onImgLoad, boxColors }) {
   return (
     <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
       <div className="p-3 border-b border-slate-100 flex items-center justify-between">
-        <span className="text-sm font-medium text-slate-600">
-          Item #{item.id}
-        </span>
+        <span className="text-sm font-medium text-slate-600">Item #{item.id}</span>
         <span
           className={`px-2 py-0.5 text-xs rounded-full font-medium ${
             item.annotationType === "classification"
@@ -20,8 +14,8 @@ function ReviewImagePanel({ item, imgSize, onImgLoad, boxColors }) {
           }`}
         >
           {item.annotationType === "classification"
-            ? "Phân loại ảnh"
-            : "Phát hiện đối tượng"}
+            ? "Image classification"
+            : "Object detection"}
         </span>
       </div>
       <div

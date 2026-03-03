@@ -1,4 +1,4 @@
-import { call, put, takeLatest } from "redux-saga/effects";
+﻿import { call, put, takeLatest } from "redux-saga/effects";
 import {
   createIndependentDatasetRequest,
   deleteIndependentDatasetRequest,
@@ -60,7 +60,7 @@ function* fetchProjectsSaga() {
     const message =
       error.response?.data?.message ||
       error.message ||
-      "Lỗi tải danh sách dự án";
+      "Failed to load project list";
     yield put(fetchProjectsFailure(message));
     toast.error(message);
   }
@@ -73,7 +73,7 @@ function* deleteProjectSaga(action) {
     if (onSuccess) onSuccess();
   } catch (error) {
     const message =
-      error.response?.data?.message || error.message || "Khong the xoa du an";
+      error.response?.data?.message || error.message || "Unable to delete project";
     if (onError) onError(message);
   }
 }
@@ -87,7 +87,7 @@ function* fetchAllDatasetsSaga(action) {
     const message =
       error.response?.data?.message ||
       error.message ||
-      "Khong tai duoc danh sach dataset";
+      "Failed to load dataset list";
     yield put(fetchAllDatasetsFailure(message));
     if (action.payload?.onError) action.payload.onError(message);
   }
@@ -102,7 +102,7 @@ function* createIndependentDatasetSaga(action) {
     if (onSuccess) onSuccess();
   } catch (error) {
     const message =
-      error.response?.data?.message || error.message || "Loi tao dataset";
+      error.response?.data?.message || error.message || "Failed to create dataset";
     if (onError) onError(message);
   }
 }
@@ -116,7 +116,7 @@ function* updateIndependentDatasetSaga(action) {
     if (onSuccess) onSuccess();
   } catch (error) {
     const message =
-      error.response?.data?.message || error.message || "Loi cap nhat dataset";
+      error.response?.data?.message || error.message || "Failed to update dataset";
     if (onError) onError(message);
   }
 }
@@ -130,7 +130,7 @@ function* deleteIndependentDatasetSaga(action) {
     if (onSuccess) onSuccess();
   } catch (error) {
     const message =
-      error.response?.data?.message || error.message || "Loi xoa dataset";
+      error.response?.data?.message || error.message || "Failed to delete dataset";
     if (onError) onError(message);
   }
 }
@@ -145,7 +145,7 @@ function* fetchDatasetFilesSaga(action) {
     const message =
       error.response?.data?.message ||
       error.message ||
-      "Khong tai duoc files cua dataset";
+      "Failed to load dataset files";
     yield put(fetchDatasetFilesFailure(message));
     if (onError) onError(message);
   }
@@ -164,7 +164,7 @@ function* uploadFilesToIndependentDatasetSaga(action) {
     const message =
       error.response?.data?.message ||
       error.message ||
-      "Loi xu ly files dataset";
+      "Failed to process dataset files";
     if (onError) onError(message);
   }
 }
@@ -182,7 +182,7 @@ function* replaceIndependentDatasetFilesSaga(action) {
     const message =
       error.response?.data?.message ||
       error.message ||
-      "Loi xu ly files dataset";
+      "Failed to process dataset files";
     if (onError) onError(message);
   }
 }
@@ -228,7 +228,7 @@ function* fetchProjectDetailSaga(action) {
     const message =
       error.response?.data?.message ||
       error.message ||
-      "Khong tai duoc thong tin du an";
+      "Failed to load project details";
     yield put(fetchProjectDetailFailure(message));
     if (onError) onError(message);
   }
@@ -244,7 +244,7 @@ function* fetchProjectDatasetFilesSaga(action) {
     const message =
       error.response?.data?.message ||
       error.message ||
-      "Khong tai duoc danh sach files";
+      "Failed to load file list";
     yield put(fetchProjectDatasetFilesFailure(message));
     if (onError) onError(message);
   }
@@ -265,7 +265,7 @@ function* fetchWizardBootstrapSaga(action) {
     const message =
       error.response?.data?.message ||
       error.message ||
-      "Khong tai duoc du lieu wizard";
+      "Failed to load wizard data";
     yield put(fetchWizardBootstrapFailure(message));
     if (action.payload?.onError) action.payload.onError(message);
   }
@@ -284,7 +284,7 @@ function* submitProjectWizardSaga(action) {
 
     const project = yield call(createProject, projectPayload);
     const projectId = project?.id;
-    if (!projectId) throw new Error("Khong lay duoc projectId");
+    if (!projectId) throw new Error("Unable to get projectId");
 
     if (selectedDatasetIds?.length) {
       yield call(() =>
@@ -324,7 +324,7 @@ function* submitProjectWizardSaga(action) {
     if (onSuccess) onSuccess(project);
   } catch (error) {
     const message =
-      error.response?.data?.message || error.message || "Loi tao du an";
+      error.response?.data?.message || error.message || "Failed to create project";
     if (onError) onError(message);
   }
 }

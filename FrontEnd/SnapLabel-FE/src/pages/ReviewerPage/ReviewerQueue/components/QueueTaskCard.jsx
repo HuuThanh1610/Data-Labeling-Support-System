@@ -2,17 +2,17 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 
 const STATUS_LABEL = {
-  pending: { text: "Chờ review", cls: "bg-amber-100 text-amber-700" },
-  in_review: { text: "Đang review", cls: "bg-blue-100 text-blue-700" },
-  done: { text: "Hoàn thành", cls: "bg-emerald-100 text-emerald-700" },
+  pending: { text: "Pending review", cls: "bg-amber-100 text-amber-700" },
+  in_review: { text: "In review", cls: "bg-blue-100 text-blue-700" },
+  done: { text: "Completed", cls: "bg-emerald-100 text-emerald-700" },
 };
 
 const TYPE_LABEL = {
   classification: {
-    text: "Phân loại ảnh",
+    text: "Image classification",
     cls: "bg-violet-100 text-violet-700",
   },
-  bounding_box: { text: "Phát hiện đối tượng", cls: "bg-sky-100 text-sky-700" },
+  bounding_box: { text: "Object detection", cls: "bg-sky-100 text-sky-700" },
 };
 
 function QueueTaskCard({ task }) {
@@ -41,7 +41,7 @@ function QueueTaskCard({ task }) {
 
           <p className="text-sm text-slate-500 mb-3">
             {task.datasetName} &bull; Annotator: {task.annotatorName} &bull;
-            Nộp: {task.submittedAt}
+            Submitted: {task.submittedAt}
           </p>
 
           <div className="flex items-center gap-3">
@@ -59,10 +59,10 @@ function QueueTaskCard({ task }) {
           {task.status !== "pending" && (
             <div className="flex gap-4 mt-2 text-xs text-slate-500">
               <span className="text-emerald-600 font-medium">
-                ✅ {task.approvedCount} duyệt
+                {task.approvedCount} approved
               </span>
               <span className="text-rose-600 font-medium">
-                ❌ {task.rejectedCount} từ chối
+                {task.rejectedCount} rejected
               </span>
             </div>
           )}
@@ -74,7 +74,7 @@ function QueueTaskCard({ task }) {
               onClick={() => navigate(`/reviewer/review/${task.id}`)}
               className="px-4 py-2 bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium rounded-lg transition-colors"
             >
-              Bắt đầu review
+              Start review
             </button>
           )}
           {task.status === "in_review" && (
@@ -82,7 +82,7 @@ function QueueTaskCard({ task }) {
               onClick={() => navigate(`/reviewer/review/${task.id}`)}
               className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium rounded-lg transition-colors"
             >
-              Tiếp tục review
+              Continue review
             </button>
           )}
           {task.status === "done" && (
@@ -90,7 +90,7 @@ function QueueTaskCard({ task }) {
               onClick={() => navigate(`/reviewer/review/${task.id}`)}
               className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-medium rounded-lg transition-colors"
             >
-              Xem lại
+              View again
             </button>
           )}
         </div>

@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 import DOMPurify from "dompurify";
 
 const Step6Confirmation = ({
@@ -17,19 +17,19 @@ const Step6Confirmation = ({
 
   return (
     <div className="space-y-4 text-sm text-slate-700">
-      <h4 className="text-base font-semibold text-slate-900">Tong quan</h4>
+      <h4 className="text-base font-semibold text-slate-900">Overview</h4>
       <div className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 space-y-2">
         <div>
-          <span className="font-semibold">Ten:</span> {projectInfo.name}
+          <span className="font-semibold">Name:</span> {projectInfo.name}
         </div>
         <div>
-          <span className="font-semibold">Trang thai:</span> {projectInfo.status}
+          <span className="font-semibold">Status:</span> {projectInfo.status}
         </div>
         <div>
-          <span className="font-semibold">Thoi gian:</span> {projectInfo.startDate || "-"} den {projectInfo.endDateTime || "-"}
+          <span className="font-semibold">Time:</span> {projectInfo.startDate || "-"} to {projectInfo.endDateTime || "-"}
         </div>
         <div>
-          <span className="font-semibold">Mo ta:</span> {projectInfo.description || "-"}
+          <span className="font-semibold">Description:</span> {projectInfo.description || "-"}
         </div>
       </div>
 
@@ -51,12 +51,12 @@ const Step6Confirmation = ({
               ))}
             </ul>
           ) : (
-            <p className="text-xs text-slate-500">Chua chon dataset</p>
+            <p className="text-xs text-slate-500">No datasets selected</p>
           )}
         </div>
 
         <div className="rounded-xl border border-slate-100 bg-white px-4 py-3">
-          <h5 className="font-semibold text-slate-800 mb-1">Thanh vien</h5>
+          <h5 className="font-semibold text-slate-800 mb-1">Members</h5>
           {members.length ? (
             <ul className="space-y-1 text-xs">
               {members.map((m, i) => {
@@ -74,7 +74,7 @@ const Step6Confirmation = ({
               })}
             </ul>
           ) : (
-            <p className="text-xs text-slate-500">Chua them</p>
+            <p className="text-xs text-slate-500">Not added yet</p>
           )}
         </div>
       </div>
@@ -88,12 +88,12 @@ const Step6Confirmation = ({
                 key={i}
                 className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold"
               >
-                {l.labelName || "Chua dat ten"}
+                {l.labelName || "Unnamed"}
               </span>
             ))}
           </div>
         ) : (
-          <p className="text-xs text-slate-500">Chua co label</p>
+          <p className="text-xs text-slate-500">No labels yet</p>
         )}
       </div>
 
@@ -103,7 +103,7 @@ const Step6Confirmation = ({
           <div className="space-y-2">
             {guidelines.map((g, i) => (
               <div key={i} className="text-xs">
-                <p className="font-semibold text-slate-700">{g.title || "Chua co tieu de"}</p>
+                <p className="font-semibold text-slate-700">{g.title || "Untitled"}</p>
                 {g.contentMarkdown && (
                   <div
                     className="text-slate-600 mt-1 rounded-md border border-slate-100 bg-slate-50 p-2"
@@ -116,7 +116,7 @@ const Step6Confirmation = ({
             ))}
           </div>
         ) : (
-          <p className="text-xs text-slate-500">Chua them guideline</p>
+          <p className="text-xs text-slate-500">No guidelines added yet</p>
         )}
       </div>
     </div>
@@ -124,3 +124,4 @@ const Step6Confirmation = ({
 };
 
 export default Step6Confirmation;
+

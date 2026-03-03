@@ -3,69 +3,69 @@ import React from "react";
 const guidelines = [
   {
     id: 1,
-    title: "Hướng dẫn gán nhãn tổng quát",
+    title: "General Labeling Guidelines",
     version: "1.2",
     lastUpdated: "2026-02-20",
-    content: `# Hướng dẫn gán nhãn tổng quát
+    content: `# General Labeling Guidelines
 
-## Tổng quan
-Tài liệu này cung cấp hướng dẫn đầy đủ để gán nhãn hình ảnh trong dự án.
+## Overview
+This document provides complete instructions for image annotation in this project.
 
-## Nguyên tắc cơ bản
-1. **Chính xác**: Ưu tiên độ chính xác hơn tốc độ
-2. **Nhất quán**: Sử dụng cùng tiêu chí gán nhãn xuyên suốt dự án
-3. **Rõ ràng**: Nếu không chắc, hãy đọc lại hướng dẫn hoặc hỏi người phụ trách
+## Core Principles
+1. **Accuracy**: Prioritize correctness over speed.
+2. **Consistency**: Apply the same annotation criteria throughout the project.
+3. **Clarity**: If unsure, re-check the guideline or ask the project lead.
 
-## Tiêu chuẩn chất lượng
-- Hình ảnh phải hiển thị rõ ràng và nhận diện được
-- Nhãn phải chính xác và cụ thể
-- Có thể gán nhiều nhãn khi phù hợp
+## Quality Standards
+- Images must be clear enough for reliable recognition.
+- Labels must be specific and accurate.
+- Multiple labels are allowed when appropriate.
 
-## Lỗi thường gặp cần tránh
-- Không đoán mò khi không chắc chắn
-- Không bỏ qua các trường hợp khó mà không xem xét kỹ
-- Không gán nhãn dựa trên giả định cá nhân
+## Common Mistakes to Avoid
+- Do not guess when uncertain.
+- Do not skip difficult cases without careful review.
+- Do not label based on personal assumptions.
 
-## Khi nào nên bỏ qua
-Bỏ qua một mục nếu:
-- Hình ảnh bị hỏng hoặc không đọc được
-- Nội dung không phù hợp hoặc có hại
-- Không thể đưa ra quyết định chắc chắn dù đã đọc hướng dẫn`,
+## When to Skip
+Skip an item if:
+- The image is corrupted or unreadable.
+- The content is inappropriate or harmful.
+- A confident decision cannot be made after checking the guideline.`,
   },
   {
     id: 2,
-    title: "Hướng dẫn phân loại động vật",
+    title: "Animal Classification Guidelines",
     version: "2.0",
     lastUpdated: "2026-02-24",
-    content: `# Hướng dẫn phân loại động vật
+    content: `# Animal Classification Guidelines
 
-## Các danh mục
+## Categories
 
-### Chó
-- **Mô tả**: Tất cả các loài chó hoang dã và thuần dưỡng
-- **Ví dụ**: Becgie, Golden Retriever, Chó sói, Cáo
-- **Đặc điểm nhận dạng**: Bốn chân, tai nhọn, đuôi, hình dạng mõm
+### Dog
+- **Description**: All wild and domesticated dog species.
+- **Examples**: German Shepherd, Golden Retriever, Wolf, Fox.
+- **Visual cues**: Four legs, pointed ears, tail, snout shape.
 
-### Mèo
-- **Mô tả**: Tất cả các loài mèo hoang dã và thuần dưỡng
-- **Ví dụ**: Mèo nhà, Sư tử, Hổ, Báo, Linh miêu
-- **Đặc điểm nhận dạng**: Móng vuốt co được, râu, cột sống linh hoạt
+### Cat
+- **Description**: All wild and domesticated cat species.
+- **Examples**: House cat, Lion, Tiger, Leopard, Lynx.
+- **Visual cues**: Retractable claws, whiskers, flexible spine.
 
-### Chim
-- **Mô tả**: Tất cả các loài chim
-- **Ví dụ**: Đại bàng, Chim sẻ, Vẹt, Cú, Chim cánh cụt
-- **Đặc điểm nhận dạng**: Cánh, mỏ, lông vũ, hai chân
+### Bird
+- **Description**: All bird species.
+- **Examples**: Eagle, Sparrow, Parrot, Owl, Penguin.
+- **Visual cues**: Wings, beak, feathers, two legs.
 
-### Động vật khác
-- **Mô tả**: Động vật không thuộc các danh mục trên
-- **Ví dụ**: Voi, Gấu, Thỏ, Thằn lằn, Cá
-- **Lưu ý**: Khi không chắc chắn, hãy dùng danh mục này
+### Other Animals
+- **Description**: Animals not covered by categories above.
+- **Examples**: Elephant, Bear, Rabbit, Lizard, Fish.
+- **Note**: Use this class when uncertain.
 
-## Lưu ý khi gán nhãn
-1. Đọc kỹ toàn bộ hướng dẫn trước khi bắt đầu
-2. Nghỉ ngơi định kỳ để duy trì sự tập trung
-3. Kiểm tra lại lựa chọn trước khi chuyển sang ảnh tiếp theo
-4. Báo cáo các trường hợp không rõ ràng hoặc bất thường`,
+## Extra Notes
+1. Read all guidance before starting.
+2. Take short breaks regularly to maintain focus.
+3. Re-check your selection before moving to the next image.
+4. Report unclear or unusual cases.`,
   },
 ];
 
@@ -75,7 +75,7 @@ const GuidelinesPage = () => {
       <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-100">
         <h1 className="text-2xl font-bold text-slate-800 mb-1">Guidelines</h1>
         <p className="text-slate-500 text-sm">
-          Vui lòng đọc kỹ hướng dẫn trước khi bắt đầu gán nhãn.
+          Please read the guidelines carefully before starting annotation.
         </p>
       </div>
 

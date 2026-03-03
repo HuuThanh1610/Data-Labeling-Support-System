@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from "react";
+﻿import React, { useEffect, useMemo } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchUsersRequest } from "../../feature/user/userSlice";
 
@@ -70,7 +70,7 @@ function DashBoard() {
       <div>
         <h1 className="text-2xl font-semibold text-slate-900">Dashboard</h1>
         <p className="text-sm text-slate-500">
-          Tổng quan người dùng và vai trò trong hệ thống gán nhãn dữ liệu.
+          Overview of users and roles in the data labeling system.
         </p>
       </div>
 
@@ -82,22 +82,22 @@ function DashBoard() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          label="Tổng user"
+          label="Total users"
           value={stats.total}
           accent="bg-indigo-500"
         />
         <StatCard
-          label="Đang hoạt động"
+          label="Active"
           value={stats.active}
           accent="bg-emerald-500"
         />
         <StatCard
-          label="Đã vô hiệu"
+          label="Disabled"
           value={stats.disabled}
           accent="bg-rose-500"
         />
         <StatCard
-          label="Số vai trò"
+          label="Role count"
           value={Object.keys(stats.roles).length}
           accent="bg-amber-500"
         />
@@ -107,11 +107,11 @@ function DashBoard() {
         <div className="lg:col-span-2 rounded-2xl bg-white border border-slate-100 shadow-md">
           <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
             <div>
-              <h2 className="font-semibold text-slate-900">Người dùng mới</h2>
-              <p className="text-xs text-slate-500">6 tài khoản tạo gần nhất</p>
+              <h2 className="font-semibold text-slate-900">New users</h2>
+              <p className="text-xs text-slate-500">6 most recently created accounts</p>
             </div>
             {loading && (
-              <span className="text-xs text-indigo-600">Đang tải...</span>
+              <span className="text-xs text-indigo-600">Loading...</span>
             )}
           </div>
           <div className="divide-y divide-slate-100">
@@ -134,7 +134,7 @@ function DashBoard() {
             ))}
             {!recent.length && (
               <div className="px-6 py-8 text-center text-slate-500 text-sm">
-                Chưa có dữ liệu người dùng.
+                No user data available.
               </div>
             )}
           </div>
@@ -142,8 +142,8 @@ function DashBoard() {
 
         <div className="rounded-2xl bg-white border border-slate-100 shadow-md">
           <div className="px-6 py-4 border-b border-slate-100">
-            <h2 className="font-semibold text-slate-900">Phân bố vai trò</h2>
-            <p className="text-xs text-slate-500">Đếm số user theo role</p>
+            <h2 className="font-semibold text-slate-900">Role distribution</h2>
+            <p className="text-xs text-slate-500">Count users by role</p>
           </div>
           <div className="p-6 space-y-3">
             {Object.entries(stats.roles).map(([role, count]) => (
@@ -157,7 +157,7 @@ function DashBoard() {
               </div>
             ))}
             {!Object.keys(stats.roles).length && (
-              <p className="text-sm text-slate-500">Chưa có dữ liệu vai trò.</p>
+              <p className="text-sm text-slate-500">No role data available.</p>
             )}
           </div>
         </div>

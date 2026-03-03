@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { updateUserRequest } from "../../../../feature/user/userSlice";
 import { toast } from "react-toastify";
@@ -7,14 +7,14 @@ import * as Yup from "yup";
 
 // Schema validation
 const validationSchema = Yup.object({
-  email: Yup.string().required("Email là bắt buộc").email("Email không hợp lệ"),
+  email: Yup.string().required("Email is required").email("Invalid email format"),
   fullName: Yup.string()
-    .required("Họ tên là bắt buộc")
-    .min(2, "Họ tên phải có ít nhất 2 ký tự")
-    .max(100, "Họ tên không được quá 100 ký tự"),
+    .required("Full name is required")
+    .min(2, "Full name must be at least 2 characters")
+    .max(100, "Full name must be at most 100 characters"),
   password: Yup.string()
-    .min(6, "Mật khẩu phải có ít nhất 6 ký tự")
-    .max(50, "Mật khẩu không được quá 50 ký tự"),
+    .min(6, "Password must be at least 6 characters")
+    .max(50, "Password must be at most 50 characters"),
 });
 
 function PopupEditUser({ isOpen, onClose, user, roles }) {
@@ -44,7 +44,7 @@ function PopupEditUser({ isOpen, onClose, user, roles }) {
       values.password?.trim();
 
     if (!hasChanges) {
-      toast.warning("Không có thay đổi nào để lưu!");
+      toast.warning("No changes to save!");
       return;
     }
 
@@ -70,10 +70,10 @@ function PopupEditUser({ isOpen, onClose, user, roles }) {
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
           <div>
             <h3 className="text-lg font-semibold text-slate-900">
-              Cập nhật tài khoản
+              Update account
             </h3>
             <p className="text-xs text-slate-500">
-              Đang chỉnh sửa: {user.username}
+              Editing: {user.username}
             </p>
           </div>
           <button
@@ -110,7 +110,7 @@ function PopupEditUser({ isOpen, onClose, user, roles }) {
                 <Field
                   name="email"
                   type="email"
-                  placeholder="Nhập email"
+                  placeholder="Enter email"
                   className={`rounded-xl border px-4 py-2 text-sm focus:outline-none focus:ring-2 ${
                     errors.email && touched.email
                       ? "border-rose-300 focus:ring-rose-400"
@@ -126,12 +126,12 @@ function PopupEditUser({ isOpen, onClose, user, roles }) {
 
               <div className="flex flex-col gap-1.5">
                 <label className="text-sm font-medium text-slate-700">
-                  Họ tên <span className="text-rose-500">*</span>
+                  Full name <span className="text-rose-500">*</span>
                 </label>
                 <Field
                   name="fullName"
                   type="text"
-                  placeholder="Nhập họ tên đầy đủ"
+                  placeholder="Enter full name"
                   className={`rounded-xl border px-4 py-2 text-sm focus:outline-none focus:ring-2 ${
                     errors.fullName && touched.fullName
                       ? "border-rose-300 focus:ring-rose-400"
@@ -147,15 +147,15 @@ function PopupEditUser({ isOpen, onClose, user, roles }) {
 
               <div className="flex flex-col gap-1.5">
                 <label className="text-sm font-medium text-slate-700">
-                  Mật khẩu{" "}
+                  Password{" "}
                   <span className="text-slate-500 text-xs font-normal">
-                    (Để trống nếu không đổi)
+                    (Leave blank to keep current password)
                   </span>
                 </label>
                 <Field
                   name="password"
                   type="password"
-                  placeholder="Nhập mật khẩu mới (tùy chọn)"
+                  placeholder="Enter new password (optional)"
                   className={`rounded-xl border px-4 py-2 text-sm focus:outline-none focus:ring-2 ${
                     errors.password && touched.password
                       ? "border-rose-300 focus:ring-rose-400"
@@ -203,14 +203,14 @@ function PopupEditUser({ isOpen, onClose, user, roles }) {
                       : "bg-indigo-600 hover:bg-indigo-700"
                   }`}
                 >
-                  Lưu thay đổi
+                  Save changes
                 </button>
                 <button
                   type="button"
                   onClick={onClose}
                   className="rounded-xl px-4 py-2 font-semibold border border-slate-200 text-slate-700 hover:border-indigo-300 hover:text-indigo-700 transition"
                 >
-                  Hủy
+                  Cancel
                 </button>
               </div>
             </Form>
@@ -222,3 +222,4 @@ function PopupEditUser({ isOpen, onClose, user, roles }) {
 }
 
 export default PopupEditUser;
+

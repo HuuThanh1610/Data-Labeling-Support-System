@@ -1,10 +1,10 @@
-import React from "react";
+﻿import React from "react";
 
 const statusMap = {
   New: "bg-blue-50 text-blue-700 border-blue-200",
   "In-Progress": "bg-amber-50 text-amber-700 border-amber-200",
   Returned: "bg-rose-50 text-rose-700 border-rose-200",
-  Done: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  Done: "bg-indigo-50 text-indigo-700 border-indigo-200",
 };
 
 const queue = [
@@ -14,8 +14,8 @@ const queue = [
     priority: "High",
     status: "In-Progress",
     items: 42,
-    due: "Hôm nay",
-    preview: "Ảnh giày, label bounding box",
+    due: "Today",
+    preview: "Shoe image, bounding-box labels",
   },
   {
     id: "#8834",
@@ -23,7 +23,7 @@ const queue = [
     priority: "Medium",
     status: "New",
     items: 30,
-    due: "Ngày mai",
+    due: "Tomorrow",
     preview: "Intent classify (refund, order, shipping)",
   },
   {
@@ -32,8 +32,8 @@ const queue = [
     priority: "High",
     status: "Returned",
     items: 18,
-    due: "Gấp",
-    preview: "Biên lai tay, độ mờ cao",
+    due: "Urgent",
+    preview: "Handwritten receipt, high blur",
   },
   {
     id: "#8819",
@@ -41,8 +41,8 @@ const queue = [
     priority: "Low",
     status: "In-Progress",
     items: 60,
-    due: "3 ngày",
-    preview: "Transcript tiếng Việt, đánh giá cảm xúc",
+    due: "3 days",
+    preview: "Vietnamese transcript, sentiment assessment",
   },
 ];
 
@@ -55,18 +55,18 @@ function ManagerQueuePage() {
             Review queue
           </p>
           <h1 className="text-3xl font-semibold text-slate-900">
-            Hàng chờ review & chất lượng
+            Review queue and quality
           </h1>
           <p className="text-sm text-slate-600">
-            Sort theo ưu tiên hoặc rủi ro, xem nhanh và accept/reject ngay.
+            Sort by priority or risk, preview quickly, and accept/reject immediately.
           </p>
         </div>
         <div className="flex gap-3">
-          <button className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow hover:bg-emerald-700">
+          <button className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow hover:bg-indigo-700">
             Auto-assign reviewer
           </button>
-          <button className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-emerald-200 hover:text-emerald-700">
-            Tạo rule ưu tiên
+          <button className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-indigo-200 hover:text-indigo-700">
+            Create priority rule
           </button>
         </div>
       </div>
@@ -75,18 +75,18 @@ function ManagerQueuePage() {
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">
-              Danh sách cần review
+              Items to review
             </h2>
             <p className="text-sm text-slate-500">
-              Side drawer để xem nhanh dữ liệu + label, accept/reject kèm lý do.
+              Use the side drawer to preview data and labels, then accept/reject with reasons.
             </p>
           </div>
           <div className="flex gap-2 text-xs font-semibold text-slate-600">
             <button className="rounded-lg border border-slate-200 px-3 py-1 hover:border-blue-200 hover:text-blue-700">
-              Sort ưu tiên
+              Sort by priority
             </button>
             <button className="rounded-lg border border-slate-200 px-3 py-1 hover:border-rose-200 hover:text-rose-700">
-              Sort rủi ro
+              Sort by risk
             </button>
           </div>
         </div>
@@ -111,7 +111,7 @@ function ManagerQueuePage() {
                         : "bg-slate-100 text-slate-700 border border-slate-200"
                     }`}
                   >
-                    Ưu tiên {item.priority}
+                    Priority {item.priority}
                   </span>
                   <span
                     className={`rounded-full px-3 py-1 font-semibold border ${
@@ -123,8 +123,8 @@ function ManagerQueuePage() {
                   <span className="rounded-full bg-sky-50 px-3 py-1 font-semibold text-sky-700 border border-sky-200">
                     {item.items} item
                   </span>
-                  <span className="rounded-full bg-emerald-50 px-3 py-1 font-semibold text-emerald-700 border border-emerald-200">
-                    Hạn: {item.due}
+                  <span className="rounded-full bg-indigo-50 px-3 py-1 font-semibold text-indigo-700 border border-indigo-200">
+                    Due: {item.due}
                   </span>
                 </div>
               </div>
@@ -132,14 +132,14 @@ function ManagerQueuePage() {
                 <button className="rounded-lg border border-slate-200 px-3 py-1 text-slate-700 hover:border-sky-200 hover:text-sky-700">
                   Preview
                 </button>
-                <button className="rounded-lg border border-emerald-200 px-3 py-1 text-emerald-700 hover:bg-emerald-50">
+                <button className="rounded-lg border border-indigo-200 px-3 py-1 text-indigo-700 hover:bg-indigo-50">
                   Accept
                 </button>
                 <button className="rounded-lg border border-rose-200 px-3 py-1 text-rose-700 hover:bg-rose-50">
                   Reject
                 </button>
                 <button className="rounded-lg border border-slate-200 px-3 py-1 text-slate-700 hover:border-amber-200 hover:text-amber-700">
-                  Comment nhanh
+                  Quick comment
                 </button>
               </div>
             </div>
@@ -151,3 +151,5 @@ function ManagerQueuePage() {
 }
 
 export default ManagerQueuePage;
+
+

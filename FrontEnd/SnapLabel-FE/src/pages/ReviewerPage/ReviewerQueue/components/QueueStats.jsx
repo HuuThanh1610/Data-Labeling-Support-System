@@ -1,10 +1,10 @@
 import React from "react";
 
 const STAT_ITEMS = [
-  { key: "all", label: "Tất cả", color: "slate" },
-  { key: "pending", label: "Chờ review", color: "amber" },
-  { key: "in_review", label: "Đang review", color: "blue" },
-  { key: "done", label: "Hoàn thành", color: "emerald" },
+  { key: "all", label: "All", color: "slate" },
+  { key: "pending", label: "Pending review", color: "amber" },
+  { key: "in_review", label: "In review", color: "blue" },
+  { key: "done", label: "Completed", color: "emerald" },
 ];
 
 function QueueStats({ counts, filterStatus, onFilterChange }) {
@@ -21,9 +21,7 @@ function QueueStats({ counts, filterStatus, onFilterChange }) {
           }`}
         >
           <p className="text-sm text-slate-500">{label}</p>
-          <p className="text-2xl font-bold text-slate-800 mt-1">
-            {counts[key]}
-          </p>
+          <p className="text-2xl font-bold text-slate-800 mt-1">{counts[key]}</p>
         </button>
       ))}
     </div>
