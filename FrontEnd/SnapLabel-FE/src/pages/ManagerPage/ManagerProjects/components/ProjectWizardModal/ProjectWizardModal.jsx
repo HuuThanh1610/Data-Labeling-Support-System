@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import {
@@ -23,6 +23,34 @@ const stepTitles = [
   "Confirmation",
 ];
 
+const initialProjectInfo = {
+  name: "",
+  description: "",
+  status: "DRAFT",
+  startDate: "",
+  endDateTime: "",
+};
+
+const initialLabelSchema = {
+  schemaName: "",
+  annotationType: "BOUNDING_BOX",
+  description: "",
+};
+
+const initialLabels = [{ labelName: "" }];
+const initialGuidelines = [{ title: "", contentMarkdown: "", attachmentUrl: "" }];
+const initialMembers = [{ userId: "", role: "ANNOTATOR" }];
+
+const hasValidationErrors = (value) => {
+  if (!value) return false;
+  if (typeof value === "string") return !!value;
+  if (Array.isArray(value)) return value.some(hasValidationErrors);
+  if (typeof value === "object") {
+    return Object.values(value).some(hasValidationErrors);
+  }
+  return false;
+};
+
 const StepIndicator = ({ current }) => (
   <div className="flex flex-wrap items-center gap-3">
     {stepTitles.map((title, idx) => {
@@ -35,7 +63,7 @@ const StepIndicator = ({ current }) => (
               done
                 ? "bg-indigo-600 text-white"
                 : active
-                  ? "bg-indigo-100 text-indigo-700 border border-indigo-200"
+                  ? "border border-indigo-200 bg-indigo-100 text-indigo-700"
                   : "bg-slate-100 text-slate-600"
             }`}
           >
@@ -43,7 +71,7 @@ const StepIndicator = ({ current }) => (
           </span>
           <span
             className={`text-sm ${
-              active ? "text-indigo-700 font-semibold" : "text-slate-600"
+              active ? "font-semibold text-indigo-700" : "text-slate-600"
             }`}
           >
             {title}
@@ -59,93 +87,207 @@ const StepIndicator = ({ current }) => (
 
 const ProjectWizardModal = ({ open, onClose }) => {
   const dispatch = useDispatch();
-  const { assignableUsers, independentDatasets, loading, error } = useSelector(
+  const { assignableUsers, availableDatasets, loading, error } = useSelector(
     (state) => state.project.wizard,
   );
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [showStepErrors, setShowStepErrors] = useState(false);
 
-  const [projectInfo, setProjectInfo] = useState({
-    name: "",
-    description: "",
-    status: "DRAFT",
-    startDate: "",
-    endDateTime: "",
-  });
-
-  const [labelSchema, setLabelSchema] = useState({
-    schemaName: "",
-    annotationType: "BOUNDING_BOX",
-    description: "",
-  });
-
-  const [labels, setLabels] = useState([
-    { labelName: "", colorCode: "#22c55e", shortcutKey: "" },
-  ]);
-
+  const [projectInfo, setProjectInfo] = useState(initialProjectInfo);
+  const [labelSchema, setLabelSchema] = useState(initialLabelSchema);
+  const [labels, setLabels] = useState(initialLabels);
   const [selectedDatasetIds, setSelectedDatasetIds] = useState([]);
+  const [guidelines, setGuidelines] = useState(initialGuidelines);
+  const [members, setMembers] = useState(initialMembers);
 
-  const [guidelines, setGuidelines] = useState([
-    { title: "", contentMarkdown: "" },
-  ]);
-
-  const [members, setMembers] = useState([{ userId: "", role: "ANNOTATOR" }]);
+  const resetWizardState = useCallback(() => {
+    setStep(0);
+    setSubmitting(false);
+    setShowStepErrors(false);
+    setProjectInfo(initialProjectInfo);
+    setLabelSchema(initialLabelSchema);
+    setLabels(initialLabels);
+    setSelectedDatasetIds([]);
+    setGuidelines(initialGuidelines);
+    setMembers(initialMembers);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
+    resetWizardState();
     dispatch(fetchWizardBootstrapRequest());
-  }, [dispatch, open]);
+  }, [dispatch, open, resetWizardState]);
 
-  const canNext = useMemo(() => {
-    if (step === 0)
-      return (
-        !!projectInfo.name &&
-        projectInfo.status &&
-        projectInfo.startDate &&
-        projectInfo.endDateTime
-      );
-    if (step === 1)
-      return !!labelSchema.schemaName && labels.every((l) => l.labelName);
-    if (step === 2) return selectedDatasetIds.length > 0;
-    if (step === 3) return guidelines.every((g) => g.title);
-    if (step === 4) {
-      const hasAnnotator = members.some(
-        (m) => m.userId && m.role === "ANNOTATOR",
-      );
-      const hasReviewer = members.some(
-        (m) => m.userId && m.role === "REVIEWER",
-      );
-      return (
-        members.length > 0 &&
-        members.every((m) => m.userId !== "" && m.role) &&
-        hasAnnotator &&
-        hasReviewer
-      );
+  useEffect(() => {
+    setShowStepErrors(false);
+  }, [step]);
+
+  const getStepErrors = useCallback(
+    (stepIndex) => {
+      if (stepIndex === 0) {
+        const errors = {};
+        if (!projectInfo.name?.trim()) errors.name = "Project name is required.";
+        if (!projectInfo.startDate) errors.startDate = "Start date is required.";
+        if (!projectInfo.endDateTime) errors.endDateTime = "End date is required.";
+        if (projectInfo.startDate && projectInfo.endDateTime) {
+          const start = new Date(projectInfo.startDate).getTime();
+          const end = new Date(projectInfo.endDateTime).getTime();
+          if (end <= start) {
+            errors.dateRange = "End date must be later than start date.";
+          }
+        }
+        return errors;
+      }
+
+      if (stepIndex === 1) {
+        const errors = {
+          labelNames: {},
+          duplicateLabelNames: {},
+        };
+        if (!labelSchema.schemaName?.trim()) {
+          errors.schemaName = "Schema name is required.";
+        }
+
+        const nameMap = {};
+        labels.forEach((label, idx) => {
+          const name = label.labelName?.trim() || "";
+          if (!name) {
+            errors.labelNames[idx] = "Label name is required.";
+            return;
+          }
+          const key = name.toLowerCase();
+          if (!nameMap[key]) nameMap[key] = [];
+          nameMap[key].push(idx);
+        });
+
+        Object.values(nameMap).forEach((indexes) => {
+          if (indexes.length > 1) {
+            indexes.forEach((index) => {
+              errors.duplicateLabelNames[index] =
+                "Duplicate label name is not allowed in the same schema.";
+            });
+          }
+        });
+
+        return errors;
+      }
+
+      if (stepIndex === 2) {
+        const errors = {};
+        if (!selectedDatasetIds.length) {
+          errors.selectedDatasetIds = "Select at least one dataset.";
+        }
+        return errors;
+      }
+
+      if (stepIndex === 3) {
+        const errors = { guidelineTitles: {} };
+        guidelines.forEach((guideline, idx) => {
+          if (!guideline.title?.trim()) {
+            errors.guidelineTitles[idx] = "Guideline title is required.";
+          }
+        });
+        if (Object.keys(errors.guidelineTitles).length > 0) {
+          errors.summary = "Complete all guideline titles before continuing.";
+        }
+        return errors;
+      }
+
+      if (stepIndex === 4) {
+        const errors = { memberRows: {} };
+        members.forEach((member, idx) => {
+          const rowErrors = {};
+          if (!member.role) rowErrors.role = "Role is required.";
+          if (!member.userId) rowErrors.userId = "User is required.";
+          if (Object.keys(rowErrors).length > 0) {
+            errors.memberRows[idx] = rowErrors;
+          }
+        });
+
+        const hasAnnotator = members.some(
+          (member) => member.userId && member.role === "ANNOTATOR",
+        );
+        const hasReviewer = members.some(
+          (member) => member.userId && member.role === "REVIEWER",
+        );
+        if (!hasAnnotator || !hasReviewer) {
+          errors.summary = "At least one annotator and one reviewer are required.";
+        }
+        return errors;
+      }
+
+      return {};
+    },
+    [guidelines, labelSchema.schemaName, labels, members, projectInfo, selectedDatasetIds],
+  );
+
+  const stepErrors = useMemo(() => getStepErrors(step), [getStepErrors, step]);
+  const canNext = useMemo(
+    () => !hasValidationErrors(stepErrors),
+    [stepErrors],
+  );
+
+  const hasUnsavedChanges = useMemo(
+    () =>
+      !!projectInfo.name?.trim() ||
+      !!projectInfo.description?.trim() ||
+      projectInfo.status !== initialProjectInfo.status ||
+      !!projectInfo.startDate ||
+      !!projectInfo.endDateTime ||
+      !!labelSchema.schemaName?.trim() ||
+      !!labelSchema.description?.trim() ||
+      labelSchema.annotationType !== initialLabelSchema.annotationType ||
+      labels.length > 1 ||
+      labels.some((label) => !!label.labelName?.trim()) ||
+      selectedDatasetIds.length > 0 ||
+      guidelines.length > 1 ||
+      guidelines.some(
+        (guideline) =>
+          !!guideline.title?.trim() || !!guideline.contentMarkdown?.trim(),
+      ) ||
+      members.length > 1 ||
+      members.some(
+        (member) => !!member.userId || member.role !== initialMembers[0].role,
+      ),
+    [guidelines, labelSchema, labels, members, projectInfo, selectedDatasetIds],
+  );
+
+  const handleCloseModal = () => {
+    if (submitting) return;
+    if (
+      hasUnsavedChanges &&
+      !window.confirm("Discard unsaved changes and close this wizard?")
+    ) {
+      return;
     }
-    return true;
-  }, [
-    step,
-    projectInfo,
-    labelSchema,
-    labels,
-    selectedDatasetIds,
-    guidelines,
-    members,
-  ]);
+    resetWizardState();
+    onClose();
+  };
 
-  const handleSubmit = async () => {
+  const handleSubmit = () => {
+    for (let checkStep = 0; checkStep <= 4; checkStep += 1) {
+      const errors = getStepErrors(checkStep);
+      if (hasValidationErrors(errors)) {
+        setStep(checkStep);
+        setShowStepErrors(true);
+        toast.error("Please complete all required fields before submitting.");
+        return;
+      }
+    }
+
     setSubmitting(true);
     const projectPayload = {
-      name: projectInfo.name,
+      name: projectInfo.name?.trim(),
       description: projectInfo.description,
       status: projectInfo.status,
       startDate: normalizeInputDateTime(projectInfo.startDate),
       endDate: normalizeInputDateTime(projectInfo.endDateTime),
       members: members
-        .filter((m) => m.userId)
-        .map((m) => ({
-          userId: Number(m.userId),
-          role: m.role,
+        .filter((member) => member.userId)
+        .map((member) => ({
+          userId: Number(member.userId),
+          role: member.role,
         })),
     };
 
@@ -159,15 +301,13 @@ const ProjectWizardModal = ({ open, onClose }) => {
           guidelines,
         },
         onSuccess: () => {
-          toast.success("Project and configuration created successfully");
+          toast.success("Project and configuration created successfully.");
           dispatch(fetchProjectsRequest());
+          resetWizardState();
           onClose();
-          setStep(0);
-          setSelectedDatasetIds([]);
-          setSubmitting(false);
         },
         onError: (msg) => {
-          toast.error(msg || "Failed to create project");
+          toast.error(msg || "Failed to create project.");
           setSubmitting(false);
         },
       }),
@@ -175,8 +315,13 @@ const ProjectWizardModal = ({ open, onClose }) => {
   };
 
   const goNext = () => {
+    if (!canNext) {
+      setShowStepErrors(true);
+      return;
+    }
     if (step < stepTitles.length - 1) setStep((s) => s + 1);
   };
+
   const goBack = () => {
     if (step > 0) setStep((s) => s - 1);
   };
@@ -190,6 +335,8 @@ const ProjectWizardModal = ({ open, onClose }) => {
           <Step1ProjectInfo
             projectInfo={projectInfo}
             setProjectInfo={setProjectInfo}
+            errors={stepErrors}
+            showErrors={showStepErrors}
           />
         );
       case 1:
@@ -199,16 +346,20 @@ const ProjectWizardModal = ({ open, onClose }) => {
             setLabelSchema={setLabelSchema}
             labels={labels}
             setLabels={setLabels}
+            errors={stepErrors}
+            showErrors={showStepErrors}
           />
         );
       case 2:
         return (
           <Step3Dataset
-            availableDatasets={independentDatasets}
+            availableDatasets={availableDatasets}
             selectedDatasetIds={selectedDatasetIds}
             setSelectedDatasetIds={setSelectedDatasetIds}
             loadingDatasets={loading}
             datasetError={error}
+            errors={stepErrors}
+            showErrors={showStepErrors}
           />
         );
       case 3:
@@ -216,6 +367,8 @@ const ProjectWizardModal = ({ open, onClose }) => {
           <Step4Guideline
             guidelines={guidelines}
             setGuidelines={setGuidelines}
+            errors={stepErrors}
+            showErrors={showStepErrors}
           />
         );
       case 4:
@@ -226,6 +379,8 @@ const ProjectWizardModal = ({ open, onClose }) => {
             assignableUsers={assignableUsers}
             loadingUsers={loading}
             userError={error}
+            errors={stepErrors}
+            showErrors={showStepErrors}
           />
         );
       case 5:
@@ -235,7 +390,7 @@ const ProjectWizardModal = ({ open, onClose }) => {
             labelSchema={labelSchema}
             labels={labels}
             selectedDatasetIds={selectedDatasetIds}
-            availableDatasets={independentDatasets}
+            availableDatasets={availableDatasets}
             guidelines={guidelines}
             members={members}
             assignableUsers={assignableUsers}
@@ -248,32 +403,34 @@ const ProjectWizardModal = ({ open, onClose }) => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-black/30 px-4 py-6">
-      <div className="w-full max-w-5xl rounded-2xl bg-white shadow-2xl border border-slate-100">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+      <div className="w-full max-w-5xl rounded-2xl border border-slate-100 bg-white shadow-2xl">
+        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <div>
-            <h3 className="text-lg font-semibold text-slate-900">Create New Project (6 steps)</h3>
+            <h3 className="text-lg font-semibold text-slate-900">
+              Create New Project (6 steps)
+            </h3>
             <p className="text-xs text-slate-500">
-              New flow: create datasets separately, then pick datasets in the project wizard to attach.
+              Select datasets and configure project settings before creating.
             </p>
           </div>
           <button
-            onClick={onClose}
-            className="text-slate-500 hover:text-slate-800"
+            onClick={handleCloseModal}
+            className="text-sm font-semibold text-slate-500 hover:text-slate-800"
           >
-            x
+            Close
           </button>
         </div>
 
-        <div className="px-6 py-4 space-y-6">
+        <div className="space-y-6 px-6 py-4">
           <StepIndicator current={step} />
           {renderStep()}
         </div>
 
-        <div className="flex items-center justify-between px-6 py-4 border-t border-slate-100 bg-slate-50">
+        <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50 px-6 py-4">
           <button
             onClick={goBack}
             disabled={step === 0 || submitting}
-            className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 border border-slate-200 hover:border-indigo-200 hover:text-indigo-700 disabled:opacity-50"
+            className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-indigo-200 hover:text-indigo-700 disabled:opacity-50"
           >
             Back
           </button>
@@ -281,8 +438,8 @@ const ProjectWizardModal = ({ open, onClose }) => {
             {step < stepTitles.length - 1 && (
               <button
                 onClick={goNext}
-                disabled={!canNext || submitting}
-                className="rounded-lg px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
+                disabled={submitting}
+                className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
               >
                 Next
               </button>
@@ -291,7 +448,7 @@ const ProjectWizardModal = ({ open, onClose }) => {
               <button
                 onClick={handleSubmit}
                 disabled={submitting}
-                className="rounded-lg px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50"
+                className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
               >
                 {submitting ? "Submitting..." : "Submit and Create Project"}
               </button>
@@ -304,4 +461,3 @@ const ProjectWizardModal = ({ open, onClose }) => {
 };
 
 export default ProjectWizardModal;
-

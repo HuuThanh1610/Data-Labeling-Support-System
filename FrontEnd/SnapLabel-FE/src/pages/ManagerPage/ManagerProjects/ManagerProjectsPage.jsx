@@ -103,9 +103,12 @@ function ManagerProjectsPage() {
       <div className="rounded-2xl border border-slate-100 bg-white shadow-sm overflow-hidden">
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <h2 className="text-lg font-semibold text-slate-900">Project List</h2>
-          <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-            {filtered.length} projects
-          </span>
+          <div className="flex items-center gap-2">
+            {loading && <span className="text-xs text-slate-500">Refreshing...</span>}
+            <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+              {filtered.length} projects
+            </span>
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-100 text-sm">
@@ -120,6 +123,20 @@ function ManagerProjectsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
+              {loading && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
+                    Loading project list...
+                  </td>
+                </tr>
+              )}
+              {!loading && error && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-6 text-center text-rose-600">
+                    Failed to load projects: {error}
+                  </td>
+                </tr>
+              )}
               {filtered.map((p) => (
                 <tr key={p.id} className="hover:bg-slate-50/70">
                   <td className="px-4 py-3 font-semibold text-slate-900">{p.name}</td>
@@ -155,7 +172,7 @@ function ManagerProjectsPage() {
               ))}
             </tbody>
           </table>
-          {!filtered.length && (
+          {!loading && !error && !filtered.length && (
             <div className="px-6 py-8 text-center text-slate-500 text-sm">No projects found.</div>
           )}
         </div>

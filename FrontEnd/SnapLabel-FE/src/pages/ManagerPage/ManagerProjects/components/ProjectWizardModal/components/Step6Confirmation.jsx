@@ -11,6 +11,13 @@ const Step6Confirmation = ({
   members,
   assignableUsers,
 }) => {
+  const formatDateTime = (value) => {
+    if (!value) return "-";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    return date.toLocaleString();
+  };
+
   const selectedDatasets = availableDatasets.filter((d) =>
     selectedDatasetIds.includes(String(d.id)),
   );
@@ -26,7 +33,9 @@ const Step6Confirmation = ({
           <span className="font-semibold">Status:</span> {projectInfo.status}
         </div>
         <div>
-          <span className="font-semibold">Time:</span> {projectInfo.startDate || "-"} to {projectInfo.endDateTime || "-"}
+          <span className="font-semibold">Time:</span>{" "}
+          {formatDateTime(projectInfo.startDate)} to{" "}
+          {formatDateTime(projectInfo.endDateTime)}
         </div>
         <div>
           <span className="font-semibold">Description:</span> {projectInfo.description || "-"}

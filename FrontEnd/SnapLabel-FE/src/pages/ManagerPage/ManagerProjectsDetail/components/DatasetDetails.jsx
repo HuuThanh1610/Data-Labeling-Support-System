@@ -5,12 +5,27 @@ import { fetchProjectDatasetFilesRequest } from "../../../../feature/project/pro
 
 const FILES_PER_PAGE = 20;
 
+const isImageFile = (fileName = "", fileUrl = "") => {
+  const source = `${fileName} ${fileUrl}`.toLowerCase();
+  return [
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".gif",
+    ".bmp",
+    ".webp",
+    ".svg",
+    ".avif",
+  ].some((ext) => source.includes(ext));
+};
+
 function DatasetDetails({ projectId, dataset, onClose }) {
   const dispatch = useDispatch();
   const { items, loading, error } = useSelector(
     (state) => state.project.projectDatasetFiles,
   );
   const [currentPage, setCurrentPage] = useState(1);
+  const [brokenFileKeys, setBrokenFileKeys] = useState({});
 
   const fileOrigin = baseURL.replace(/\/api$/, "");
   const resolveImageSrc = (fileUrl, fallbackPath) => {
@@ -25,6 +40,7 @@ function DatasetDetails({ projectId, dataset, onClose }) {
 
   useEffect(() => {
     setCurrentPage(1);
+    setBrokenFileKeys({});
     loadFiles();
   }, [loadFiles]);
 
@@ -67,22 +83,39 @@ function DatasetDetails({ projectId, dataset, onClose }) {
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
                 {visibleItems.length ? (
                   visibleItems.map((item, idx) => (
-                    <div
-                      key={`${item.fileName || "file"}-${startIndex + idx}`}
-                      className="overflow-hidden rounded-lg border border-slate-100"
-                    >
-                      <img
-                        src={resolveImageSrc(
-                          item.fileUrl,
-                          `${fileOrigin}/files/projects/${projectId}/datasets/${dataset.id}/${encodeURIComponent(
-                            item.fileName,
-                          )}`,
-                        )}
-                        alt={item.fileName}
-                        className="h-32 w-full bg-slate-100 object-cover"
-                      />
-                      <div className="truncate px-2 py-1 text-[11px] text-slate-600">{item.fileName}</div>
-                    </div>
+                    (() => {
+                      const key = `${item.fileName || "file"}-${startIndex + idx}`;
+                      const fallbackPath = `${fileOrigin}/files/projects/${projectId}/datasets/${dataset.id}/${encodeURIComponent(
+                        item.fileName,
+                      )}`;
+                      const previewUrl = resolveImageSrc(item.fileUrl, fallbackPath);
+                      const canPreview =
+                        isImageFile(item.fileName, item.fileUrl) && !brokenFileKeys[key];
+                      return (
+                        <div
+                          key={key}
+                          className="overflow-hidden rounded-lg border border-slate-100"
+                        >
+                          {canPreview ? (
+                            <img
+                              src={previewUrl}
+                              alt={item.fileName}
+                              className="h-32 w-full bg-slate-100 object-cover"
+                              onError={() =>
+                                setBrokenFileKeys((prev) => ({ ...prev, [key]: true }))
+                              }
+                            />
+                          ) : (
+                            <div className="flex h-32 w-full items-center justify-center bg-slate-100 text-xs font-semibold text-slate-500">
+                              FILE
+                            </div>
+                          )}
+                          <div className="truncate px-2 py-1 text-[11px] text-slate-600">
+                            {item.fileName}
+                          </div>
+                        </div>
+                      );
+                    })()
                   ))
                 ) : (
                   <p className="text-sm text-slate-500">Dataset has no files yet.</p>
