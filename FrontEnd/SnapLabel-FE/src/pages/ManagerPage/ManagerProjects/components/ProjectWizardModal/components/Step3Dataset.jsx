@@ -19,7 +19,7 @@ const Step3Dataset = ({
       <div>
         <h4 className="text-sm font-semibold text-slate-800">Select Available Datasets</h4>
         <p className="mt-1 text-xs text-slate-500">
-          Datasets are created separately in `Manager / Datasets`, then attached to projects.
+          Datasets are created separately in `Manager / Datasets` and can be attached to multiple projects.
         </p>
       </div>
 

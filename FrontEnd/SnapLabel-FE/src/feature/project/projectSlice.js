@@ -28,7 +28,7 @@ const initialState = {
   },
   wizard: {
     assignableUsers: [],
-    independentDatasets: [],
+    availableDatasets: [],
     loading: false,
     error: null,
   },
@@ -54,6 +54,7 @@ const projectSlice = createSlice({
       state.error = null;
     },
     deleteProjectRequest: () => {},
+    updateProjectRequest: () => {},
 
     fetchAllDatasetsRequest: (state) => {
       state.managerDatasets.loading = true;
@@ -138,7 +139,7 @@ const projectSlice = createSlice({
       const payload = action.payload || {};
       state.wizard.loading = false;
       state.wizard.assignableUsers = payload.assignableUsers || [];
-      state.wizard.independentDatasets = payload.independentDatasets || [];
+      state.wizard.availableDatasets = payload.availableDatasets || [];
     },
     fetchWizardBootstrapFailure: (state, action) => {
       state.wizard.loading = false;
@@ -154,6 +155,7 @@ export const {
   fetchProjectsFailure,
   clearProjectError,
   deleteProjectRequest,
+  updateProjectRequest,
   fetchAllDatasetsRequest,
   fetchAllDatasetsSuccess,
   fetchAllDatasetsFailure,

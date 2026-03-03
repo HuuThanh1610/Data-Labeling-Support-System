@@ -16,10 +16,7 @@ const Step2LabelSchema = ({
   setLabels,
 }) => {
   const addLabel = () => {
-    setLabels((prev) => [
-      ...prev,
-      { labelName: "", colorCode: "#22c55e", shortcutKey: "" },
-    ]);
+    setLabels((prev) => [...prev, { labelName: "" }]);
   };
 
   const removeLabel = (index) => {
@@ -93,9 +90,9 @@ const Step2LabelSchema = ({
         {labels.map((l, idx) => (
           <div
             key={idx}
-            className="grid gap-3 md:grid-cols-4 rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3"
+            className="flex flex-col gap-3 rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3 md:flex-row md:items-end"
           >
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1 md:flex-1">
               <label className="text-xs text-slate-600">Name</label>
               <input
                 value={l.labelName}
@@ -110,39 +107,7 @@ const Step2LabelSchema = ({
                 placeholder="Car, Person..."
               />
             </div>
-            <div className="flex flex-col gap-1">
-              <label className="text-xs text-slate-600">Color Code (#hex)</label>
-              <input
-                value={l.colorCode}
-                onChange={(e) =>
-                  setLabels((prev) =>
-                    prev.map((item, i) =>
-                      i === idx ? { ...item, colorCode: e.target.value } : item,
-                    ),
-                  )
-                }
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
-                placeholder="#22c55e"
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label className="text-xs text-slate-600">Shortcut</label>
-              <input
-                value={l.shortcutKey}
-                onChange={(e) =>
-                  setLabels((prev) =>
-                    prev.map((item, i) =>
-                      i === idx
-                        ? { ...item, shortcutKey: e.target.value }
-                        : item,
-                    ),
-                  )
-                }
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
-                placeholder="Q / W / E..."
-              />
-            </div>
-            <div className="flex items-center justify-end">
+            <div className="flex items-center justify-end md:pb-2">
               {labels.length > 1 && (
                 <button
                   onClick={() => removeLabel(idx)}

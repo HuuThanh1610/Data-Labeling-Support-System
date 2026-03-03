@@ -59,7 +59,7 @@ const StepIndicator = ({ current }) => (
 
 const ProjectWizardModal = ({ open, onClose }) => {
   const dispatch = useDispatch();
-  const { assignableUsers, independentDatasets, loading, error } = useSelector(
+  const { assignableUsers, availableDatasets, loading, error } = useSelector(
     (state) => state.project.wizard,
   );
   const [step, setStep] = useState(0);
@@ -79,9 +79,7 @@ const ProjectWizardModal = ({ open, onClose }) => {
     description: "",
   });
 
-  const [labels, setLabels] = useState([
-    { labelName: "", colorCode: "#22c55e", shortcutKey: "" },
-  ]);
+  const [labels, setLabels] = useState([{ labelName: "" }]);
 
   const [selectedDatasetIds, setSelectedDatasetIds] = useState([]);
 
@@ -204,7 +202,7 @@ const ProjectWizardModal = ({ open, onClose }) => {
       case 2:
         return (
           <Step3Dataset
-            availableDatasets={independentDatasets}
+            availableDatasets={availableDatasets}
             selectedDatasetIds={selectedDatasetIds}
             setSelectedDatasetIds={setSelectedDatasetIds}
             loadingDatasets={loading}
@@ -235,7 +233,7 @@ const ProjectWizardModal = ({ open, onClose }) => {
             labelSchema={labelSchema}
             labels={labels}
             selectedDatasetIds={selectedDatasetIds}
-            availableDatasets={independentDatasets}
+            availableDatasets={availableDatasets}
             guidelines={guidelines}
             members={members}
             assignableUsers={assignableUsers}
