@@ -1,4 +1,4 @@
-﻿import React from "react";
+import React from "react";
 
 const annotationTypes = [
   "CLASSIFICATION",
@@ -14,6 +14,8 @@ const Step2LabelSchema = ({
   setLabelSchema,
   labels,
   setLabels,
+  errors,
+  showErrors = false,
 }) => {
   const addLabel = () => {
     setLabels((prev) => [...prev, { labelName: "" }]);
@@ -38,8 +40,15 @@ const Step2LabelSchema = ({
                 schemaName: e.target.value,
               }))
             }
-            className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
+            className={`rounded-xl border px-4 py-2 text-sm focus:ring-2 focus:outline-none ${
+              showErrors && errors?.schemaName
+                ? "border-rose-300 focus:ring-rose-300"
+                : "border-slate-200 focus:ring-indigo-400"
+            }`}
           />
+          {showErrors && errors?.schemaName && (
+            <p className="text-xs text-rose-600">{errors.schemaName}</p>
+          )}
         </div>
         <div className="flex flex-col gap-2">
           <label className="text-sm font-medium text-slate-700">
@@ -62,7 +71,7 @@ const Step2LabelSchema = ({
         </div>
         <div className="flex flex-col gap-2">
           <label className="text-sm font-medium text-slate-700">
-            Schema Description
+            Schema description
           </label>
           <input
             value={labelSchema.description}
@@ -103,9 +112,22 @@ const Step2LabelSchema = ({
                     ),
                   )
                 }
-                className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
+                className={`rounded-lg border px-3 py-2 text-sm focus:ring-2 focus:outline-none ${
+                  showErrors &&
+                  (errors?.labelNames?.[idx] || errors?.duplicateLabelNames?.[idx])
+                    ? "border-rose-300 focus:ring-rose-300"
+                    : "border-slate-200 focus:ring-indigo-400"
+                }`}
                 placeholder="Car, Person..."
               />
+              {showErrors && errors?.labelNames?.[idx] && (
+                <p className="text-xs text-rose-600">{errors.labelNames[idx]}</p>
+              )}
+              {showErrors && errors?.duplicateLabelNames?.[idx] && (
+                <p className="text-xs text-rose-600">
+                  {errors.duplicateLabelNames[idx]}
+                </p>
+              )}
             </div>
             <div className="flex items-center justify-end md:pb-2">
               {labels.length > 1 && (
@@ -125,4 +147,3 @@ const Step2LabelSchema = ({
 };
 
 export default Step2LabelSchema;
-

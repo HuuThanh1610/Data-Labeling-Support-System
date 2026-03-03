@@ -20,6 +20,12 @@ const initialState = {
     guidelines: [],
     loading: false,
     error: null,
+    sectionErrors: {
+      general: null,
+      datasets: null,
+      labels: null,
+      guidelines: null,
+    },
   },
   projectDatasetFiles: {
     items: [],
@@ -96,6 +102,12 @@ const projectSlice = createSlice({
     fetchProjectDetailRequest: (state) => {
       state.projectDetail.loading = true;
       state.projectDetail.error = null;
+      state.projectDetail.sectionErrors = {
+        general: null,
+        datasets: null,
+        labels: null,
+        guidelines: null,
+      };
     },
     fetchProjectDetailSuccess: (state, action) => {
       const payload = action.payload || {};
@@ -105,6 +117,12 @@ const projectSlice = createSlice({
       state.projectDetail.schemas = payload.schemas || [];
       state.projectDetail.labelsMap = payload.labelsMap || {};
       state.projectDetail.guidelines = payload.guidelines || [];
+      state.projectDetail.sectionErrors = payload.sectionErrors || {
+        general: null,
+        datasets: null,
+        labels: null,
+        guidelines: null,
+      };
     },
     fetchProjectDetailFailure: (state, action) => {
       state.projectDetail.loading = false;

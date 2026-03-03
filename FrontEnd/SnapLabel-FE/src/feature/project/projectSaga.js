@@ -205,37 +205,92 @@ function* replaceIndependentDatasetFilesSaga(action) {
 function* fetchProjectDetailSaga(action) {
   const { projectId, onSuccess, onError } = action.payload || {};
   try {
-    const [project, datasets, schemas, guidelines] = yield call(() =>
-      Promise.all([
-        fetchProjectById(projectId),
-        fetchDatasetsByProject(projectId),
-        fetchLabelSchemasByProject(projectId),
-        fetchGuidelinesByProject(projectId),
-      ]),
-    );
+    const toMessage = (error, fallback) =>
+      error?.response?.data?.message || error?.message || fallback;
+    const safeFetch = async (fetcher, fallback, fallbackMessage) => {
+      try {
+        const data = await fetcher();
+        return { data, error: null };
+      } catch (error) {
+        return {
+          data: fallback,
+          error: toMessage(error, fallbackMessage),
+        };
+      }
+    };
 
+    const [projectResult, datasetsResult, schemasResult, guidelinesResult] =
+      yield call(() =>
+        Promise.all([
+          safeFetch(
+            () => fetchProjectById(projectId),
+            null,
+            "Failed to load project information",
+          ),
+          safeFetch(
+            () => fetchDatasetsByProject(projectId),
+            [],
+            "Failed to load datasets",
+          ),
+          safeFetch(
+            () => fetchLabelSchemasByProject(projectId),
+            [],
+            "Failed to load label schemas",
+          ),
+          safeFetch(
+            () => fetchGuidelinesByProject(projectId),
+            [],
+            "Failed to load guidelines",
+          ),
+        ]),
+      );
+
+    if (!projectResult.data) {
+      throw new Error(projectResult.error || "Failed to load project details");
+    }
+
+    const schemas = schemasResult.data || [];
     let labelsMap = {};
-    if (schemas?.length) {
+    let labelsError = null;
+    if (schemas.length) {
       const labelResults = yield call(() =>
         Promise.all(
-          schemas.map(async (schema) => ({
-            schemaId: schema.id,
-            labels: await fetchLabelsBySchema(schema.id),
-          })),
+          schemas.map(async (schema) => {
+            try {
+              const labels = await fetchLabelsBySchema(schema.id);
+              return { schemaId: schema.id, labels, error: null };
+            } catch (error) {
+              return {
+                schemaId: schema.id,
+                labels: [],
+                error: toMessage(error, "Failed to load labels"),
+              };
+            }
+          }),
         ),
       );
       labelsMap = {};
       labelResults.forEach((item) => {
         labelsMap[item.schemaId] = item.labels || [];
       });
+      if (labelResults.some((item) => item.error)) {
+        labelsError =
+          "Some labels could not be loaded. Please refresh or try again later.";
+      }
     }
 
     const detailData = {
-      project,
-      datasets: datasets || [],
-      schemas: schemas || [],
+      project: projectResult.data,
+      datasets: datasetsResult.data || [],
+      schemas,
       labelsMap,
-      guidelines: guidelines || [],
+      guidelines: guidelinesResult.data || [],
+      sectionErrors: {
+        general: null,
+        datasets: datasetsResult.error,
+        labels: schemasResult.error || labelsError,
+        guidelines: guidelinesResult.error,
+      },
     };
     yield put(fetchProjectDetailSuccess(detailData));
     if (onSuccess) onSuccess(detailData);

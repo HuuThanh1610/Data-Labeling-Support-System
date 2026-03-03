@@ -2,7 +2,12 @@
 import Quill from "quill";
 import "quill/dist/quill.snow.css";
 
-const Step4Guideline = ({ guidelines, setGuidelines }) => {
+const Step4Guideline = ({
+  guidelines,
+  setGuidelines,
+  errors,
+  showErrors = false,
+}) => {
   const guidelinesRef = useRef(guidelines);
   const editorHostsRef = useRef([]);
 
@@ -107,8 +112,15 @@ const Step4Guideline = ({ guidelines, setGuidelines }) => {
             <input
               value={guideline.title}
               onChange={(e) => updateGuideline(idx, { title: e.target.value })}
-              className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
+              className={`rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 ${
+                showErrors && errors?.guidelineTitles?.[idx]
+                  ? "border-rose-300 focus:ring-rose-300"
+                  : "border-slate-200 focus:ring-indigo-400"
+              }`}
             />
+            {showErrors && errors?.guidelineTitles?.[idx] && (
+              <p className="text-xs text-rose-600">{errors.guidelineTitles[idx]}</p>
+            )}
           </div>
 
           <div className="flex flex-col gap-1">
@@ -137,6 +149,9 @@ const Step4Guideline = ({ guidelines, setGuidelines }) => {
           </div>
         </div>
       ))}
+      {showErrors && errors?.summary && (
+        <p className="text-xs text-rose-600">{errors.summary}</p>
+      )}
     </div>
   );
 };

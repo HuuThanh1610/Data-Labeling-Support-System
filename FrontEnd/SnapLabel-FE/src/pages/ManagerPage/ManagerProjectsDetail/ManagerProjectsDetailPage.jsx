@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
@@ -29,11 +29,18 @@ const editStepTitles = [
   "Members",
 ];
 
+const hasValidationErrors = (value) => {
+  if (!value) return false;
+  if (typeof value === "string") return !!value;
+  if (Array.isArray(value)) return value.some(hasValidationErrors);
+  if (typeof value === "object") return Object.values(value).some(hasValidationErrors);
+  return false;
+};
+
 function ManagerProjectsDetailPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();
   const dispatch = useDispatch();
-
   const {
     project,
     datasets,
@@ -42,8 +49,8 @@ function ManagerProjectsDetailPage() {
     guidelines,
     loading: detailLoading,
     error: detailError,
-  } =
-    useSelector((state) => state.project.projectDetail);
+    sectionErrors,
+  } = useSelector((state) => state.project.projectDetail);
   const {
     assignableUsers,
     availableDatasets,
@@ -53,11 +60,13 @@ function ManagerProjectsDetailPage() {
 
   const [selectedDataset, setSelectedDataset] = useState(null);
   const [selectedGuideline, setSelectedGuideline] = useState(null);
-  const [openEditModal, setOpenEditModal] = useState(false);
   const [openDeleteModal, setOpenDeleteModal] = useState(false);
-  const [editStep, setEditStep] = useState(0);
-  const [updating, setUpdating] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [openEditModal, setOpenEditModal] = useState(false);
+  const [editStep, setEditStep] = useState(0);
+  const [showEditStepErrors, setShowEditStepErrors] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [initialSnapshot, setInitialSnapshot] = useState("");
   const [editForm, setEditForm] = useState({
     name: "",
     description: "",
@@ -65,20 +74,24 @@ function ManagerProjectsDetailPage() {
     startDate: "",
     endDateTime: "",
   });
+  const [editLabels, setEditLabels] = useState([]);
   const [editDatasetIds, setEditDatasetIds] = useState([]);
   const [editGuidelines, setEditGuidelines] = useState([
     { title: "", contentMarkdown: "", attachmentUrl: "" },
   ]);
   const [editMembers, setEditMembers] = useState([{ userId: "", role: "ANNOTATOR" }]);
-  const [editLabels, setEditLabels] = useState([]);
 
-  const loadProjectData = useCallback(async () => {
+  const loadProjectData = useCallback(() => {
     dispatch(fetchProjectDetailRequest({ projectId }));
   }, [dispatch, projectId]);
 
   useEffect(() => {
     loadProjectData();
   }, [loadProjectData]);
+
+  useEffect(() => {
+    setShowEditStepErrors(false);
+  }, [editStep]);
 
   const formatDate = (d) => (d ? new Date(d).toLocaleString() : "-");
   const toInputDateTime = (d) => {
@@ -88,35 +101,122 @@ function ManagerProjectsDetailPage() {
     const pad = (n) => String(n).padStart(2, "0");
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
   };
-  const addLabelForSchema = (schemaId) => {
-    setEditLabels((prev) => [
-      ...prev,
-      {
-        id: null,
-        schemaId,
-        labelName: "",
-        colorCode: null,
-        shortcutKey: null,
-      },
-    ]);
-  };
 
-  const updateLabelName = (index, labelName) => {
-    setEditLabels((prev) =>
-      prev.map((item, idx) => (idx === index ? { ...item, labelName } : item)),
-    );
-  };
+  const buildSnapshot = useCallback(
+    (form, labels, datasetIds, guides, members) =>
+      JSON.stringify({
+        form: { ...form, name: form.name?.trim(), description: form.description?.trim() },
+        labels: labels.map((l) => ({
+          id: l.id || null,
+          schemaId: Number(l.schemaId),
+          labelName: l.labelName?.trim() || "",
+        })),
+        datasetIds: datasetIds.map(String),
+        guides: guides.map((g) => ({
+          id: g.id || null,
+          title: g.title?.trim() || "",
+          contentMarkdown: g.contentMarkdown || "",
+          attachmentUrl: g.attachmentUrl || "",
+        })),
+        members: members.map((m) => ({
+          userId: String(m.userId || ""),
+          role: m.role || "",
+        })),
+      }),
+    [],
+  );
 
-  const removeUnsavedLabel = (index) => {
-    setEditLabels((prev) =>
-      prev.filter((item, idx) => !(idx === index && !item.id)),
-    );
-  };
+  const currentSnapshot = useMemo(
+    () => buildSnapshot(editForm, editLabels, editDatasetIds, editGuidelines, editMembers),
+    [buildSnapshot, editDatasetIds, editForm, editGuidelines, editLabels, editMembers],
+  );
 
-  const handleOpenEditModal = () => {
+  const hasUnsavedChanges = useMemo(
+    () => openEditModal && initialSnapshot && currentSnapshot !== initialSnapshot,
+    [currentSnapshot, initialSnapshot, openEditModal],
+  );
+
+  const getEditStepErrors = useCallback(
+    (step) => {
+      if (step === 0) {
+        const errors = {};
+        if (!editForm.name?.trim()) errors.name = "Project name is required.";
+        if (!editForm.startDate) errors.startDate = "Start date is required.";
+        if (!editForm.endDateTime) errors.endDateTime = "End date is required.";
+        if (editForm.startDate && editForm.endDateTime) {
+          const start = new Date(editForm.startDate).getTime();
+          const end = new Date(editForm.endDateTime).getTime();
+          if (end <= start) errors.dateRange = "End date must be later than start date.";
+        }
+        return errors;
+      }
+      if (step === 1) {
+        const errors = { labelNames: {}, duplicateLabelNames: {} };
+        const map = {};
+        editLabels.forEach((label, idx) => {
+          const name = label.labelName?.trim() || "";
+          if (!name) {
+            errors.labelNames[idx] = "Label name is required.";
+            return;
+          }
+          const key = `${label.schemaId}-${name.toLowerCase()}`;
+          if (!map[key]) map[key] = [];
+          map[key].push(idx);
+        });
+        Object.values(map).forEach((indexes) => {
+          if (indexes.length > 1) {
+            indexes.forEach((idx) => {
+              errors.duplicateLabelNames[idx] =
+                "Duplicate label name is not allowed in the same schema.";
+            });
+          }
+        });
+        return errors;
+      }
+      if (step === 2) {
+        return editDatasetIds.length ? {} : { selectedDatasetIds: "Select at least one dataset." };
+      }
+      if (step === 3) {
+        const errors = { guidelineTitles: {} };
+        editGuidelines.forEach((g, idx) => {
+          if (!g.title?.trim()) errors.guidelineTitles[idx] = "Guideline title is required.";
+        });
+        if (Object.keys(errors.guidelineTitles).length) {
+          errors.summary = "Complete all guideline titles before continuing.";
+        }
+        return errors;
+      }
+      if (step === 4) {
+        const errors = { memberRows: {} };
+        editMembers.forEach((m, idx) => {
+          if (!m.userId) errors.memberRows[idx] = { userId: "User is required." };
+        });
+        const hasAnnotator = editMembers.some((m) => m.userId && m.role === "ANNOTATOR");
+        const hasReviewer = editMembers.some((m) => m.userId && m.role === "REVIEWER");
+        if (!hasAnnotator || !hasReviewer) {
+          errors.summary = "At least one annotator and one reviewer are required.";
+        }
+        return errors;
+      }
+      return {};
+    },
+    [editDatasetIds, editForm, editGuidelines, editLabels, editMembers],
+  );
+
+  const editStepErrors = useMemo(() => getEditStepErrors(editStep), [editStep, getEditStepErrors]);
+  const canGoNext = useMemo(() => !hasValidationErrors(editStepErrors), [editStepErrors]);
+
+  const handleOpenEdit = () => {
     if (!project) return;
-    const initialLabels = (schemas || []).flatMap((schema) =>
-      (labelsMap?.[schema.id] || []).map((label) => ({
+    const form = {
+      name: project.name || "",
+      description: project.description || "",
+      status: project.status || "DRAFT",
+      startDate: toInputDateTime(project.startDate),
+      endDateTime: toInputDateTime(project.endDate),
+    };
+    const labels = (schemas || []).flatMap((schema) =>
+      (labelsMap[schema.id] || []).map((label) => ({
         id: label.id,
         schemaId: schema.id,
         labelName: label.labelName || "",
@@ -124,156 +224,119 @@ function ManagerProjectsDetailPage() {
         shortcutKey: label.shortcutKey ?? null,
       })),
     );
-    const initialGuidelines = (guidelines || []).length
-      ? (guidelines || []).map((guide) => ({
-          id: guide.id,
-          title: guide.title || "",
-          contentMarkdown: guide.contentMarkdown || "",
-          attachmentUrl: guide.attachmentUrl || "",
+    const datasetIds = (datasets || []).map((d) => String(d.id));
+    const guides = (guidelines || []).length
+      ? guidelines.map((g) => ({
+          id: g.id,
+          title: g.title || "",
+          contentMarkdown: g.contentMarkdown || "",
+          attachmentUrl: g.attachmentUrl || "",
         }))
       : [{ title: "", contentMarkdown: "", attachmentUrl: "" }];
-    const initialMembers = (project.members || []).length
-      ? (project.members || []).map((member) => ({
-          userId: String(member.userId || ""),
-          role: member.role || "ANNOTATOR",
-        }))
+    const members = (project.members || []).length
+      ? project.members.map((m) => ({ userId: String(m.userId || ""), role: m.role || "ANNOTATOR" }))
       : [{ userId: "", role: "ANNOTATOR" }];
 
-    setEditForm({
-      name: project.name || "",
-      description: project.description || "",
-      status: project.status || "DRAFT",
-      startDate: toInputDateTime(project.startDate),
-      endDateTime: toInputDateTime(project.endDate),
-    });
-    setEditDatasetIds((datasets || []).map((dataset) => String(dataset.id)));
-    setEditGuidelines(initialGuidelines);
-    setEditMembers(initialMembers);
-    setEditLabels(initialLabels);
+    setEditForm(form);
+    setEditLabels(labels);
+    setEditDatasetIds(datasetIds);
+    setEditGuidelines(guides);
+    setEditMembers(members);
     setEditStep(0);
+    setShowEditStepErrors(false);
+    setInitialSnapshot(buildSnapshot(form, labels, datasetIds, guides, members));
     dispatch(fetchWizardBootstrapRequest());
     setOpenEditModal(true);
   };
 
-  const handleUpdateProject = () => {
-    if (!project?.id) return;
-    if (!editForm.name?.trim()) {
-      toast.error("Project name is required");
-      return;
-    }
-    const hasAnnotator = editMembers.some(
-      (member) => member.userId && member.role === "ANNOTATOR",
-    );
-    const hasReviewer = editMembers.some(
-      (member) => member.userId && member.role === "REVIEWER",
-    );
-    if (!hasAnnotator || !hasReviewer) {
-      toast.error("Project must include at least 1 annotator and 1 reviewer");
-      return;
-    }
+  const handleCloseEdit = () => {
+    if (updating) return;
+    if (hasUnsavedChanges && !window.confirm("Discard unsaved changes and close this update dialog?")) return;
+    setOpenEditModal(false);
+    setShowEditStepErrors(false);
+  };
 
-    const membersPayload = editMembers
-      .filter((member) => member.userId && member.role)
-      .map((member) => ({
-        userId: Number(member.userId),
-        role: member.role,
-      }));
-    const labelsPayload = editLabels
-      .filter((label) => label.labelName?.trim())
-      .map((label) => {
-        const payload = {
-          schemaId: Number(label.schemaId),
-          labelName: label.labelName.trim(),
-          colorCode: label.colorCode ?? null,
-          shortcutKey: label.shortcutKey ?? null,
-        };
-        if (label.id) payload.id = label.id;
-        return payload;
-      });
-    const guidelinesPayload = editGuidelines
-      .filter((guide) => guide.title?.trim())
-      .map((guide) => {
-        const payload = {
-          title: guide.title.trim(),
-          contentMarkdown: guide.contentMarkdown || "",
-          attachmentUrl: guide.attachmentUrl || null,
-        };
-        if (guide.id) payload.id = guide.id;
-        return payload;
-      });
+  const addLabelForSchema = (schemaId) => {
+    setEditLabels((prev) => [
+      ...prev,
+      { id: null, schemaId, labelName: "", colorCode: null, shortcutKey: null },
+    ]);
+  };
+  const updateLabelName = (index, labelName) => {
+    setEditLabels((prev) => prev.map((item, idx) => (idx === index ? { ...item, labelName } : item)));
+  };
+  const removeUnsavedLabel = (index) => {
+    setEditLabels((prev) => prev.filter((item, idx) => !(idx === index && !item.id)));
+  };
+
+  const handleSaveProject = () => {
+    for (let step = 0; step <= 4; step += 1) {
+      if (hasValidationErrors(getEditStepErrors(step))) {
+        setEditStep(step);
+        setShowEditStepErrors(true);
+        toast.error("Please complete all required fields before saving.");
+        return;
+      }
+    }
+    const payload = {
+      name: editForm.name.trim(),
+      description: editForm.description?.trim() || "",
+      status: editForm.status,
+      startDate: normalizeInputDateTime(editForm.startDate),
+      endDate: normalizeInputDateTime(editForm.endDateTime),
+      datasetIds: editDatasetIds.map((id) => Number(id)),
+      members: editMembers.filter((m) => m.userId).map((m) => ({ userId: Number(m.userId), role: m.role })),
+      labels: editLabels
+        .filter((l) => l.labelName?.trim())
+        .map((l) => ({
+          ...(l.id ? { id: l.id } : {}),
+          schemaId: Number(l.schemaId),
+          labelName: l.labelName.trim(),
+          colorCode: l.colorCode ?? null,
+          shortcutKey: l.shortcutKey ?? null,
+        })),
+      guidelines: editGuidelines
+        .filter((g) => g.title?.trim())
+        .map((g) => ({
+          ...(g.id ? { id: g.id } : {}),
+          title: g.title.trim(),
+          contentMarkdown: g.contentMarkdown || "",
+          attachmentUrl: g.attachmentUrl || null,
+        })),
+    };
 
     setUpdating(true);
     dispatch(
       updateProjectRequest({
         projectId: project.id,
-        payload: {
-          name: editForm.name.trim(),
-          description: editForm.description?.trim() || "",
-          status: editForm.status,
-          startDate: normalizeInputDateTime(editForm.startDate),
-          endDate: normalizeInputDateTime(editForm.endDateTime),
-          datasetIds: editDatasetIds.map((id) => Number(id)),
-          members: membersPayload,
-          labels: labelsPayload,
-          guidelines: guidelinesPayload,
-        },
+        payload,
         onSuccess: () => {
-          toast.success("Project updated successfully");
+          toast.success("Project updated successfully.");
           setUpdating(false);
           setOpenEditModal(false);
           loadProjectData();
         },
         onError: (message) => {
-          toast.error(message || "Unable to update project");
+          toast.error(message || "Unable to update project.");
           setUpdating(false);
         },
       }),
     );
   };
 
-  const canGoNext = (() => {
-    if (editStep === 0) {
-      return !!editForm.name?.trim() && !!editForm.status;
-    }
-    if (editStep === 1) {
-      return editLabels.every((label) => !label.labelName || label.labelName.trim());
-    }
-    if (editStep === 2) {
-      return editDatasetIds.length > 0;
-    }
-    if (editStep === 3) {
-      return editGuidelines.every((guide) => guide.title?.trim());
-    }
-    if (editStep === 4) {
-      const hasAnnotator = editMembers.some(
-        (member) => member.userId && member.role === "ANNOTATOR",
-      );
-      const hasReviewer = editMembers.some(
-        (member) => member.userId && member.role === "REVIEWER",
-      );
-      return (
-        editMembers.length > 0 &&
-        editMembers.every((member) => member.userId && member.role) &&
-        hasAnnotator &&
-        hasReviewer
-      );
-    }
-    return true;
-  })();
-
-  const handleDeleteProject = async () => {
+  const handleDeleteProject = () => {
     setDeleting(true);
     dispatch(
       deleteProjectRequest({
         projectId,
         onSuccess: () => {
-          toast.success("Project deleted successfully");
+          toast.success("Project deleted successfully.");
           setDeleting(false);
           setOpenDeleteModal(false);
           navigate("/manager/projects", { replace: true });
         },
         onError: (message) => {
-          toast.error(message || "Unable to delete project");
+          toast.error(message || "Unable to delete project.");
           setDeleting(false);
           setOpenDeleteModal(false);
         },
@@ -290,433 +353,122 @@ function ManagerProjectsDetailPage() {
           <p className="text-sm text-slate-600">{project?.description || "-"}</p>
         </div>
         <div className="flex gap-3">
-          <button
-            onClick={handleOpenEditModal}
-            className="rounded-lg border border-indigo-200 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
-          >
-            Edit project
-          </button>
-          <button
-            onClick={() => setOpenDeleteModal(true)}
-            className="rounded-lg border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50"
-          >
-            Delete project
-          </button>
-          <button
-            onClick={() => navigate(-1)}
-            className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-indigo-200 hover:text-indigo-700"
-          >
-            {"<- Back"}
-          </button>
+          <button onClick={handleOpenEdit} className="rounded-lg border border-indigo-200 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50">Edit project</button>
+          <button onClick={() => setOpenDeleteModal(true)} className="rounded-lg border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">Delete project</button>
+          <button onClick={() => navigate(-1)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-indigo-200 hover:text-indigo-700">Back</button>
         </div>
       </div>
 
-      {detailError && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {detailError}
-        </div>
-      )}
-
-      {detailLoading && (
-        <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 text-sm text-slate-600 shadow-sm">
-          Loading data...
-        </div>
-      )}
+      {detailError && <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{detailError}</div>}
+      {detailLoading && <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 text-sm text-slate-600 shadow-sm">Loading project details...</div>}
 
       {!detailLoading && project && (
         <>
           <div className="grid gap-4 md:grid-cols-3">
             <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
-              <h4 className="text-sm font-semibold text-slate-800 mb-2">General Information</h4>
+              <h4 className="mb-2 text-sm font-semibold text-slate-800">General Information</h4>
               <div className="space-y-1 text-sm text-slate-700">
-                <div>
-                  <span className="font-semibold">Status: </span>
-                  <span
-                    className={`rounded-full border px-3 py-1 text-xs font-semibold ${statusColors[project.status] || "bg-slate-50 text-slate-700 border-slate-200"}`}
-                  >
-                    {project.status}
-                  </span>
-                </div>
-                <div>
-                  <span className="font-semibold">Manager: </span>
-                  {project.managerName || "-"}
-                </div>
-                <div>
-                  <span className="font-semibold">Time: </span>
-                  {formatDate(project.startDate)} - {formatDate(project.endDate)}
-                </div>
-                <div>
-                  <span className="font-semibold">Created at: </span>
-                  {formatDate(project.createdAt)}
-                </div>
+                <div><span className="font-semibold">Status: </span><span className={`rounded-full border px-3 py-1 text-xs font-semibold ${statusColors[project.status] || "bg-slate-50 text-slate-700 border-slate-200"}`}>{project.status}</span></div>
+                <div><span className="font-semibold">Manager: </span>{project.managerName || "-"}</div>
+                <div><span className="font-semibold">Time: </span>{formatDate(project.startDate)} - {formatDate(project.endDate)}</div>
+                <div><span className="font-semibold">Created at: </span>{formatDate(project.createdAt)}</div>
               </div>
             </div>
-
             <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
-              <h4 className="text-sm font-semibold text-slate-800 mb-2">Members</h4>
-              <div className="space-y-2 text-sm text-slate-700">
-                {project.members?.length ? (
-                  project.members.map((m) => (
-                    <div
-                      key={m.userId}
-                      className="flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2"
-                    >
-                      <div>
-                        <div className="font-semibold">{m.userName || m.username || `User #${m.userId}`}</div>
-                        <div className="text-xs text-slate-500">ID: {m.userId}</div>
-                      </div>
-                      <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
-                        {m.role}
-                      </span>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-xs text-slate-500">No members yet</p>
-                )}
-              </div>
+              <h4 className="mb-2 text-sm font-semibold text-slate-800">Members</h4>
+              <div className="space-y-2 text-sm text-slate-700">{project.members?.length ? project.members.map((m) => (<div key={m.userId} className="flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2"><div><div className="font-semibold">{m.userName || `User #${m.userId}`}</div><div className="text-xs text-slate-500">ID: {m.userId}</div></div><span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">{m.role}</span></div>)) : <p className="text-xs text-slate-500">No members yet.</p>}</div>
             </div>
-
             <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
-              <h4 className="text-sm font-semibold text-slate-800 mb-2">Guidelines</h4>
-              <div className="space-y-2 text-sm text-slate-700">
-                {guidelines.length ? (
-                  guidelines.map((g) => (
-                    <div key={g.id} className="border border-slate-100 rounded-lg px-3 py-2">
-                      <div className="font-semibold">{g.title}</div>
-                      <div
-                        className="text-xs text-slate-600 mt-1 line-clamp-3"
-                        dangerouslySetInnerHTML={{
-                          __html: DOMPurify.sanitize(g.contentMarkdown || "-"),
-                        }}
-                      />
-                      <button
-                        onClick={() => setSelectedGuideline(g)}
-                        className="mt-2 text-xs font-semibold text-indigo-700 hover:underline"
-                      >
-                        View full
-                      </button>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-xs text-slate-500">No guidelines yet</p>
-                )}
-              </div>
+              <h4 className="mb-2 text-sm font-semibold text-slate-800">Guidelines</h4>
+              {sectionErrors?.guidelines && <p className="mb-2 text-xs text-rose-600">{sectionErrors.guidelines}</p>}
+              <div className="space-y-2 text-sm text-slate-700">{guidelines.length ? guidelines.map((g) => (<div key={g.id} className="rounded-lg border border-slate-100 px-3 py-2"><div className="font-semibold">{g.title}</div><div className="mt-1 line-clamp-3 text-xs text-slate-600" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(g.contentMarkdown || "-") }} /><button onClick={() => setSelectedGuideline(g)} className="mt-2 text-xs font-semibold text-indigo-700 hover:underline">View full</button></div>)) : <p className="text-xs text-slate-500">No guidelines yet.</p>}</div>
             </div>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
             <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
-              <div className="flex items-center justify-between mb-2">
-                <h4 className="text-sm font-semibold text-slate-800">Label Schemas & Labels</h4>
-                <span className="text-xs text-slate-500">{schemas.length} schema</span>
-              </div>
-              <div className="space-y-2 text-sm text-slate-700">
-                {schemas.length ? (
-                  schemas.map((s) => (
-                    <div key={s.id} className="rounded-lg border border-slate-100 px-3 py-2">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <div className="font-semibold">{s.schemaName}</div>
-                          <div className="text-xs text-slate-500">{s.annotationType}</div>
-                        </div>
-                        <span className="text-[11px] text-slate-500">{labelsMap[s.id]?.length || 0} labels</span>
-                      </div>
-                      {labelsMap[s.id]?.length ? (
-                        <div className="mt-2 flex flex-wrap gap-2">
-                          {labelsMap[s.id].map((l) => (
-                            <span
-                              key={l.id}
-                              className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold"
-                            >
-                              {l.labelName}
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-slate-500 mt-1">No labels yet</p>
-                      )}
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-xs text-slate-500">No label schemas yet</p>
-                )}
-              </div>
+              <div className="mb-2 flex items-center justify-between"><h4 className="text-sm font-semibold text-slate-800">Label Schemas & Labels</h4><span className="text-xs text-slate-500">{schemas.length} schemas</span></div>
+              {sectionErrors?.labels && <p className="mb-2 text-xs text-rose-600">{sectionErrors.labels}</p>}
+              <div className="space-y-2 text-sm text-slate-700">{schemas.length ? schemas.map((s) => (<div key={s.id} className="rounded-lg border border-slate-100 px-3 py-2"><div className="flex items-center justify-between"><div><div className="font-semibold">{s.schemaName}</div><div className="text-xs text-slate-500">{s.annotationType}</div></div><span className="text-[11px] text-slate-500">{labelsMap[s.id]?.length || 0} labels</span></div>{labelsMap[s.id]?.length ? <div className="mt-2 flex flex-wrap gap-2">{labelsMap[s.id].map((l) => <span key={l.id} className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold">{l.labelName}</span>)}</div> : <p className="mt-1 text-xs text-slate-500">No labels yet.</p>}</div>)) : <p className="text-xs text-slate-500">No label schemas yet.</p>}</div>
             </div>
-
             <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
-              <div className="flex items-center justify-between mb-2">
-                <h4 className="text-sm font-semibold text-slate-800">Datasets</h4>
-                <span className="text-xs text-slate-500">{datasets.length} dataset</span>
-              </div>
-              <div className="space-y-3 text-sm text-slate-700">
-                {datasets.length ? (
-                  datasets.map((d) => (
-                    <div
-                      key={d.id}
-                      className="rounded-lg border border-slate-100 px-3 py-2 flex items-center justify-between"
-                    >
-                      <div>
-                        <div className="font-semibold">{d.name}</div>
-                        <div className="text-xs text-slate-500">{d.itemCount ?? 0} items</div>
-                      </div>
-                      <button
-                        onClick={() => setSelectedDataset(d)}
-                        className="text-xs font-semibold text-indigo-700 hover:underline"
-                      >
-                        View details
-                      </button>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-xs text-slate-500">No datasets yet</p>
-                )}
-              </div>
+              <div className="mb-2 flex items-center justify-between"><h4 className="text-sm font-semibold text-slate-800">Datasets</h4><span className="text-xs text-slate-500">{datasets.length} datasets</span></div>
+              {sectionErrors?.datasets && <p className="mb-2 text-xs text-rose-600">{sectionErrors.datasets}</p>}
+              <div className="space-y-3 text-sm text-slate-700">{datasets.length ? datasets.map((d) => (<div key={d.id} className="flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2"><div><div className="font-semibold">{d.name}</div><div className="text-xs text-slate-500">{d.itemCount ?? 0} items</div></div><button onClick={() => setSelectedDataset(d)} className="text-xs font-semibold text-indigo-700 hover:underline">View details</button></div>)) : <p className="text-xs text-slate-500">No datasets yet.</p>}</div>
             </div>
           </div>
         </>
       )}
 
-      {selectedDataset && (
-        <DatasetDetails
-          projectId={projectId}
-          dataset={selectedDataset}
-          onClose={() => setSelectedDataset(null)}
-        />
-      )}
+      {selectedDataset && <DatasetDetails projectId={projectId} dataset={selectedDataset} onClose={() => setSelectedDataset(null)} />}
 
       {openEditModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="w-full max-w-5xl rounded-xl border border-slate-200 bg-white shadow-lg">
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
               <h3 className="text-lg font-semibold text-slate-900">Update project</h3>
-              <button
-                onClick={() => setOpenEditModal(false)}
-                disabled={updating}
-                className="text-sm font-semibold text-slate-600 hover:text-slate-800 disabled:opacity-50"
-              >
-                Close
-              </button>
+              <button onClick={handleCloseEdit} disabled={updating} className="text-sm font-semibold text-slate-600 hover:text-slate-800 disabled:opacity-50">Close</button>
             </div>
             <div className="space-y-5 px-5 py-4">
-              <div className="flex flex-wrap items-center gap-2">
-                {editStepTitles.map((title, idx) => (
-                  <button
-                    key={title}
-                    onClick={() => setEditStep(idx)}
-                    className={`rounded-full border px-3 py-1 text-xs font-semibold ${
-                      editStep === idx
-                        ? "border-indigo-200 bg-indigo-50 text-indigo-700"
-                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
-                    }`}
-                  >
-                    {idx + 1}. {title}
-                  </button>
-                ))}
-              </div>
+              <div className="flex flex-wrap items-center gap-2">{editStepTitles.map((title, idx) => <button key={title} onClick={() => setEditStep(idx)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${editStep === idx ? "border-indigo-200 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}>{idx + 1}. {title}</button>)}</div>
 
               {editStep === 0 && (
                 <div className="grid gap-4 md:grid-cols-2">
                   <div className="flex flex-col gap-2 md:col-span-2">
-                    <label className="text-sm font-medium text-slate-700">
-                      Project name <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      value={editForm.name}
-                      onChange={(e) =>
-                        setEditForm((p) => ({ ...p, name: e.target.value }))
-                      }
-                      className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
-                      placeholder="Project name"
-                    />
+                    <label className="text-sm font-medium text-slate-700">Project name <span className="text-rose-500">*</span></label>
+                    <input value={editForm.name} onChange={(e) => setEditForm((p) => ({ ...p, name: e.target.value }))} className={`rounded-lg border px-3 py-2 text-sm focus:ring-2 focus:outline-none ${showEditStepErrors && editStepErrors?.name ? "border-rose-300 focus:ring-rose-300" : "border-slate-200 focus:ring-indigo-400"}`} />
+                    {showEditStepErrors && editStepErrors?.name && <p className="text-xs text-rose-600">{editStepErrors.name}</p>}
                   </div>
                   <div className="flex flex-col gap-2 md:col-span-2">
                     <label className="text-sm font-medium text-slate-700">Description</label>
-                    <textarea
-                      value={editForm.description}
-                      onChange={(e) =>
-                        setEditForm((p) => ({ ...p, description: e.target.value }))
-                      }
-                      rows={3}
-                      className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
-                      placeholder="Project description"
-                    />
+                    <textarea value={editForm.description} onChange={(e) => setEditForm((p) => ({ ...p, description: e.target.value }))} rows={3} className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none" />
                   </div>
-                  <div className="flex flex-col gap-2">
-                    <label className="text-sm font-medium text-slate-700">Status</label>
-                    <select
-                      value={editForm.status}
-                      onChange={(e) =>
-                        setEditForm((p) => ({ ...p, status: e.target.value }))
-                      }
-                      className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
-                    >
-                      <option value="DRAFT">DRAFT</option>
-                      <option value="ACTIVE">ACTIVE</option>
-                      <option value="ARCHIVED">ARCHIVED</option>
-                    </select>
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <label className="text-sm font-medium text-slate-700">Start date</label>
-                    <input
-                      type="datetime-local"
-                      value={editForm.startDate}
-                      onChange={(e) =>
-                        setEditForm((p) => ({ ...p, startDate: e.target.value }))
-                      }
-                      className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <label className="text-sm font-medium text-slate-700">End date</label>
-                    <input
-                      type="datetime-local"
-                      value={editForm.endDateTime}
-                      onChange={(e) =>
-                        setEditForm((p) => ({ ...p, endDateTime: e.target.value }))
-                      }
-                      className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
-                    />
-                  </div>
+                  <div className="flex flex-col gap-2"><label className="text-sm font-medium text-slate-700">Status</label><select value={editForm.status} onChange={(e) => setEditForm((p) => ({ ...p, status: e.target.value }))} className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"><option value="DRAFT">DRAFT</option><option value="ACTIVE">ACTIVE</option><option value="ARCHIVED">ARCHIVED</option></select></div>
+                  <div className="flex flex-col gap-2"><label className="text-sm font-medium text-slate-700">Start date</label><input type="datetime-local" value={editForm.startDate} onChange={(e) => setEditForm((p) => ({ ...p, startDate: e.target.value }))} className={`rounded-lg border px-3 py-2 text-sm focus:ring-2 focus:outline-none ${showEditStepErrors && editStepErrors?.startDate ? "border-rose-300 focus:ring-rose-300" : "border-slate-200 focus:ring-indigo-400"}`} />{showEditStepErrors && editStepErrors?.startDate && <p className="text-xs text-rose-600">{editStepErrors.startDate}</p>}</div>
+                  <div className="flex flex-col gap-2"><label className="text-sm font-medium text-slate-700">End date</label><input type="datetime-local" value={editForm.endDateTime} onChange={(e) => setEditForm((p) => ({ ...p, endDateTime: e.target.value }))} className={`rounded-lg border px-3 py-2 text-sm focus:ring-2 focus:outline-none ${showEditStepErrors && (editStepErrors?.endDateTime || editStepErrors?.dateRange) ? "border-rose-300 focus:ring-rose-300" : "border-slate-200 focus:ring-indigo-400"}`} />{showEditStepErrors && editStepErrors?.endDateTime && <p className="text-xs text-rose-600">{editStepErrors.endDateTime}</p>}{showEditStepErrors && editStepErrors?.dateRange && <p className="text-xs text-rose-600">{editStepErrors.dateRange}</p>}</div>
                 </div>
               )}
 
               {editStep === 1 && (
                 <div className="space-y-3">
-                  {schemas.length ? (
-                    schemas.map((schema) => {
-                      const schemaLabels = editLabels
-                        .map((label, idx) => ({ ...label, _index: idx }))
-                        .filter(
-                          (label) =>
-                            String(label.schemaId) === String(schema.id),
-                        );
-                      return (
-                        <div
-                          key={schema.id}
-                          className="space-y-3 rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3"
-                        >
-                          <div className="flex items-center justify-between">
-                            <div>
-                              <p className="text-sm font-semibold text-slate-800">
-                                {schema.schemaName}
-                              </p>
-                              <p className="text-xs text-slate-500">
-                                {schema.annotationType}
-                              </p>
-                            </div>
-                            <button
-                              onClick={() => addLabelForSchema(schema.id)}
-                              className="text-xs font-semibold text-indigo-700 hover:underline"
-                            >
-                              + Add label
-                            </button>
-                          </div>
-                          {schemaLabels.length ? (
-                            <div className="space-y-2">
-                              {schemaLabels.map((label) => (
-                                <div
-                                  key={label.id || `new-${label._index}`}
-                                  className="flex items-center gap-3"
-                                >
-                                  <input
-                                    value={label.labelName}
-                                    onChange={(e) =>
-                                      updateLabelName(label._index, e.target.value)
-                                    }
-                                    className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
-                                    placeholder="Label name"
-                                  />
-                                  {!label.id && (
-                                    <button
-                                      onClick={() => removeUnsavedLabel(label._index)}
-                                      className="text-xs font-semibold text-rose-600 hover:underline"
-                                    >
-                                      Delete
-                                    </button>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <p className="text-xs text-slate-500">
-                              No labels yet
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })
-                  ) : (
+                  {!schemas.length && (
                     <p className="rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3 text-sm text-slate-500">
-                      No label schema in this project, so labels cannot be updated here.
+                      No label schema found for this project.
                     </p>
                   )}
+                  {schemas.map((schema) => {
+                    const schemaLabels = editLabels.map((l, i) => ({ ...l, _index: i })).filter((l) => String(l.schemaId) === String(schema.id));
+                    return (
+                      <div key={schema.id} className="space-y-3 rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3">
+                        <div className="flex items-center justify-between">
+                          <div><p className="text-sm font-semibold text-slate-800">{schema.schemaName}</p><p className="text-xs text-slate-500">{schema.annotationType}</p></div>
+                          <button onClick={() => addLabelForSchema(schema.id)} className="text-xs font-semibold text-indigo-700 hover:underline">+ Add label</button>
+                        </div>
+                        {schemaLabels.map((label) => (
+                          <div key={label.id || `new-${label._index}`} className="flex items-center gap-3">
+                            <div className="flex-1">
+                              <input value={label.labelName} onChange={(e) => updateLabelName(label._index, e.target.value)} className={`w-full rounded-lg border px-3 py-2 text-sm focus:ring-2 focus:outline-none ${showEditStepErrors && (editStepErrors?.labelNames?.[label._index] || editStepErrors?.duplicateLabelNames?.[label._index]) ? "border-rose-300 focus:ring-rose-300" : "border-slate-200 focus:ring-indigo-400"}`} placeholder="Label name" />
+                              {showEditStepErrors && editStepErrors?.labelNames?.[label._index] && <p className="mt-1 text-xs text-rose-600">{editStepErrors.labelNames[label._index]}</p>}
+                              {showEditStepErrors && editStepErrors?.duplicateLabelNames?.[label._index] && <p className="mt-1 text-xs text-rose-600">{editStepErrors.duplicateLabelNames[label._index]}</p>}
+                            </div>
+                            {!label.id && <button onClick={() => removeUnsavedLabel(label._index)} className="text-xs font-semibold text-rose-600 hover:underline">Delete</button>}
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 
-              {editStep === 2 && (
-                <Step3Dataset
-                  availableDatasets={availableDatasets}
-                  selectedDatasetIds={editDatasetIds}
-                  setSelectedDatasetIds={setEditDatasetIds}
-                  loadingDatasets={wizardLoading}
-                  datasetError={wizardError}
-                />
-              )}
-
-              {editStep === 3 && (
-                <Step4Guideline
-                  guidelines={editGuidelines}
-                  setGuidelines={setEditGuidelines}
-                />
-              )}
-
-              {editStep === 4 && (
-                <Step5Members
-                  members={editMembers}
-                  setMembers={setEditMembers}
-                  assignableUsers={assignableUsers}
-                  loadingUsers={wizardLoading}
-                  userError={wizardError}
-                />
-              )}
+              {editStep === 2 && <Step3Dataset availableDatasets={availableDatasets} selectedDatasetIds={editDatasetIds} setSelectedDatasetIds={setEditDatasetIds} loadingDatasets={wizardLoading} datasetError={wizardError} errors={editStepErrors} showErrors={showEditStepErrors} />}
+              {editStep === 3 && <Step4Guideline guidelines={editGuidelines} setGuidelines={setEditGuidelines} errors={editStepErrors} showErrors={showEditStepErrors} />}
+              {editStep === 4 && <Step5Members members={editMembers} setMembers={setEditMembers} assignableUsers={assignableUsers} loadingUsers={wizardLoading} userError={wizardError} errors={editStepErrors} showErrors={showEditStepErrors} />}
             </div>
             <div className="flex justify-end gap-3 border-t border-slate-100 px-5 py-3">
-              <button
-                onClick={() => setOpenEditModal(false)}
-                disabled={updating}
-                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              {editStep > 0 && (
-                <button
-                  onClick={() => setEditStep((prev) => Math.max(prev - 1, 0))}
-                  disabled={updating}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-indigo-200 hover:text-indigo-700 disabled:opacity-50"
-                >
-                  Back
-                </button>
-              )}
-              {editStep < editStepTitles.length - 1 && (
-                <button
-                  onClick={() =>
-                    setEditStep((prev) =>
-                      Math.min(prev + 1, editStepTitles.length - 1),
-                    )
-                  }
-                  disabled={!canGoNext || updating}
-                  className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
-                >
-                  Next
-                </button>
-              )}
-              <button
-                onClick={handleUpdateProject}
-                disabled={updating || !canGoNext}
-                className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-              >
-                {updating ? "Saving..." : "Save changes"}
-              </button>
+              <button onClick={handleCloseEdit} disabled={updating} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50">Cancel</button>
+              {editStep > 0 && <button onClick={() => setEditStep((s) => Math.max(s - 1, 0))} disabled={updating} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-indigo-200 hover:text-indigo-700 disabled:opacity-50">Back</button>}
+              {editStep < editStepTitles.length - 1 && <button onClick={() => { if (!canGoNext) { setShowEditStepErrors(true); return; } setEditStep((s) => Math.min(s + 1, editStepTitles.length - 1)); }} disabled={updating} className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50">Next</button>}
+              <button onClick={handleSaveProject} disabled={updating} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">{updating ? "Saving..." : "Save changes"}</button>
             </div>
           </div>
         </div>
@@ -726,58 +478,23 @@ function ManagerProjectsDetailPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="w-full max-w-3xl rounded-xl border border-slate-200 bg-white shadow-lg">
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-              <h3 className="text-lg font-semibold text-slate-900">
-                {selectedGuideline.title || "Guideline"}
-              </h3>
-              <button
-                onClick={() => setSelectedGuideline(null)}
-                className="text-sm font-semibold text-slate-600 hover:text-slate-800"
-              >
-                Close
-              </button>
+              <h3 className="text-lg font-semibold text-slate-900">{selectedGuideline.title || "Guideline"}</h3>
+              <button onClick={() => setSelectedGuideline(null)} className="text-sm font-semibold text-slate-600 hover:text-slate-800">Close</button>
             </div>
-            <div className="max-h-[70vh] overflow-y-auto px-5 py-4">
-              <div
-                className="prose prose-sm max-w-none text-slate-700"
-                dangerouslySetInnerHTML={{
-                  __html: DOMPurify.sanitize(selectedGuideline.contentMarkdown || "-"),
-                }}
-              />
-            </div>
-            <div className="flex justify-end border-t border-slate-100 px-5 py-3">
-              <button
-                onClick={() => setSelectedGuideline(null)}
-                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300"
-              >
-                Close
-              </button>
-            </div>
+            <div className="max-h-[70vh] overflow-y-auto px-5 py-4"><div className="prose prose-sm max-w-none text-slate-700" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(selectedGuideline.contentMarkdown || "-") }} /></div>
+            <div className="flex justify-end border-t border-slate-100 px-5 py-3"><button onClick={() => setSelectedGuideline(null)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300">Close</button></div>
           </div>
         </div>
       )}
 
       {openDeleteModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-          <div className="w-full max-w-md rounded-xl bg-white border border-slate-200 shadow-lg p-5">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-lg">
             <h3 className="text-lg font-semibold text-slate-900">Confirm project deletion</h3>
-            <p className="mt-2 text-sm text-slate-600">
-              Are you sure you want to delete project <span className="font-semibold">{project?.name}</span>?
-            </p>
+            <p className="mt-2 text-sm text-slate-600">Are you sure you want to delete project <span className="font-semibold">{project?.name}</span>?</p>
             <div className="mt-5 flex justify-end gap-3">
-              <button
-                onClick={() => setOpenDeleteModal(false)}
-                disabled={deleting}
-                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDeleteProject}
-                disabled={deleting}
-                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-              >
-                {deleting ? "Deleting..." : "Delete"}
-              </button>
+              <button onClick={() => setOpenDeleteModal(false)} disabled={deleting} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50">Cancel</button>
+              <button onClick={handleDeleteProject} disabled={deleting} className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50">{deleting ? "Deleting..." : "Delete"}</button>
             </div>
           </div>
         </div>
@@ -787,5 +504,3 @@ function ManagerProjectsDetailPage() {
 }
 
 export default ManagerProjectsDetailPage;
-
-

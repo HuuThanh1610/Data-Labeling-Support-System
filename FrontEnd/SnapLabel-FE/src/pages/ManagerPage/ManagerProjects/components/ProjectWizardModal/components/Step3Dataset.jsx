@@ -1,4 +1,4 @@
-﻿import React from "react";
+import React, { useMemo, useState } from "react";
 
 const Step3Dataset = ({
   availableDatasets,
@@ -6,7 +6,11 @@ const Step3Dataset = ({
   setSelectedDatasetIds,
   loadingDatasets,
   datasetError,
+  errors,
+  showErrors = false,
 }) => {
+  const [searchTerm, setSearchTerm] = useState("");
+
   const toggleDataset = (id) => {
     const key = String(id);
     setSelectedDatasetIds((prev) =>
@@ -14,13 +18,38 @@ const Step3Dataset = ({
     );
   };
 
+  const filteredDatasets = useMemo(() => {
+    const keyword = searchTerm.trim().toLowerCase();
+    if (!keyword) return availableDatasets;
+    return availableDatasets.filter((dataset) => {
+      const name = (dataset.name || "").toLowerCase();
+      const itemCount = String(dataset.itemCount ?? 0);
+      return name.includes(keyword) || itemCount.includes(keyword);
+    });
+  }, [availableDatasets, searchTerm]);
+
   return (
     <div className="space-y-4">
       <div>
         <h4 className="text-sm font-semibold text-slate-800">Select Available Datasets</h4>
         <p className="mt-1 text-xs text-slate-500">
-          Datasets are created separately in `Manager / Datasets` and can be attached to multiple projects.
+          Datasets are managed separately in `Manager / Datasets` and can be attached to multiple projects.
         </p>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="flex flex-col gap-1">
+          <label className="text-xs text-slate-600">Search dataset</label>
+          <input
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search by name or item count"
+            className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
+          />
+        </div>
+        <div className="flex items-end text-xs text-slate-600">
+          Showing {filteredDatasets.length} / {availableDatasets.length} datasets
+        </div>
       </div>
 
       <div className="divide-y divide-slate-100 rounded-xl border border-slate-100 bg-white">
@@ -40,7 +69,7 @@ const Step3Dataset = ({
 
         {!loadingDatasets &&
           !datasetError &&
-          availableDatasets.map((dataset) => {
+          filteredDatasets.map((dataset) => {
             const checked = selectedDatasetIds.includes(String(dataset.id));
             return (
               <label
@@ -60,6 +89,15 @@ const Step3Dataset = ({
               </label>
             );
           })}
+
+        {!loadingDatasets &&
+          !datasetError &&
+          availableDatasets.length > 0 &&
+          filteredDatasets.length === 0 && (
+            <div className="px-4 py-3 text-sm text-slate-500">
+              No datasets match your search.
+            </div>
+          )}
       </div>
 
       <div className="text-xs text-slate-600">
@@ -67,12 +105,12 @@ const Step3Dataset = ({
         <span className="font-semibold text-slate-900">{selectedDatasetIds.length}</span>{" "}
         datasets.
       </div>
+
+      {showErrors && errors?.selectedDatasetIds && (
+        <p className="text-xs text-rose-600">{errors.selectedDatasetIds}</p>
+      )}
     </div>
   );
 };
 
 export default Step3Dataset;
-
-
-
-
