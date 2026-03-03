@@ -36,40 +36,40 @@ function AnnotatorDashboardPage() {
 
     setTaskStatusData([
       {
-        name: "Hoàn thành",
+        name: "Completed",
         value: completed,
         percent: Math.round((completed / total) * 100),
       },
       {
-        name: "Đang làm",
+        name: "In progress",
         value: inProgress,
         percent: Math.round((inProgress / total) * 100),
       },
       {
-        name: "Chờ xử lý",
+        name: "Pending",
         value: pending,
         percent: Math.round((pending / total) * 100),
       },
     ]);
 
     setWeeklyData([
-      { day: "T2", images: 45 },
-      { day: "T3", images: 72 },
-      { day: "T4", images: 38 },
-      { day: "T5", images: 95 },
-      { day: "T6", images: 61 },
-      { day: "T7", images: 23 },
-      { day: "CN", images: 10 },
+      { day: "Mon", images: 45 },
+      { day: "Tue", images: 72 },
+      { day: "Wed", images: 38 },
+      { day: "Thu", images: 95 },
+      { day: "Fri", images: 61 },
+      { day: "Sat", images: 23 },
+      { day: "Sun", images: 10 },
     ]);
 
     setMonthlyData([
-      { month: "Th8", completed: 5, total: 8 },
-      { month: "Th9", completed: 8, total: 12 },
-      { month: "Th10", completed: 11, total: 15 },
-      { month: "Th11", completed: 9, total: 14 },
-      { month: "Th12", completed: 14, total: 18 },
-      { month: "Th1", completed: 16, total: 20 },
-      { month: "Th2", completed: 18, total: 28 },
+      { month: "Aug", completed: 5, total: 8 },
+      { month: "Sep", completed: 8, total: 12 },
+      { month: "Oct", completed: 11, total: 15 },
+      { month: "Nov", completed: 9, total: 14 },
+      { month: "Dec", completed: 14, total: 18 },
+      { month: "Jan", completed: 16, total: 20 },
+      { month: "Feb", completed: 18, total: 28 },
     ]);
   }, []);
 
@@ -79,36 +79,36 @@ function AnnotatorDashboardPage() {
       <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-100">
         <h1 className="text-2xl font-bold text-slate-800 mb-2">Dashboard</h1>
         <p className="text-slate-600">
-          Chào mừng trở lại! Đây là tổng quan công việc của bạn.
+          Welcome back! Here is an overview of your workload.
         </p>
       </div>
 
       {/* Stat Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatCard
-          title="Tổng số task"
+          title="Total tasks"
           value={stats.totalTasks}
           icon="📋"
           color="blue"
         />
         <StatCard
-          title="Đã hoàn thành"
+          title="Completed"
           value={stats.completedTasks}
-          subValue={`${Math.round((stats.completedTasks / (stats.totalTasks || 1)) * 100)}% tổng task`}
+          subValue={`${Math.round((stats.completedTasks / (stats.totalTasks || 1)) * 100)}% of total tasks`}
           icon="✅"
           color="green"
         />
         <StatCard
-          title="Ảnh đã gán nhãn"
+          title="Labeled images"
           value={stats.totalAnnotated.toLocaleString()}
-          subValue="Tổng cộng"
+          subValue="Total"
           icon="🖼️"
           color="orange"
         />
         <StatCard
-          title="Tỉ lệ chính xác"
+          title="Accuracy rate"
           value={`${stats.accuracyRate}%`}
-          subValue="Trung bình"
+          subValue="Medium"
           icon="🎯"
           color="purple"
         />
@@ -118,25 +118,25 @@ function AnnotatorDashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <DoughnutChart
           data={taskStatusData}
-          title="Phân bố trạng thái task"
-          subtitle="Tỉ lệ các task theo trạng thái hiện tại"
+          title="Task status distribution"
+          subtitle="Current percentage by task status"
           colors={["#10b981", "#3b82f6", "#f59e0b"]}
           paddingAngle={3}
         />
         <WeeklyBarChart
           data={weeklyData}
-          subtitle="Số ảnh đã gán nhãn trong 7 ngày qua"
+          subtitle="Labeled images in the last 7 days"
           dataKey="images"
           barColor="#3b82f6"
-          tooltipFormatter={(v) => [`${v} ảnh`, "Gán nhãn"]}
+          tooltipFormatter={(v) => [`${v} images`, "Labeled"]}
         />
       </div>
 
       {/* Charts Row 2 */}
       <MonthlyAreaChart
         data={monthlyData}
-        title="Tiến độ hoàn thành theo tháng"
-        subtitle="So sánh số task được giao và số task đã hoàn thành qua từng tháng"
+        title="Monthly completion progress"
+        subtitle="Compare assigned and completed tasks by month"
         tooltipUnit="task"
         areas={[
           {
@@ -146,7 +146,7 @@ function AnnotatorDashboardPage() {
             gradientColor: "#94a3b8",
             gradientOpacity: 0.3,
             hasDot: false,
-            label: "Được giao",
+            label: "Assigned",
           },
           {
             dataKey: "completed",
@@ -155,7 +155,7 @@ function AnnotatorDashboardPage() {
             gradientColor: "#10b981",
             gradientOpacity: 0.35,
             hasDot: true,
-            label: "Hoàn thành",
+            label: "Completed",
           },
         ]}
       />
@@ -164,3 +164,4 @@ function AnnotatorDashboardPage() {
 }
 
 export default AnnotatorDashboardPage;
+

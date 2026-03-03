@@ -1,10 +1,55 @@
-import { call, put, takeLatest } from "redux-saga/effects";
+﻿import { call, put, takeLatest } from "redux-saga/effects";
 import {
+  createIndependentDatasetRequest,
+  deleteIndependentDatasetRequest,
+  deleteProjectRequest,
+  fetchAllDatasetsFailure,
+  fetchAllDatasetsRequest,
+  fetchAllDatasetsSuccess,
+  fetchDatasetFilesFailure,
+  fetchDatasetFilesRequest,
+  fetchDatasetFilesSuccess,
+  fetchProjectDatasetFilesFailure,
+  fetchProjectDatasetFilesRequest,
+  fetchProjectDatasetFilesSuccess,
+  fetchProjectDetailFailure,
+  fetchProjectDetailRequest,
+  fetchProjectDetailSuccess,
   fetchProjectsFailure,
   fetchProjectsRequest,
   fetchProjectsSuccess,
+  fetchWizardBootstrapFailure,
+  fetchWizardBootstrapRequest,
+  fetchWizardBootstrapSuccess,
+  replaceIndependentDatasetFilesRequest,
+  submitProjectWizardRequest,
+  updateIndependentDatasetRequest,
+  uploadFilesToIndependentDatasetRequest,
 } from "./projectSlice";
-import { fetchProjects } from "./projectAPI";
+import {
+  attachDatasetToProject,
+  createGuideline,
+  createIndependentDataset,
+  createLabel,
+  createLabelSchema,
+  createProject,
+  deleteIndependentDataset,
+  deleteProject,
+  fetchAllDatasets,
+  fetchAssignableUsers,
+  fetchDatasetFiles,
+  fetchDatasetsByProject,
+  fetchGuidelinesByProject,
+  fetchIndependentDatasets,
+  fetchLabelsBySchema,
+  fetchLabelSchemasByProject,
+  fetchProjectById,
+  fetchProjectDatasetFiles,
+  fetchProjects,
+  replaceIndependentDatasetFiles,
+  updateIndependentDataset,
+  uploadFilesToIndependentDataset,
+} from "./projectAPI";
 import { toast } from "react-toastify";
 
 function* fetchProjectsSaga() {
@@ -15,12 +60,305 @@ function* fetchProjectsSaga() {
     const message =
       error.response?.data?.message ||
       error.message ||
-      "Lỗi tải danh sách dự án";
+      "Failed to load project list";
     yield put(fetchProjectsFailure(message));
     toast.error(message);
   }
 }
 
+function* deleteProjectSaga(action) {
+  const { projectId, onSuccess, onError } = action.payload || {};
+  try {
+    yield call(deleteProject, projectId);
+    if (onSuccess) onSuccess();
+  } catch (error) {
+    const message =
+      error.response?.data?.message || error.message || "Unable to delete project";
+    if (onError) onError(message);
+  }
+}
+
+function* fetchAllDatasetsSaga(action) {
+  try {
+    const data = yield call(fetchAllDatasets);
+    yield put(fetchAllDatasetsSuccess(data));
+    if (action.payload?.onSuccess) action.payload.onSuccess(data);
+  } catch (error) {
+    const message =
+      error.response?.data?.message ||
+      error.message ||
+      "Failed to load dataset list";
+    yield put(fetchAllDatasetsFailure(message));
+    if (action.payload?.onError) action.payload.onError(message);
+  }
+}
+
+function* createIndependentDatasetSaga(action) {
+  const { formData, onSuccess, onError } = action.payload || {};
+  try {
+    yield call(createIndependentDataset, formData);
+    const data = yield call(fetchAllDatasets);
+    yield put(fetchAllDatasetsSuccess(data));
+    if (onSuccess) onSuccess();
+  } catch (error) {
+    const message =
+      error.response?.data?.message || error.message || "Failed to create dataset";
+    if (onError) onError(message);
+  }
+}
+
+function* updateIndependentDatasetSaga(action) {
+  const { datasetId, payload, onSuccess, onError } = action.payload || {};
+  try {
+    yield call(updateIndependentDataset, datasetId, payload);
+    const data = yield call(fetchAllDatasets);
+    yield put(fetchAllDatasetsSuccess(data));
+    if (onSuccess) onSuccess();
+  } catch (error) {
+    const message =
+      error.response?.data?.message || error.message || "Failed to update dataset";
+    if (onError) onError(message);
+  }
+}
+
+function* deleteIndependentDatasetSaga(action) {
+  const { datasetId, onSuccess, onError } = action.payload || {};
+  try {
+    yield call(deleteIndependentDataset, datasetId);
+    const data = yield call(fetchAllDatasets);
+    yield put(fetchAllDatasetsSuccess(data));
+    if (onSuccess) onSuccess();
+  } catch (error) {
+    const message =
+      error.response?.data?.message || error.message || "Failed to delete dataset";
+    if (onError) onError(message);
+  }
+}
+
+function* fetchDatasetFilesSaga(action) {
+  const { datasetId, onSuccess, onError } = action.payload || {};
+  try {
+    const data = yield call(fetchDatasetFiles, datasetId);
+    yield put(fetchDatasetFilesSuccess(data));
+    if (onSuccess) onSuccess(data);
+  } catch (error) {
+    const message =
+      error.response?.data?.message ||
+      error.message ||
+      "Failed to load dataset files";
+    yield put(fetchDatasetFilesFailure(message));
+    if (onError) onError(message);
+  }
+}
+
+function* uploadFilesToIndependentDatasetSaga(action) {
+  const { datasetId, formData, onSuccess, onError } = action.payload || {};
+  try {
+    yield call(uploadFilesToIndependentDataset, datasetId, formData);
+    const datasets = yield call(fetchAllDatasets);
+    yield put(fetchAllDatasetsSuccess(datasets));
+    const files = yield call(fetchDatasetFiles, datasetId);
+    yield put(fetchDatasetFilesSuccess(files));
+    if (onSuccess) onSuccess();
+  } catch (error) {
+    const message =
+      error.response?.data?.message ||
+      error.message ||
+      "Failed to process dataset files";
+    if (onError) onError(message);
+  }
+}
+
+function* replaceIndependentDatasetFilesSaga(action) {
+  const { datasetId, formData, onSuccess, onError } = action.payload || {};
+  try {
+    yield call(replaceIndependentDatasetFiles, datasetId, formData);
+    const datasets = yield call(fetchAllDatasets);
+    yield put(fetchAllDatasetsSuccess(datasets));
+    const files = yield call(fetchDatasetFiles, datasetId);
+    yield put(fetchDatasetFilesSuccess(files));
+    if (onSuccess) onSuccess();
+  } catch (error) {
+    const message =
+      error.response?.data?.message ||
+      error.message ||
+      "Failed to process dataset files";
+    if (onError) onError(message);
+  }
+}
+
+function* fetchProjectDetailSaga(action) {
+  const { projectId, onSuccess, onError } = action.payload || {};
+  try {
+    const [project, datasets, schemas, guidelines] = yield call(() =>
+      Promise.all([
+        fetchProjectById(projectId),
+        fetchDatasetsByProject(projectId),
+        fetchLabelSchemasByProject(projectId),
+        fetchGuidelinesByProject(projectId),
+      ]),
+    );
+
+    let labelsMap = {};
+    if (schemas?.length) {
+      const labelResults = yield call(() =>
+        Promise.all(
+          schemas.map(async (schema) => ({
+            schemaId: schema.id,
+            labels: await fetchLabelsBySchema(schema.id),
+          })),
+        ),
+      );
+      labelsMap = {};
+      labelResults.forEach((item) => {
+        labelsMap[item.schemaId] = item.labels || [];
+      });
+    }
+
+    const detailData = {
+      project,
+      datasets: datasets || [],
+      schemas: schemas || [],
+      labelsMap,
+      guidelines: guidelines || [],
+    };
+    yield put(fetchProjectDetailSuccess(detailData));
+    if (onSuccess) onSuccess(detailData);
+  } catch (error) {
+    const message =
+      error.response?.data?.message ||
+      error.message ||
+      "Failed to load project details";
+    yield put(fetchProjectDetailFailure(message));
+    if (onError) onError(message);
+  }
+}
+
+function* fetchProjectDatasetFilesSaga(action) {
+  const { projectId, datasetId, onSuccess, onError } = action.payload || {};
+  try {
+    const data = yield call(fetchProjectDatasetFiles, projectId, datasetId);
+    yield put(fetchProjectDatasetFilesSuccess(data));
+    if (onSuccess) onSuccess(data);
+  } catch (error) {
+    const message =
+      error.response?.data?.message ||
+      error.message ||
+      "Failed to load file list";
+    yield put(fetchProjectDatasetFilesFailure(message));
+    if (onError) onError(message);
+  }
+}
+
+function* fetchWizardBootstrapSaga(action) {
+  try {
+    const [assignableUsers, independentDatasets] = yield call(() =>
+      Promise.all([fetchAssignableUsers(), fetchIndependentDatasets()]),
+    );
+    const payload = {
+      assignableUsers: assignableUsers || [],
+      independentDatasets: independentDatasets || [],
+    };
+    yield put(fetchWizardBootstrapSuccess(payload));
+    if (action.payload?.onSuccess) action.payload.onSuccess(payload);
+  } catch (error) {
+    const message =
+      error.response?.data?.message ||
+      error.message ||
+      "Failed to load wizard data";
+    yield put(fetchWizardBootstrapFailure(message));
+    if (action.payload?.onError) action.payload.onError(message);
+  }
+}
+
+function* submitProjectWizardSaga(action) {
+  const { payload, onSuccess, onError } = action.payload || {};
+  try {
+    const {
+      projectPayload,
+      selectedDatasetIds,
+      labelSchema,
+      labels,
+      guidelines,
+    } = payload;
+
+    const project = yield call(createProject, projectPayload);
+    const projectId = project?.id;
+    if (!projectId) throw new Error("Unable to get projectId");
+
+    if (selectedDatasetIds?.length) {
+      yield call(() =>
+        Promise.all(
+          selectedDatasetIds.map((datasetId) =>
+            attachDatasetToProject(Number(datasetId), projectId),
+          ),
+        ),
+      );
+    }
+
+    let schemaId = null;
+    if (labelSchema?.schemaName) {
+      const schema = yield call(createLabelSchema, projectId, labelSchema);
+      schemaId = schema?.id;
+    }
+
+    if (schemaId) {
+      yield call(() =>
+        Promise.all(
+          (labels || [])
+            .filter((label) => label.labelName)
+            .map((label) => createLabel(schemaId, label)),
+        ),
+      );
+    }
+
+    const guideCalls = (guidelines || [])
+      .filter((guide) => guide.title)
+      .map((guide) => createGuideline(projectId, guide));
+    if (guideCalls.length) {
+      yield call(() => Promise.all(guideCalls));
+    }
+
+    const latestProjects = yield call(fetchProjects);
+    yield put(fetchProjectsSuccess(latestProjects));
+    if (onSuccess) onSuccess(project);
+  } catch (error) {
+    const message =
+      error.response?.data?.message || error.message || "Failed to create project";
+    if (onError) onError(message);
+  }
+}
+
 export function* watchProject() {
   yield takeLatest(fetchProjectsRequest.type, fetchProjectsSaga);
+  yield takeLatest(deleteProjectRequest.type, deleteProjectSaga);
+  yield takeLatest(fetchAllDatasetsRequest.type, fetchAllDatasetsSaga);
+  yield takeLatest(
+    createIndependentDatasetRequest.type,
+    createIndependentDatasetSaga,
+  );
+  yield takeLatest(
+    updateIndependentDatasetRequest.type,
+    updateIndependentDatasetSaga,
+  );
+  yield takeLatest(
+    deleteIndependentDatasetRequest.type,
+    deleteIndependentDatasetSaga,
+  );
+  yield takeLatest(fetchDatasetFilesRequest.type, fetchDatasetFilesSaga);
+  yield takeLatest(
+    uploadFilesToIndependentDatasetRequest.type,
+    uploadFilesToIndependentDatasetSaga,
+  );
+  yield takeLatest(
+    replaceIndependentDatasetFilesRequest.type,
+    replaceIndependentDatasetFilesSaga,
+  );
+  yield takeLatest(fetchProjectDetailRequest.type, fetchProjectDetailSaga);
+  yield takeLatest(
+    fetchProjectDatasetFilesRequest.type,
+    fetchProjectDatasetFilesSaga,
+  );
+  yield takeLatest(fetchWizardBootstrapRequest.type, fetchWizardBootstrapSaga);
+  yield takeLatest(submitProjectWizardRequest.type, submitProjectWizardSaga);
 }

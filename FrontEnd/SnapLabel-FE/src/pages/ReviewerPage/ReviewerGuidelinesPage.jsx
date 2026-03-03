@@ -3,84 +3,84 @@ import React from "react";
 const guidelines = [
   {
     id: 1,
-    title: "Quy tắc review tổng quát",
+    title: "General Review Rules",
     version: "1.0",
     lastUpdated: "2026-02-20",
-    content: `# Quy tắc review tổng quát
+    content: `# General Review Rules
 
-## Mục tiêu
-Đảm bảo chất lượng dữ liệu annotation trước khi đưa vào training model.
+## Objective
+Ensure annotation quality before data is used for model training.
 
-## Nguyên tắc cơ bản
-1. **Khách quan**: Đánh giá dựa trên guidelines, không dựa trên cảm tính cá nhân
-2. **Nhất quán**: Áp dụng cùng tiêu chuẩn cho tất cả annotation
-3. **Rõ ràng**: Nếu từ chối, phải ghi nhận xét cụ thể để annotator hiểu và sửa
+## Core Principles
+1. **Objectivity**: Evaluate based on guidelines, not personal preference.
+2. **Consistency**: Apply the same standards to all annotations.
+3. **Clarity**: If rejecting, provide specific feedback for annotators.
 
-## Khi nào Duyệt (Approve)
-- Label được chọn đúng theo guidelines
-- Bounding box bao phủ đúng đối tượng cần annotate
-- Độ chính xác đạt yêu cầu (sai số bounding box < 10px)
-- Không bỏ sót đối tượng quan trọng
+## When to Approve
+- Labels match the project guideline.
+- Bounding boxes correctly cover the target object.
+- Accuracy meets quality requirements.
+- Important objects are not missed.
 
-## Khi nào Từ chối (Reject)
-- Label sai hoặc không phù hợp
-- Bounding box quá lệch, quá rộng hoặc quá hẹp so với đối tượng
-- Thiếu annotation trên đối tượng rõ ràng trong ảnh
-- Annotation trên vùng sai (background thay vì foreground)
+## When to Reject
+- Labels are incorrect or unsuitable.
+- Bounding boxes are significantly misaligned or mis-sized.
+- Important annotation is missing.
+- Annotation is placed on the wrong region.
 
-## Lưu ý
-- Luôn xem xét toàn bộ hình ảnh trước khi ra quyết định
-- Với trường hợp khó, ưu tiên Reject kèm giải thích để annotator xem lại
-- Không từ chối vì lý do chủ quan`,
+## Notes
+- Review the full image before making a decision.
+- For difficult cases, prefer reject with clear explanation.
+- Avoid subjective rejection reasons.`,
   },
   {
     id: 2,
-    title: "Tiêu chuẩn review Bounding Box",
+    title: "Bounding Box Review Standards",
     version: "1.1",
     lastUpdated: "2026-02-24",
-    content: `# Tiêu chuẩn review Bounding Box
+    content: `# Bounding Box Review Standards
 
-## Độ chính xác yêu cầu
-- Box phải bao quanh toàn bộ đối tượng, bao gồm cả phần bị che khuất một phần
-- Padding tối đa cho phép: 10px mỗi chiều
-- Không chấp nhận box cắt mất phần đầu hoặc chân của đối tượng
+## Required Precision
+- The box must cover the full object, including partially occluded regions.
+- Maximum allowed padding: 10px per side.
+- Do not accept boxes that cut off major object parts.
 
-## Các lỗi thường gặp
+## Common Errors
 
-### Lỗi nghiêm trọng (Reject ngay)
-- Box không bao phủ đối tượng chính
-- Label sai hoàn toàn
-- Bỏ sót đối tượng quan trọng (> 50px trong ảnh)
+### Critical Errors (Reject)
+- Box does not cover the primary object.
+- Completely wrong label.
+- Missing important object (> 50px in image).
 
-### Lỗi nhẹ (Có thể Approve nếu tổng thể OK)
-- Box hơi rộng thêm 10-20px
-- Thiếu annotation đối tượng nhỏ (< 20px)
+### Minor Errors (May Approve)
+- Slightly oversized box (10-20px margin).
+- Missing tiny object (< 20px).
 
-## Trường hợp đặc biệt
-- Đối tượng bị che > 80%: Có thể bỏ qua, không bắt buộc annotate
-- Nhiều đối tượng cùng loại: Phải annotate tất cả
-- Đối tượng ở rìa ảnh: Box có thể cắt ở viền ảnh, chấp nhận được`,
+## Special Cases
+- Object >80% occluded: may be skipped.
+- Multiple same-type objects: all should be annotated.
+- Object on image edge: edge-clipped boxes are acceptable.`,
   },
   {
     id: 3,
-    title: "Tiêu chuẩn review Classification",
+    title: "Classification Review Standards",
     version: "1.0",
     lastUpdated: "2026-02-22",
-    content: `# Tiêu chuẩn review Classification
+    content: `# Classification Review Standards
 
-## Nguyên tắc
-- Label phải phản ánh đúng nội dung chính của ảnh
-- Multi-label: Chấp nhận nếu tất cả label đều hợp lệ
+## Principles
+- Label must reflect the main content of the image.
+- Multi-label is valid only if all selected labels are appropriate.
 
-## Kiểm tra độ chính xác
-1. Xác nhận label chính xác và đầy đủ
-2. Với ảnh có nhiều đối tượng: Đảm bảo tất cả đối tượng quan trọng được label
-3. Không chấp nhận label "Other" nếu có thể xác định rõ hơn
+## Accuracy Checklist
+1. Confirm labels are accurate and complete.
+2. For multi-object images, ensure all important objects are labeled.
+3. Avoid using "Other" when a more specific label is possible.
 
-## Ví dụ cụ thể
-- Ảnh chứa cả chó và mèo: Cần có cả label "Dog" và "Cat"
-- Ảnh mờ không rõ: Chấp nhận label "Unclear", không Reject
-- Ảnh có đối tượng phụ: Không bắt buộc label tất cả, chỉ cần đối tượng chính`,
+## Examples
+- Image with both dog and cat: should include both labels.
+- Unclear blurry image: "Unclear" can be acceptable.
+- Secondary objects: labeling only primary object may be enough depending on guideline.`,
   },
 ];
 
@@ -90,8 +90,8 @@ function ReviewerGuidelinesPage() {
       <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-100">
         <h1 className="text-2xl font-bold text-slate-800 mb-1">Guidelines</h1>
         <p className="text-slate-500 text-sm">
-          Hướng dẫn tiêu chuẩn review annotation. Vui lòng đọc kỹ trước khi bắt
-          đầu.
+          Review standards for annotation tasks. Please read carefully before
+          starting.
         </p>
       </div>
 

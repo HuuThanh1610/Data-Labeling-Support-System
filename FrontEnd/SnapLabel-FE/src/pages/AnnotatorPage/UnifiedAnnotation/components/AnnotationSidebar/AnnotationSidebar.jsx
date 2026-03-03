@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 import BoundingBoxPanel from "./components/BoundingBoxPanel";
 
 /**
@@ -25,19 +25,19 @@ function AnnotationSidebar({
       {/* Type picker */}
       <div className="border-b border-gray-200 p-4">
         <h3 className="text-lg font-medium text-gray-900 mb-4">
-          Chọn kiểu gán nhãn
+          Choose annotation type
         </h3>
         <div className="space-y-2">
           {[
             {
               value: "classification",
-              label: "Phân loại ảnh",
-              desc: "Gán nhãn cho toàn bộ ảnh",
+              label: "Image classification",
+              desc: "Assign labels to the whole image",
             },
             {
               value: "bounding_box",
-              label: "Phát hiện đối tượng",
-              desc: "Vẽ khung bao quanh đối tượng trong ảnh",
+              label: "Object detection",
+              desc: "Draw boxes around objects in the image",
             },
           ].map(({ value, label, desc }) => (
             <label
@@ -67,7 +67,7 @@ function AnnotationSidebar({
       {/* Classification label panel */}
       {annotationType === "classification" && (
         <div className="flex-1 p-4 overflow-auto">
-          <h3 className="text-lg font-medium text-gray-900 mb-4">Chọn nhãn</h3>
+          <h3 className="text-lg font-medium text-gray-900 mb-4">Choose labels</h3>
           <div className="space-y-6">
             {labelSchema.map((schema) => (
               <div key={schema.id}>
@@ -110,7 +110,7 @@ function AnnotationSidebar({
       {annotationType === "bounding_box" && (
         <div className="flex-1 p-4 overflow-auto">
           <h3 className="text-lg font-medium text-gray-900 mb-4">
-            Phát hiện đối tượng
+            Object detection
           </h3>
           <BoundingBoxPanel
             currentItem={currentItem}
@@ -120,10 +120,10 @@ function AnnotationSidebar({
             labelSchema={labelSchema}
           />
           <div className="mt-6">
-            <h4 className="font-medium text-gray-700 mb-2">Nhãn có sẵn</h4>
+            <h4 className="font-medium text-gray-700 mb-2">Available labels</h4>
             <div className="space-y-2">
               {labelSchema
-                .filter((schema) => schema.name !== "Chất lượng")
+                .filter((schema) => !["Quality", "Chất lượng"].includes(schema.name))
                 .map((schema) => (
                   <div key={schema.id}>
                     <h5 className="text-sm font-medium text-gray-600 mb-1">
@@ -149,7 +149,7 @@ function AnnotationSidebar({
       {/* Chưa chọn kiểu */}
       {!annotationType && (
         <div className="flex-1 p-4 flex items-center justify-center">
-          <p className="text-sm text-gray-400">Chọn kiểu gán nhãn để bắt đầu</p>
+          <p className="text-sm text-gray-400">Choose an annotation type to get started</p>
         </div>
       )}
     </div>
@@ -157,3 +157,4 @@ function AnnotationSidebar({
 }
 
 export default AnnotationSidebar;
+

@@ -1,8 +1,8 @@
-import React from "react";
+﻿import React from "react";
 import { useNavigate } from "react-router-dom";
 
 /**
- * Top header: nút quay lại, tên task, progress bar.
+ * Top header: back button, task name, and progress bar.
  * Props: taskId, annotatedCount, totalCount, progress
  */
 function AnnotationPageHeader({
@@ -14,26 +14,24 @@ function AnnotationPageHeader({
   const navigate = useNavigate();
 
   return (
-    <header className="bg-white border-b border-gray-200 px-6 py-4">
+    <header className="border-b border-gray-200 bg-white px-6 py-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-4">
           <button
             onClick={() => navigate("/annotator/tasks")}
             className="text-gray-600 hover:text-gray-900"
           >
-            ← Quay lại danh sách task
+            ← Back to task list
           </button>
-          <h1 className="text-xl font-semibold text-gray-900">
-            Task gán nhãn #{taskId}
-          </h1>
+          <h1 className="text-xl font-semibold text-gray-900">Annotation task #{taskId}</h1>
         </div>
         <div className="flex items-center space-x-4">
           <span className="text-sm text-gray-600">
-            Đã gán nhãn: {annotatedCount}/{totalCount} ảnh
+            Annotated: {annotatedCount}/{totalCount} images
           </span>
-          <div className="w-48 bg-gray-200 rounded-full h-2">
+          <div className="h-2 w-48 rounded-full bg-gray-200">
             <div
-              className="bg-blue-500 h-2 rounded-full transition-all duration-300"
+              className="h-2 rounded-full bg-blue-500 transition-all duration-300"
               style={{ width: `${progress}%` }}
             />
           </div>

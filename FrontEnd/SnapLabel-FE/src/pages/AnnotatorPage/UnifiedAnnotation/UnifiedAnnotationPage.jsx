@@ -122,23 +122,23 @@ const mockDataItems = [
 const mockLabelSchema = [
   {
     id: 1,
-    name: "Loại đối tượng",
+    name: "Object Type",
     type: "single_select",
     labels: [
-      { id: 1, name: "Người", color: "#FF5722" },
-      { id: 2, name: "Ô tô", color: "#2196F3" },
-      { id: 3, name: "Xe đạp", color: "#4CAF50" },
-      { id: 4, name: "Động vật", color: "#FF9800" },
+      { id: 1, name: "Person", color: "#FF5722" },
+      { id: 2, name: "Car", color: "#2196F3" },
+      { id: 3, name: "Bicycle", color: "#4CAF50" },
+      { id: 4, name: "Animal", color: "#FF9800" },
     ],
   },
   {
     id: 2,
-    name: "Chất lượng",
+    name: "Quality",
     type: "single_select",
     labels: [
-      { id: 5, name: "Tốt", color: "#4CAF50" },
-      { id: 6, name: "Trung bình", color: "#FF9800" },
-      { id: 7, name: "Kém", color: "#F44336" },
+      { id: 5, name: "Good", color: "#4CAF50" },
+      { id: 6, name: "Medium", color: "#FF9800" },
+      { id: 7, name: "Poor", color: "#F44336" },
     ],
   },
 ];
@@ -371,14 +371,14 @@ const UnifiedAnnotationPage = () => {
   };
 
   const handleSubmitAnnotation = () => {
-    if (!annotationType) return alert("Vui lÃ²ng chá»n kiá»ƒu gÃ¡n nhÃ£n");
+    if (!annotationType) return alert("Please choose an annotation type");
     if (annotationType === "classification" && selectedLabels.length === 0)
-      return alert("Vui lÃ²ng chá»n Ã­t nháº¥t má»™t nhÃ£n");
+      return alert("Please select at least one label");
     const currentItemBoxes = boundingBoxes.filter(
       (box) => box.itemId === currentItem.id,
     );
     if (annotationType === "bounding_box" && currentItemBoxes.length === 0)
-      return alert("Vui lÃ²ng váº½ Ã­t nháº¥t má»™t bounding box");
+      return alert("Please draw at least one bounding box");
 
     dispatch(
       addAnnotation({
@@ -393,7 +393,7 @@ const UnifiedAnnotationPage = () => {
     );
 
     if (currentItemIndex < dataItems.length - 1) handleNextItem();
-    else alert("ÄÃ£ hoÃ n thÃ nh táº¥t cáº£ áº£nh!");
+    else alert("All images are completed!");
   };
 
   // --- Derived ---
@@ -417,7 +417,7 @@ const UnifiedAnnotationPage = () => {
       <div className="flex items-center justify-center h-screen">
         <div className="text-center">
           <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-500 mx-auto" />
-          <p className="mt-4 text-gray-600">Äang táº£i task gÃ¡n nhÃ£n...</p>
+          <p className="mt-4 text-gray-600">Loading annotation task...</p>
         </div>
       </div>
     );

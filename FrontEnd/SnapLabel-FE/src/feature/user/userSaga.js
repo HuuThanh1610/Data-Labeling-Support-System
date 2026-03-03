@@ -1,4 +1,4 @@
-import { call, put, takeLatest } from "redux-saga/effects";
+﻿import { call, put, takeLatest } from "redux-saga/effects";
 import {
   fetchUsersRequest,
   fetchUsersSuccess,
@@ -36,7 +36,7 @@ const formatImportErrorLine = (errorItem, index) => {
     errorItem?.fullname ||
     errorItem?.username ||
     `User ${index + 1}`;
-  const reasonLabel = errorItem?.error || "Khong ro loi";
+  const reasonLabel = errorItem?.error || "Unknown error";
 
   return `${fullNameLabel}: ${reasonLabel}`;
 };
@@ -49,7 +49,7 @@ function* fetchUsersSaga(action) {
     const message =
       error.response?.data?.message ||
       error.message ||
-      "Loi tai danh sach user";
+      "Failed to load user list";
     yield put(fetchUsersFailure(message));
     toast.error(message);
   }
@@ -63,7 +63,7 @@ function* fetchRolesSaga() {
     const message =
       error.response?.data?.message ||
       error.message ||
-      "Loi tai danh sach role";
+      "Failed to load role list";
     yield put(fetchRolesFailure(message));
     toast.error(message);
   }
@@ -73,10 +73,10 @@ function* createUserSaga(action) {
   try {
     const data = yield call(createUser, action.payload);
     yield put(createUserSuccess(data));
-    toast.success("Tao user thanh cong!");
+    toast.success("User created successfully!");
   } catch (error) {
     const message =
-      error.response?.data?.message || error.message || "Loi tao user";
+      error.response?.data?.message || error.message || "Failed to create user";
     yield put(createUserFailure(message));
     toast.error(message);
   }
@@ -87,10 +87,10 @@ function* updateUserSaga(action) {
     const { id, payload } = action.payload;
     const data = yield call(updateUser, id, payload);
     yield put(updateUserSuccess(data));
-    toast.success("Cap nhat user thanh cong!");
+    toast.success("User updated successfully!");
   } catch (error) {
     const message =
-      error.response?.data?.message || error.message || "Loi cap nhat user";
+      error.response?.data?.message || error.message || "Failed to update user";
     yield put(updateUserFailure(message));
     toast.error(message);
   }
@@ -102,13 +102,13 @@ function* updateUserStatusSaga(action) {
     const data = yield call(updateUserStatus, id, status);
     yield put(updateUserStatusSuccess({ id, status: data?.status || status }));
     const successMessage =
-      status === "ACTIVE" ? "Kich hoat thanh cong!" : "Vo hieu hoa thanh cong!";
+      status === "ACTIVE" ? "Activated successfully!" : "Disabled successfully!";
     toast.success(successMessage);
   } catch (error) {
     const message =
       error.response?.data?.message ||
       error.message ||
-      "Loi cap nhat trang thai";
+      "Failed to update status";
     yield put(updateUserStatusFailure(message));
     toast.error(message);
   }
@@ -124,7 +124,7 @@ function* importUsersSaga(action) {
     const importErrors = Array.isArray(result?.errors) ? result.errors : [];
 
     if (successCount > 0) {
-      toast.success(`Da import thanh cong ${successCount} user`);
+      toast.success(`Successfully imported ${successCount} user`);
     }
 
     if (failureCount > 0) {
@@ -136,10 +136,10 @@ function* importUsersSaga(action) {
           .join("\n");
         const remainingCount = importErrors.length - maxErrorLines;
         const moreErrorsSuffix =
-          remainingCount > 0 ? `\n... va ${remainingCount} loi khac` : "";
+          remainingCount > 0 ? `\n... va ${remainingCount} other errors` : "";
 
         toast.error(
-          `Co ${failureCount} user import that bai:\n${errorLines}${moreErrorsSuffix}`,
+          `Co ${failureCount} failed user imports:\n${errorLines}${moreErrorsSuffix}`,
           {
             autoClose: 12000,
             style: { whiteSpace: "pre-line" },
@@ -147,13 +147,13 @@ function* importUsersSaga(action) {
         );
       } else {
         toast.error(
-          `Co ${failureCount} user import that bai. Vui long kiem tra file Excel.`
+          `Co ${failureCount} failed user imports. Please check the Excel file.`
         );
       }
     }
 
     if (successCount === 0 && failureCount === 0) {
-      toast.info("Khong co user nao duoc import.");
+      toast.info("No users were imported.");
     }
 
     // refresh list after import
@@ -162,7 +162,7 @@ function* importUsersSaga(action) {
     );
   } catch (error) {
     const message =
-      error.response?.data?.message || error.message || "Loi import user";
+      error.response?.data?.message || error.message || "Failed to import users";
     yield put(importUsersFailure(message));
     toast.error(message);
   }

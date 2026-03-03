@@ -1,5 +1,4 @@
-import React from "react";
-import { Link } from "react-router-dom";
+﻿import React from "react";
 
 const Step3Dataset = ({
   availableDatasets,
@@ -11,35 +10,31 @@ const Step3Dataset = ({
   const toggleDataset = (id) => {
     const key = String(id);
     setSelectedDatasetIds((prev) =>
-      prev.includes(key) ? prev.filter((v) => v !== key) : [...prev, key],
+      prev.includes(key) ? prev.filter((value) => value !== key) : [...prev, key],
     );
   };
 
   return (
     <div className="space-y-4">
       <div>
-        <h4 className="text-sm font-semibold text-slate-800">Chon dataset co san</h4>
-        <p className="text-xs text-slate-500 mt-1">
-          Dataset duoc tao rieng o trang `Manager / Datasets`, sau do attach vao project.
+        <h4 className="text-sm font-semibold text-slate-800">Select Available Datasets</h4>
+        <p className="mt-1 text-xs text-slate-500">
+          Datasets are created separately in `Manager / Datasets`, then attached to projects.
         </p>
       </div>
 
-      <div className="rounded-xl border border-slate-100 bg-white divide-y divide-slate-100">
+      <div className="divide-y divide-slate-100 rounded-xl border border-slate-100 bg-white">
         {loadingDatasets && (
-          <div className="px-4 py-3 text-sm text-slate-600">
-            Dang tai danh sach dataset...
-          </div>
+          <div className="px-4 py-3 text-sm text-slate-600">Loading dataset list...</div>
         )}
 
         {!loadingDatasets && datasetError && (
-          <div className="px-4 py-3 text-sm text-rose-700 bg-rose-50">
-            {datasetError}
-          </div>
+          <div className="bg-rose-50 px-4 py-3 text-sm text-rose-700">{datasetError}</div>
         )}
 
         {!loadingDatasets && !datasetError && availableDatasets.length === 0 && (
           <div className="px-4 py-3 text-sm text-slate-500">
-            Chua co dataset nao cho attach.
+            No datasets available to attach.
           </div>
         )}
 
@@ -50,7 +45,7 @@ const Step3Dataset = ({
             return (
               <label
                 key={dataset.id}
-                className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-slate-50"
+                className="flex cursor-pointer items-center justify-between px-4 py-3 hover:bg-slate-50"
               >
                 <div>
                   <p className="text-sm font-semibold text-slate-900">{dataset.name}</p>
@@ -68,18 +63,16 @@ const Step3Dataset = ({
       </div>
 
       <div className="text-xs text-slate-600">
-        Da chon <span className="font-semibold text-slate-900">{selectedDatasetIds.length}</span> dataset.
-      </div>
-      <div>
-        <Link
-          to="/manager/datasets"
-          className="text-sm font-semibold text-emerald-700 hover:underline"
-        >
-          Di tao dataset moi {"->"}
-        </Link>
+        Selected{" "}
+        <span className="font-semibold text-slate-900">{selectedDatasetIds.length}</span>{" "}
+        datasets.
       </div>
     </div>
   );
 };
 
 export default Step3Dataset;
+
+
+
+

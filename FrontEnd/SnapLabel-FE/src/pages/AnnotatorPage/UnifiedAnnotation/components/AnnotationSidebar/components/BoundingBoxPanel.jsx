@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+﻿import React, { useRef } from "react";
 import { useBoundingBoxSync } from "../../../../../../hooks/useBoundingBoxSync";
 
 const BoundingBoxPanel = ({
@@ -40,7 +40,7 @@ const BoundingBoxPanel = ({
   return (
     <div>
       <h4 className="font-medium text-gray-700 mb-2">
-        Danh sách khung ({currentItemBoxes.length})
+        Box list ({currentItemBoxes.length})
       </h4>
       <div className="space-y-2">
         {currentItemBoxes.map((box, index) => {
@@ -59,7 +59,7 @@ const BoundingBoxPanel = ({
                     <div
                       className="w-4 h-4 rounded border cursor-pointer hover:scale-110 transition-transform"
                       style={{ backgroundColor: boxColor }}
-                      title="Click để đổi màu"
+                      title="Click to change color"
                       onClick={() => colorInputRefs.current[box.id]?.click()}
                     />
                     <input
@@ -87,7 +87,7 @@ const BoundingBoxPanel = ({
                 <button
                   onClick={() => onDeleteBox(box.id)}
                   className="text-red-500 hover:text-red-700 text-sm ml-2 px-2 py-1 shrink-0"
-                  title="Xoá khung"
+                  title="Delete box"
                 >
                   ✕
                 </button>

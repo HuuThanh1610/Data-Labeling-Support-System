@@ -40,12 +40,15 @@ export const createGuideline = async (projectId, payload) => {
 };
 
 export const createDataset = async (projectId, formData) => {
-  const response = await apiClient().post(
-    `/projects/${projectId}/datasets`,
-    formData,
-    { headers: { "Content-Type": "multipart/form-data" } },
-  );
-  return response.data?.data || response.data;
+  // New architecture: create dataset independently, then attach to project.
+  const created = await apiClient().post("/datasets", formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  const dataset = created.data?.data || created.data;
+  if (dataset?.id) {
+    await apiClient().post(`/datasets/${dataset.id}/attach-to-project/${projectId}`);
+  }
+  return dataset;
 };
 
 export const fetchAllDatasets = async () => {
@@ -144,16 +147,12 @@ export const fetchGuidelinesByProject = async (projectId) => {
 };
 
 export const fetchDataItems = async (projectId, datasetId) => {
-  const response = await apiClient().get(
-    `/projects/${projectId}/datasets/${datasetId}/items`,
-  );
+  const response = await apiClient().get(`/datasets/${datasetId}/items`);
   return response.data?.data || response.data;
 };
 
 export const fetchProjectDatasetFiles = async (projectId, datasetId) => {
-  const response = await apiClient().get(
-    `/projects/${projectId}/datasets/${datasetId}/files`,
-  );
+  const response = await apiClient().get(`/datasets/${datasetId}/files`);
   return response.data?.data || response.data;
 };
 
@@ -162,8 +161,9 @@ export const uploadFilesToProjectDataset = async (
   datasetId,
   formData,
 ) => {
+  // Project dataset write flow is deprecated in favor of independent dataset flow.
   const response = await apiClient().post(
-    `/projects/${projectId}/datasets/${datasetId}/upload-files`,
+    `/datasets/${datasetId}/upload-files`,
     formData,
     { headers: { "Content-Type": "multipart/form-data" } },
   );
@@ -175,8 +175,9 @@ export const replaceProjectDatasetFiles = async (
   datasetId,
   formData,
 ) => {
+  // Project dataset write flow is deprecated in favor of independent dataset flow.
   const response = await apiClient().put(
-    `/projects/${projectId}/datasets/${datasetId}/replace-files`,
+    `/datasets/${datasetId}/replace-files`,
     formData,
     { headers: { "Content-Type": "multipart/form-data" } },
   );
@@ -184,8 +185,7 @@ export const replaceProjectDatasetFiles = async (
 };
 
 export const deleteProjectDataset = async (projectId, datasetId) => {
-  const response = await apiClient().delete(
-    `/projects/${projectId}/datasets/${datasetId}`,
-  );
+  // Project dataset write flow is deprecated in favor of independent dataset flow.
+  const response = await apiClient().delete(`/datasets/${datasetId}`);
   return response.data?.data || response.data;
 };

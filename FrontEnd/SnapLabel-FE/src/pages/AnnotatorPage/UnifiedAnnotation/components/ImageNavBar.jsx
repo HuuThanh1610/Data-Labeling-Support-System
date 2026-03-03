@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 
 /**
  * Thanh điều hướng: tên file hiện tại + nút Trước / Tiếp.
@@ -21,14 +21,14 @@ function ImageNavBar({
             disabled={currentIndex === 0}
             className="px-3 py-1 bg-gray-100 text-gray-600 rounded hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            ← Trước
+            ← Previous
           </button>
           <button
             onClick={onNext}
             disabled={currentIndex === totalCount - 1}
             className="px-3 py-1 bg-gray-100 text-gray-600 rounded hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Tiếp →
+            Next →
           </button>
         </div>
       </div>

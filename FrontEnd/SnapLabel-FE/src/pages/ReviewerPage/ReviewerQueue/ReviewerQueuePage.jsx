@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+﻿import React, { useState, useEffect } from "react";
 import QueueHeader from "./components/QueueHeader";
 import QueueStats from "./components/QueueStats";
 import QueueSearch from "./components/QueueSearch";
@@ -105,7 +105,7 @@ function ReviewerQueuePage() {
         {filtered.length === 0 && (
           <div className="bg-white rounded-xl p-12 text-center shadow-sm border border-slate-100">
             <div className="text-5xl mb-3">🔍</div>
-            <p className="text-slate-500">Không tìm thấy task nào.</p>
+            <p className="text-slate-500">No tasks found.</p>
           </div>
         )}
         {filtered.map((task) => (

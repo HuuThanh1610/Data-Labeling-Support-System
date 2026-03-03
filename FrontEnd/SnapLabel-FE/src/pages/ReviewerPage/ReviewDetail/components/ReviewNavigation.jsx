@@ -1,17 +1,5 @@
 import React from "react";
 
-/**
- * Điều hướng giữa các ảnh trong task review.
- * Props:
- *   items           — mảng item
- *   decisions       — object { [itemId]: { decision } }
- *   currentIndex    — số chỉ vị trí hiện tại
- *   allReviewed     — boolean
- *   approvedCount   — number
- *   rejectedCount   — number
- *   onNavigate(idx) — callback chuyển ảnh
- *   onSubmit()      — callback nộp kết quả
- */
 function ReviewNavigation({
   items,
   decisions,
@@ -22,29 +10,29 @@ function ReviewNavigation({
   onNavigate,
   onSubmit,
 }) {
+  const remaining =
+    items.length -
+    Object.values(decisions).filter((d) => d.decision !== null).length;
+
   return (
     <div className="bg-white rounded-xl p-4 shadow-sm border border-slate-100">
-      {/* Prev / Next */}
       <div className="flex gap-2 mb-3">
         <button
           onClick={() => onNavigate(Math.max(0, currentIndex - 1))}
           disabled={currentIndex === 0}
           className="flex-1 py-2 text-sm font-medium rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
-          ← Trước
+          Previous
         </button>
         <button
-          onClick={() =>
-            onNavigate(Math.min(items.length - 1, currentIndex + 1))
-          }
+          onClick={() => onNavigate(Math.min(items.length - 1, currentIndex + 1))}
           disabled={currentIndex === items.length - 1}
           className="flex-1 py-2 text-sm font-medium rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
-          Tiếp →
+          Next
         </button>
       </div>
 
-      {/* Thumbnail grid */}
       <div className="flex gap-1 flex-wrap mb-3">
         {items.map((item, idx) => {
           const d = decisions[item.id]?.decision;
@@ -68,7 +56,6 @@ function ReviewNavigation({
         })}
       </div>
 
-      {/* Submit button */}
       <button
         onClick={onSubmit}
         disabled={!allReviewed}
@@ -79,8 +66,8 @@ function ReviewNavigation({
         }`}
       >
         {allReviewed
-          ? `Nộp kết quả (${approvedCount} duyệt / ${rejectedCount} từ chối)`
-          : `Còn ${items.length - Object.values(decisions).filter((d) => d.decision !== null).length} ảnh chưa review`}
+          ? `Submit results (${approvedCount} approved / ${rejectedCount} rejected)`
+          : `Remaining ${remaining} images not reviewed`}
       </button>
     </div>
   );

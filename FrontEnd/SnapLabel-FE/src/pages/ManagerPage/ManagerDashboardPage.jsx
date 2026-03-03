@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+﻿import React, { useMemo } from "react";
 
 const TrendTag = ({ value }) => {
   const positive = value >= 0;
@@ -6,7 +6,7 @@ const TrendTag = ({ value }) => {
     <span
       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${
         positive
-          ? "bg-emerald-50 text-emerald-700"
+          ? "bg-indigo-50 text-indigo-700"
           : "bg-rose-50 text-rose-700"
       }`}
     >
@@ -18,10 +18,10 @@ const TrendTag = ({ value }) => {
 
 const StatusBadge = ({ status }) => {
   const map = {
-    "Đang chạy": "bg-amber-50 text-amber-700 border-amber-200",
-    "Đang review": "bg-sky-50 text-sky-700 border-sky-200",
-    "Hoàn thành": "bg-emerald-50 text-emerald-700 border-emerald-200",
-    "Nguy cơ trễ": "bg-rose-50 text-rose-700 border-rose-200",
+    "Running": "bg-amber-50 text-amber-700 border-amber-200",
+    "In review": "bg-sky-50 text-sky-700 border-sky-200",
+    "Completed": "bg-indigo-50 text-indigo-700 border-indigo-200",
+    "At risk of delay": "bg-rose-50 text-rose-700 border-rose-200",
   };
   return (
     <span
@@ -35,16 +35,16 @@ const StatusBadge = ({ status }) => {
 };
 
 const colorMap = {
-  emerald: "from-emerald-500 to-emerald-600",
+  indigo: "from-indigo-500 to-indigo-600",
   sky: "from-sky-500 to-sky-600",
   amber: "from-amber-500 to-amber-600",
 };
 
-const ProgressBar = ({ value, color = "emerald" }) => (
+const ProgressBar = ({ value, color = "indigo" }) => (
   <div className="h-2 w-full rounded-full bg-slate-100">
     <div
       className={`h-2 rounded-full bg-linear-to-r ${
-        colorMap[color] || colorMap.emerald
+        colorMap[color] || colorMap.indigo
       }`}
       style={{ width: `${value}%` }}
     />
@@ -64,10 +64,10 @@ const buildConicStops = (segments) => {
 
 function ManagerDashboardPage() {
   const summary = [
-    { label: "Batch chờ review", value: 12, trend: 8 },
-    { label: "Tiến độ tuần", value: "76%", trend: 5 },
-    { label: "Tỉ lệ trả về", value: "6.2%", trend: -1.1 },
-    { label: "SLA sắp hết hạn", value: 3, trend: 2 },
+    { label: "Batches pending review", value: 12, trend: 8 },
+    { label: "Weekly progress", value: "76%", trend: 5 },
+    { label: "Return rate", value: "6.2%", trend: -1.1 },
+    { label: "SLA nearing deadline", value: 3, trend: 2 },
   ];
 
   const projects = [
@@ -75,29 +75,29 @@ function ManagerDashboardPage() {
       name: "Retail-Image-2026Q1",
       domain: "Computer Vision",
       progress: 78,
-      eta: "2 ngày",
-      status: "Đang chạy",
+      eta: "2 days",
+      status: "Running",
     },
     {
       name: "Chat-Intent-VN",
       domain: "NLP",
       progress: 55,
-      eta: "4 ngày",
-      status: "Đang review",
+      eta: "4 days",
+      status: "In review",
     },
     {
       name: "Callcenter-QA",
       domain: "Audio",
       progress: 92,
       eta: "On track",
-      status: "Hoàn thành",
+      status: "Completed",
     },
     {
       name: "Risk-Doc-OCR",
       domain: "OCR",
       progress: 41,
-      eta: "1 ngày",
-      status: "Nguy cơ trễ",
+      eta: "1 day",
+      status: "At risk of delay",
     },
   ];
 
@@ -105,34 +105,34 @@ function ManagerDashboardPage() {
     {
       id: "#8841",
       project: "Retail-Image-2026Q1",
-      priority: "Cao",
+      priority: "High",
       items: 42,
       assignee: "Linh",
-      due: "Hôm nay",
+      due: "Today",
     },
     {
       id: "#8834",
       project: "Chat-Intent-VN",
-      priority: "Trung bình",
+      priority: "Medium",
       items: 30,
       assignee: "Đạt",
-      due: "Mai",
+      due: "Tomorrow",
     },
     {
       id: "#8826",
       project: "Risk-Doc-OCR",
-      priority: "Cao",
+      priority: "High",
       items: 18,
       assignee: "Hà",
-      due: "Gấp",
+      due: "Urgent",
     },
     {
       id: "#8819",
       project: "Callcenter-QA",
-      priority: "Thấp",
+      priority: "Low",
       items: 60,
       assignee: "Tuấn",
-      due: "3 ngày",
+      due: "3 days",
     },
   ];
 
@@ -144,7 +144,7 @@ function ManagerDashboardPage() {
   ];
 
   const riskProjects = useMemo(
-    () => projects.filter((p) => p.status === "Nguy cơ trễ"),
+    () => projects.filter((p) => p.status === "At risk of delay"),
     [projects],
   );
 
@@ -152,21 +152,21 @@ function ManagerDashboardPage() {
   const taskStack = [
     { label: "New", value: 20, color: "bg-blue-500" },
     { label: "In-Progress", value: 35, color: "bg-amber-500" },
-    { label: "Done", value: 70, color: "bg-emerald-500" },
+    { label: "Done", value: 70, color: "bg-indigo-500" },
     { label: "Returned", value: 15, color: "bg-rose-500" },
   ];
   const stackTotal = taskStack.reduce((sum, i) => sum + i.value, 0) || 1;
   const errorDonut = [
-    { label: "Thiếu dữ liệu", value: 35, color: "#f97316" },
-    { label: "Sai label", value: 45, color: "#ef4444" },
-    { label: "Trễ hạn", value: 20, color: "#0ea5e9" },
+    { label: "Missing data", value: 35, color: "#f97316" },
+    { label: "Incorrect labels", value: 45, color: "#ef4444" },
+    { label: "Missed deadline", value: 20, color: "#0ea5e9" },
   ];
   const actionItems = [
-    { name: "Risk-Doc-OCR", reason: "Deadline 1 ngày, tiến độ 41%" },
-    { name: "Retail-Image-2026Q1", reason: "Returned 3 lần/tuần" },
-    { name: "Chat-Intent-VN", reason: "Reviewer thiếu slot review" },
-    { name: "Callcenter-QA", reason: "Accuracy dưới 93%" },
-    { name: "OCR-Bill-Latam", reason: "New batch chưa gán reviewer" },
+    { name: "Risk-Doc-OCR", reason: "Deadline 1 days, progress 41%" },
+    { name: "Retail-Image-2026Q1", reason: "Returned 3 times/week" },
+    { name: "Chat-Intent-VN", reason: "Reviewer missing review slots" },
+    { name: "Callcenter-QA", reason: "Accuracy below 93%" },
+    { name: "OCR-Bill-Latam", reason: "New batch reviewer not assigned yet" },
   ];
 
   return (
@@ -177,18 +177,18 @@ function ManagerDashboardPage() {
             Manager workspace
           </p>
           <h1 className="text-3xl font-semibold text-slate-900">
-            Điều phối dự án & chất lượng
+            Project & Quality Coordination
           </h1>
           <p className="text-sm text-slate-600">
-            Tổng quan tiến độ, hàng chờ review và năng lực đội ngũ.
+            Overview of progress, review queue, and team capacity.
           </p>
         </div>
         <div className="flex gap-3">
-          <button className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow hover:bg-emerald-700">
-            Tạo batch mới
+          <button className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow hover:bg-indigo-700">
+            Create new batch
           </button>
-          <button className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-emerald-200 hover:text-emerald-700">
-            Xuất báo cáo
+          <button className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-indigo-200 hover:text-indigo-700">
+            Export report
           </button>
         </div>
       </div>
@@ -207,7 +207,7 @@ function ManagerDashboardPage() {
               </span>
               <TrendTag value={item.trend} />
             </div>
-            <div className="mt-3 h-1 rounded-full bg-linear-to-r from-emerald-100 via-sky-100 to-slate-100" />
+            <div className="mt-3 h-1 rounded-full bg-linear-to-r from-indigo-100 via-sky-100 to-slate-100" />
           </div>
         ))}
       </div>
@@ -218,18 +218,18 @@ function ManagerDashboardPage() {
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-lg font-semibold text-slate-900">
-                Sản lượng gán nhãn (7 ngày)
+                Labeling throughput (7 days)
               </h3>
               <p className="text-sm text-slate-500">Line/Area trend</p>
             </div>
             <span className="text-xs font-semibold text-slate-600">Sample</span>
           </div>
-          <div className="mt-4 h-44 rounded-xl bg-linear-to-b from-emerald-50 to-white border border-emerald-100 p-4">
+          <div className="mt-4 h-44 rounded-xl bg-linear-to-b from-indigo-50 to-white border border-indigo-100 p-4">
             <div className="flex h-full items-end gap-2">
               {productionTrend.map((v, idx) => (
                 <div key={idx} className="flex-1">
                   <div
-                    className="w-full rounded-t-lg bg-emerald-500/70"
+                    className="w-full rounded-t-lg bg-indigo-500/70"
                     style={{ height: `${(v / 260) * 100}%` }}
                   />
                 </div>
@@ -242,14 +242,14 @@ function ManagerDashboardPage() {
               <span>T-3</span>
               <span>T-2</span>
               <span>T-1</span>
-              <span>Hôm nay</span>
+              <span>Today</span>
             </div>
           </div>
         </div>
 
         <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
           <h3 className="text-lg font-semibold text-slate-900">
-            Phân bổ trạng thái
+            Status distribution
           </h3>
           <p className="text-sm text-slate-500">Stacked bar</p>
           <div className="mt-4 space-y-3">
@@ -280,7 +280,7 @@ function ManagerDashboardPage() {
 
           <div className="mt-6">
             <h4 className="text-sm font-semibold text-slate-900">
-              Tỉ lệ lỗi theo loại
+              Error rate by type
             </h4>
             <p className="text-xs text-slate-500 mb-2">Donut chart</p>
             <div className="flex items-center gap-4">
@@ -313,10 +313,10 @@ function ManagerDashboardPage() {
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">
-              Cần hành động
+              Needs action
             </h2>
             <p className="text-sm text-slate-500">
-              Top 5 batch gần deadline hoặc bị trả về nhiều.
+              Top 5 batches close to deadline or frequently returned.
             </p>
           </div>
         </div>
@@ -332,9 +332,9 @@ function ManagerDashboardPage() {
               </div>
               <div className="flex gap-2 text-xs font-semibold">
                 <button className="rounded-lg border border-rose-200 px-3 py-1 text-rose-700 hover:bg-rose-50">
-                  Xem chi tiết
+                  View details
                 </button>
-                <button className="rounded-lg border border-slate-200 px-3 py-1 text-slate-700 hover:border-emerald-200 hover:text-emerald-700">
+                <button className="rounded-lg border border-slate-200 px-3 py-1 text-slate-700 hover:border-indigo-200 hover:text-indigo-700">
                   Reassign
                 </button>
               </div>
@@ -348,25 +348,25 @@ function ManagerDashboardPage() {
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">
-              Dự án đang chạy
+              Active projects
             </h2>
             <p className="text-sm text-slate-500">
-              Theo dõi tiến độ và ETA của từng batch
+              Track progress and ETA of each batch
             </p>
           </div>
-          <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-            {projects.length} dự án
+          <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+            {projects.length} projects
           </span>
         </div>
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-100 text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
               <tr>
-                <th className="px-4 py-3 text-left">Tên</th>
+                <th className="px-4 py-3 text-left">Name</th>
                 <th className="px-4 py-3 text-left">Domain</th>
-                <th className="px-4 py-3 text-left">Tiến độ</th>
+                <th className="px-4 py-3 text-left">Progress</th>
                 <th className="px-4 py-3 text-left">ETA</th>
-                <th className="px-4 py-3 text-left">Trạng thái</th>
+                <th className="px-4 py-3 text-left">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -403,10 +403,10 @@ function ManagerDashboardPage() {
           <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
             <div>
               <h3 className="text-lg font-semibold text-slate-900">
-                Hàng chờ review
+                Review queue
               </h3>
               <p className="text-sm text-slate-500">
-                Ưu tiên xử lý trước deadline
+                Prioritize items close to deadline
               </p>
             </div>
             <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
@@ -424,23 +424,23 @@ function ManagerDashboardPage() {
                     {item.project}
                   </p>
                   <p className="text-xs text-slate-500">
-                    {item.id} · {item.items} item · giao {item.assignee}
+                    {item.id} · {item.items} item · assigned to {item.assignee}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
                   <span
                     className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                      item.priority === "Cao"
+                      item.priority === "High"
                         ? "bg-rose-50 text-rose-700"
-                        : item.priority === "Thấp"
+                        : item.priority === "Low"
                         ? "bg-slate-100 text-slate-600"
                         : "bg-amber-50 text-amber-700"
                     }`}
                   >
-                    Ưu tiên {item.priority}
+                    Priority {item.priority}
                   </span>
                   <span className="text-xs font-semibold text-slate-600">
-                    Hạn: {item.due}
+                    Due: {item.due}
                   </span>
                 </div>
               </div>
@@ -452,14 +452,14 @@ function ManagerDashboardPage() {
           <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
             <div>
               <h3 className="text-lg font-semibold text-slate-900">
-                Năng lực đội ngũ
+                Team capacity
               </h3>
               <p className="text-sm text-slate-500">
-                Phân bổ reviewer/annotator theo tải
+                Reviewer/annotator distribution by workload
               </p>
             </div>
             <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">
-              {people.length} người
+              {people.length} people
             </span>
           </div>
           <div className="divide-y divide-slate-100">
@@ -488,7 +488,7 @@ function ManagerDashboardPage() {
                       {person.quality}%
                     </span>
                   </div>
-                  <ProgressBar value={person.quality} color="emerald" />
+                  <ProgressBar value={person.quality} color="indigo" />
                 </div>
               </div>
             ))}
@@ -501,10 +501,10 @@ function ManagerDashboardPage() {
         <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm lg:col-span-2">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-semibold text-slate-900">
-              Cảnh báo SLA
+              SLA alerts
             </h3>
             <span className="text-xs font-semibold text-rose-600">
-              {riskProjects.length} nguy cơ
+              {riskProjects.length} at risk
             </span>
           </div>
           <div className="mt-4 space-y-3">
@@ -518,7 +518,7 @@ function ManagerDashboardPage() {
                     {p.name}
                   </p>
                   <p className="text-xs text-rose-700">
-                    ETA: {p.eta} · Tiến độ {p.progress}%
+                    ETA: {p.eta} · Progress {p.progress}%
                   </p>
                 </div>
                 <button className="rounded-lg border border-rose-200 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-white">
@@ -528,7 +528,7 @@ function ManagerDashboardPage() {
             ))}
             {!riskProjects.length && (
               <div className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 text-sm text-slate-600">
-                Không có batch nào nguy cơ trễ.
+                No batches are currently at risk of delay.
               </div>
             )}
           </div>
@@ -536,35 +536,35 @@ function ManagerDashboardPage() {
 
         <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
           <h3 className="text-lg font-semibold text-slate-900">
-            Hoạt động gần đây
+            Recent activity
           </h3>
           <div className="mt-4 space-y-3 text-sm text-slate-700">
             <div className="flex gap-3">
-              <span className="mt-1 h-2 w-2 rounded-full bg-emerald-500" />
+              <span className="mt-1 h-2 w-2 rounded-full bg-indigo-500" />
               <div>
                 <p className="font-semibold">Linh approved 30 item</p>
-                <p className="text-xs text-slate-500">10 phút trước</p>
+                <p className="text-xs text-slate-500">10 minutes ago</p>
               </div>
             </div>
             <div className="flex gap-3">
               <span className="mt-1 h-2 w-2 rounded-full bg-sky-500" />
               <div>
-                <p className="font-semibold">Batch Chat-Intent-VN được review</p>
-                <p className="text-xs text-slate-500">30 phút trước</p>
+                <p className="font-semibold">Batch Chat-Intent-VN reviewed</p>
+                <p className="text-xs text-slate-500">30 minutes ago</p>
               </div>
             </div>
             <div className="flex gap-3">
               <span className="mt-1 h-2 w-2 rounded-full bg-amber-500" />
               <div>
-                <p className="font-semibold">Risk-Doc-OCR bị đánh dấu nguy cơ</p>
-                <p className="text-xs text-slate-500">1 giờ trước</p>
+                <p className="font-semibold">Risk-Doc-OCR was flagged as at risk</p>
+                <p className="text-xs text-slate-500">1 hours ago</p>
               </div>
             </div>
             <div className="flex gap-3">
               <span className="mt-1 h-2 w-2 rounded-full bg-slate-400" />
               <div>
-                <p className="font-semibold">Export báo cáo tuần hoàn tất</p>
-                <p className="text-xs text-slate-500">Hôm qua</p>
+                <p className="font-semibold">Weekly report export completed</p>
+                <p className="text-xs text-slate-500">Yesterday</p>
               </div>
             </div>
           </div>
@@ -575,3 +575,5 @@ function ManagerDashboardPage() {
 }
 
 export default ManagerDashboardPage;
+
+
