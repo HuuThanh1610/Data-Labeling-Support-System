@@ -50,10 +50,10 @@ public class DatasetService {
                     try {
                         // Check if it's a ZIP file
                         if (isZipFile(file)) {
-                            // Extract ZIP files only (DataItems will be created when annotation task starts)
+                            // Extract ZIP and create DataItems
                             extractFilesOnly(savedDataset, file);
                         } else {
-                            // Single file upload only (DataItems will be created when annotation task starts)
+                            // Single file upload and create DataItem
                             saveFileOnly(savedDataset, file);
                         }
                     } catch (IOException e) {
@@ -68,12 +68,7 @@ public class DatasetService {
     }
 
     /**
-     * Extract ZIP file to storage without creating DataItem records
-     * DataItems will be created later when annotation task starts
-     */
-    /**
-     * Extract ZIP file and upload to Cloudinary without creating DataItem records
-     * DataItems will be created later when annotation task starts
+     * Extract ZIP file, upload to Cloudinary, and create DataItems immediately
      */
     private void extractFilesOnly(Dataset dataset, MultipartFile zipFile) throws IOException {
         log.info("Extracting ZIP file: {} for dataset: {}", zipFile.getOriginalFilename(), dataset.getId());
@@ -90,12 +85,33 @@ public class DatasetService {
             dataset.getId().toString()
         );
         
-        // Upload each extracted file to Cloudinary
+        // Upload each extracted file to Cloudinary and create DataItem
+        int createdCount = 0;
         for (String filePath : extractedFilePaths) {
             try {
                 java.io.File file = new java.io.File(fileStorageService.getUploadDir(), filePath);
                 if (file.exists()) {
-                    cloudinaryService.uploadFile(file, projectFolder, dataset.getId().toString());
+                    Map<String, Object> uploadResult = cloudinaryService.uploadFile(file, projectFolder, dataset.getId().toString());
+                    
+                    // Create DataItem immediately
+                    DataItem dataItem = new DataItem();
+                    dataItem.setDataset(dataset);
+                    dataItem.setFileName(file.getName());
+                    dataItem.setFileUrl((String) uploadResult.get("secure_url"));
+                    dataItem.setCloudinaryPublicId((String) uploadResult.get("public_id"));
+                    
+                    // Add metadata
+                    Map<String, Object> metadata = new HashMap<>();
+                    metadata.put("source", "cloudinary");
+                    metadata.put("uploadedAt", System.currentTimeMillis());
+                    metadata.put("format", uploadResult.get("format"));
+                    metadata.put("width", uploadResult.get("width"));
+                    metadata.put("height", uploadResult.get("height"));
+                    dataItem.setMetadata(metadata);
+                    
+                    dataItemRepository.save(dataItem);
+                    createdCount++;
+                    log.debug("Created DataItem from ZIP: {}", file.getName());
                 }
             } catch (Exception e) {
                 log.error("Error uploading extracted file to Cloudinary: {}", filePath, e);
@@ -105,12 +121,11 @@ public class DatasetService {
         // Clean up local files after uploading to Cloudinary
         fileStorageService.deleteDatasetFiles(projectFolder, dataset.getId().toString());
         
-        log.info("Uploaded {} files from ZIP to Cloudinary", extractedFilePaths.size());
+        log.info("Uploaded {} files from ZIP to Cloudinary and created {} DataItems", extractedFilePaths.size(), createdCount);
     }
 
     /**
-     * Save single file to Cloudinary without creating DataItem record
-     * DataItem will be created later when annotation task starts
+     * Upload single file to Cloudinary and create DataItem immediately
      */
     private void saveFileOnly(Dataset dataset, MultipartFile file) throws IOException {
         log.info("Uploading single file to Cloudinary: {} for dataset: {}", file.getOriginalFilename(), dataset.getId());
@@ -120,9 +135,27 @@ public class DatasetService {
             ? "independent" 
             : dataset.getProjects().iterator().next().getId().toString();
         
-        cloudinaryService.uploadFile(file, projectFolder, dataset.getId().toString());
+        Map<String, Object> uploadResult = cloudinaryService.uploadFile(file, projectFolder, dataset.getId().toString());
         
-        log.info("Uploaded file to Cloudinary: {} (DataItem will be created when task starts)", file.getOriginalFilename());
+        // Create DataItem immediately
+        DataItem dataItem = new DataItem();
+        dataItem.setDataset(dataset);
+        dataItem.setFileName(file.getOriginalFilename());
+        dataItem.setFileUrl((String) uploadResult.get("secure_url"));
+        dataItem.setCloudinaryPublicId((String) uploadResult.get("public_id"));
+        
+        // Add metadata
+        Map<String, Object> metadata = new HashMap<>();
+        metadata.put("source", "cloudinary");
+        metadata.put("uploadedAt", System.currentTimeMillis());
+        metadata.put("format", uploadResult.get("format"));
+        metadata.put("width", uploadResult.get("width"));
+        metadata.put("height", uploadResult.get("height"));
+        dataItem.setMetadata(metadata);
+        
+        dataItemRepository.save(dataItem);
+        
+        log.info("Uploaded file to Cloudinary and created DataItem: {}", file.getOriginalFilename());
     }
 
     @Transactional(readOnly = true)
@@ -225,10 +258,10 @@ public class DatasetService {
                     try {
                         // Check if it's a ZIP file
                         if (isZipFile(file)) {
-                            // Extract ZIP files only (DataItems will be created when annotation task starts)
+                            // Extract ZIP and create DataItems
                             extractFilesOnly(dataset, file);
                         } else {
-                            // Single file upload only (DataItems will be created when annotation task starts)
+                            // Single file upload and create DataItem
                             saveFileOnly(dataset, file);
                         }
                     } catch (IOException e) {
@@ -253,11 +286,6 @@ public class DatasetService {
             throw new RuntimeException("No files provided for replacement");
         }
         
-        // Get project folder
-        String projectFolder = dataset.getProjects().isEmpty() 
-            ? "independent" 
-            : dataset.getProjects().iterator().next().getId().toString();
-        
         // Delete all old data items and their files from Cloudinary
         List<DataItem> oldDataItems = dataItemRepository.findByDatasetIdAndIsDeletedFalse(datasetId);
         
@@ -275,7 +303,7 @@ public class DatasetService {
         dataItemRepository.saveAll(oldDataItems);
         log.info("Soft deleted {} old data items and removed files from Cloudinary", oldDataItems.size());
         
-        // Upload new files (DataItems will be created when task starts)
+        // Upload new files and create DataItems
         for (MultipartFile file : files) {
             try {
                 if (isZipFile(file)) {
@@ -376,7 +404,7 @@ public class DatasetService {
             for (MultipartFile file : request.getFiles()) {
                 if (!file.isEmpty()) {
                     try {
-                        // For independent datasets, only save files (DataItems created when task starts)
+                        // For independent datasets, upload files and create DataItems
                         if (isZipFile(file)) {
                             extractFilesOnlyIndependent(savedDataset, file);
                         } else {
@@ -506,8 +534,7 @@ public class DatasetService {
     }
     
     /**
-     * Extract ZIP file for independent dataset without creating DataItem records
-     * DataItems will be created later when annotation task starts
+     * Extract ZIP file for independent dataset, upload to Cloudinary, and create DataItems immediately
      */
     private void extractFilesOnlyIndependent(Dataset dataset, MultipartFile zipFile) throws IOException {
         log.info("Extracting ZIP file: {} for independent dataset: {}", zipFile.getOriginalFilename(), dataset.getId());
@@ -519,12 +546,33 @@ public class DatasetService {
             dataset.getId().toString()
         );
         
-        // Upload each extracted file to Cloudinary
+        // Upload each extracted file to Cloudinary and create DataItem
+        int createdCount = 0;
         for (String filePath : extractedFilePaths) {
             try {
                 java.io.File file = new java.io.File(fileStorageService.getUploadDir(), filePath);
                 if (file.exists()) {
-                    cloudinaryService.uploadFile(file, "independent", dataset.getId().toString());
+                    Map<String, Object> uploadResult = cloudinaryService.uploadFile(file, "independent", dataset.getId().toString());
+                    
+                    // Create DataItem immediately
+                    DataItem dataItem = new DataItem();
+                    dataItem.setDataset(dataset);
+                    dataItem.setFileName(file.getName());
+                    dataItem.setFileUrl((String) uploadResult.get("secure_url"));
+                    dataItem.setCloudinaryPublicId((String) uploadResult.get("public_id"));
+                    
+                    // Add metadata
+                    Map<String, Object> metadata = new HashMap<>();
+                    metadata.put("source", "cloudinary");
+                    metadata.put("uploadedAt", System.currentTimeMillis());
+                    metadata.put("format", uploadResult.get("format"));
+                    metadata.put("width", uploadResult.get("width"));
+                    metadata.put("height", uploadResult.get("height"));
+                    dataItem.setMetadata(metadata);
+                    
+                    dataItemRepository.save(dataItem);
+                    createdCount++;
+                    log.debug("Created DataItem from ZIP: {}", file.getName());
                 }
             } catch (Exception e) {
                 log.error("Error uploading extracted file to Cloudinary: {}", filePath, e);
@@ -534,25 +582,44 @@ public class DatasetService {
         // Clean up local files after uploading to Cloudinary
         fileStorageService.deleteDatasetFiles("independent", dataset.getId().toString());
         
-        log.info("Uploaded {} files from ZIP to Cloudinary", extractedFilePaths.size());
+        log.info("Uploaded {} files from ZIP to Cloudinary and created {} DataItems", extractedFilePaths.size(), createdCount);
     }
     
     /**
-     * Save single file for independent dataset to Cloudinary without creating DataItem record
-     * DataItem will be created later when annotation task starts
+     * Upload single file for independent dataset to Cloudinary and create DataItem immediately
      */
     private void saveFileOnlyIndependent(Dataset dataset, MultipartFile file) throws IOException {
         log.info("Uploading single file to Cloudinary: {} for independent dataset: {}", file.getOriginalFilename(), dataset.getId());
         
         // For independent datasets, use "independent" as the project folder
-        cloudinaryService.uploadFile(file, "independent", dataset.getId().toString());
+        Map<String, Object> uploadResult = cloudinaryService.uploadFile(file, "independent", dataset.getId().toString());
         
-        log.info("Uploaded file to Cloudinary: {} (DataItem will be created when task starts)", file.getOriginalFilename());
+        // Create DataItem immediately
+        DataItem dataItem = new DataItem();
+        dataItem.setDataset(dataset);
+        dataItem.setFileName(file.getOriginalFilename());
+        dataItem.setFileUrl((String) uploadResult.get("secure_url"));
+        dataItem.setCloudinaryPublicId((String) uploadResult.get("public_id"));
+        
+        // Add metadata
+        Map<String, Object> metadata = new HashMap<>();
+        metadata.put("source", "cloudinary");
+        metadata.put("uploadedAt", System.currentTimeMillis());
+        metadata.put("format", uploadResult.get("format"));
+        metadata.put("width", uploadResult.get("width"));
+        metadata.put("height", uploadResult.get("height"));
+        dataItem.setMetadata(metadata);
+        
+        dataItemRepository.save(dataItem);
+        
+        log.info("Uploaded file to Cloudinary and created DataItem: {}", file.getOriginalFilename());
     }
 
     /**
-     * Initialize DataItems from existing files in Cloudinary
+     * Initialize DataItems from existing files in Cloudinary (for backward compatibility)
      * This is called when an annotation task is created for a dataset
+     * NOTE: DataItems are now created automatically during file upload,
+     *       so this method will skip if DataItems already exist
      * @param datasetId The dataset ID
      */
     @Transactional
@@ -560,7 +627,7 @@ public class DatasetService {
         Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(datasetId)
                 .orElseThrow(() -> new RuntimeException("Dataset not found with id: " + datasetId));
         
-        // Check if DataItems already exist
+        // Check if DataItems already exist (created during upload)
         List<DataItem> existingItems = dataItemRepository.findByDatasetIdAndIsDeletedFalse(datasetId);
         if (!existingItems.isEmpty()) {
             log.info("DataItems already exist for dataset {}, skipping initialization", datasetId);
