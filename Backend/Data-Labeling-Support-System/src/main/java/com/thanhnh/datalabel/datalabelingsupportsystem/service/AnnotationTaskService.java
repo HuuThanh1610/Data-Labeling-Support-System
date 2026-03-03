@@ -184,6 +184,30 @@ public class AnnotationTaskService {
     }
 
     /**
+     * Get tasks by annotator ID
+     */
+    @Transactional(readOnly = true)
+    public List<TaskResponse> getTasksByAnnotatorId(Long annotatorId) {
+        List<AnnotationTask> tasks = annotationTaskRepository.findByAnnotatorId(annotatorId);
+
+        return tasks.stream()
+                .map(this::mapToTaskResponse)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Get tasks by reviewer ID
+     */
+    @Transactional(readOnly = true)
+    public List<TaskResponse> getTasksByReviewerId(Long reviewerId) {
+        List<AnnotationTask> tasks = annotationTaskRepository.findByReviewerId(reviewerId);
+
+        return tasks.stream()
+                .map(this::mapToTaskResponse)
+                .collect(Collectors.toList());
+    }
+
+    /**
      * Update task
      */
     @Transactional

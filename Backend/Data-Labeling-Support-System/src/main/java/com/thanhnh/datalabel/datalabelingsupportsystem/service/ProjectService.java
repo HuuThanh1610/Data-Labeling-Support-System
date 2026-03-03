@@ -107,6 +107,30 @@ public class ProjectService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
+    public List<ProjectResponse> getProjectsByAnnotator(Long annotatorId) {
+        List<ProjectMember> projectMembers = projectMemberRepository.findByUserIdAndIsActiveTrue(annotatorId);
+        
+        return projectMembers.stream()
+                .filter(member -> member.getProjectRole() == com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectRole.ANNOTATOR)
+                .map(ProjectMember::getProject)
+                .filter(project -> !project.getIsDeleted())
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<ProjectResponse> getProjectsByReviewer(Long reviewerId) {
+        List<ProjectMember> projectMembers = projectMemberRepository.findByUserIdAndIsActiveTrue(reviewerId);
+        
+        return projectMembers.stream()
+                .filter(member -> member.getProjectRole() == com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectRole.REVIEWER)
+                .map(ProjectMember::getProject)
+                .filter(project -> !project.getIsDeleted())
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+
     @Transactional
     public void deleteProject(Long id) {
         Project project = projectRepository.findByIdAndIsDeletedFalse(id)
