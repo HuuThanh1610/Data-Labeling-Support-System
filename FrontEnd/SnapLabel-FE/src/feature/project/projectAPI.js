@@ -15,6 +15,11 @@ export const deleteProject = async (projectId) => {
   return response.data?.data || response.data;
 };
 
+export const updateProject = async (projectId, payload) => {
+  const response = await apiClient().put(`/projects/${projectId}`, payload);
+  return response.data?.data || response.data;
+};
+
 export const createLabelSchema = async (projectId, payload) => {
   const response = await apiClient().post(
     `/projects/${projectId}/label-schemas`,

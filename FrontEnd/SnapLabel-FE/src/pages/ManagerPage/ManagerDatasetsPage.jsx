@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import { baseURL } from "../../constant/common";
@@ -7,18 +7,36 @@ import {
   deleteIndependentDatasetRequest,
   fetchAllDatasetsRequest,
   fetchDatasetFilesRequest,
+  fetchProjectsRequest,
   replaceIndependentDatasetFilesRequest,
   updateIndependentDatasetRequest,
   uploadFilesToIndependentDatasetRequest,
 } from "../../feature/project/projectSlice";
 
 const FILES_PER_PAGE = 20;
+const DATASETS_PER_PAGE = 10;
+
+const isImageFile = (fileName = "", fileUrl = "") => {
+  const source = `${fileName} ${fileUrl}`.toLowerCase();
+  return [
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".gif",
+    ".bmp",
+    ".webp",
+    ".svg",
+    ".avif",
+  ].some((ext) => source.includes(ext));
+};
 
 function ManagerDatasetsPage() {
   const dispatch = useDispatch();
-  const { datasets, loading, fileItems, filesLoading } = useSelector(
+  const { datasets, loading, error, fileItems, filesLoading, filesError } = useSelector(
     (state) => state.project.managerDatasets,
   );
+  const projects = useSelector((state) => state.project.projects || []);
+
   const [uploading, setUploading] = useState(false);
   const [name, setName] = useState("");
   const [files, setFiles] = useState([]);
@@ -28,10 +46,17 @@ function ManagerDatasetsPage() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [replaceTarget, setReplaceTarget] = useState(null);
 
   const [fileModalDataset, setFileModalDataset] = useState(null);
   const [fileActionLoading, setFileActionLoading] = useState(false);
   const [filePage, setFilePage] = useState(1);
+  const [brokenFileKeys, setBrokenFileKeys] = useState({});
+
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [sortBy, setSortBy] = useState("id_desc");
+  const [datasetPage, setDatasetPage] = useState(1);
 
   const actionInputRef = useRef(null);
   const [pendingAction, setPendingAction] = useState({ datasetId: null, mode: "upload" });
@@ -43,56 +68,110 @@ function ManagerDatasetsPage() {
     return `${fileOrigin}${fileUrl}`;
   };
 
+  const projectNameMap = useMemo(
+    () =>
+      new Map(
+        projects.map((project) => [String(project.id), project.name || `Project #${project.id}`]),
+      ),
+    [projects],
+  );
+
   useEffect(() => {
     dispatch(
       fetchAllDatasetsRequest({
-        onError: () => toast.error("Failed to load dataset list"),
+        onError: () => toast.error("Failed to load dataset list."),
       }),
     );
+    dispatch(fetchProjectsRequest());
   }, [dispatch]);
+
+  useEffect(() => {
+    const pages = Math.max(1, Math.ceil(fileItems.length / FILES_PER_PAGE));
+    if (filePage > pages) setFilePage(pages);
+  }, [fileItems.length, filePage]);
+
+  const filteredDatasets = useMemo(() => {
+    const keyword = searchTerm.trim().toLowerCase();
+    const filtered = (datasets || []).filter((dataset) => {
+      const attached = (dataset.projectIds || []).length > 0;
+      const matchesStatus =
+        statusFilter === "ALL" ||
+        (statusFilter === "ATTACHED" && attached) ||
+        (statusFilter === "AVAILABLE" && !attached);
+      if (!matchesStatus) return false;
+      if (!keyword) return true;
+      return (
+        (dataset.name || "").toLowerCase().includes(keyword) ||
+        String(dataset.id).includes(keyword) ||
+        String(dataset.itemCount ?? 0).includes(keyword)
+      );
+    });
+
+    const sorted = [...filtered];
+    sorted.sort((a, b) => {
+      const attachedA = (a.projectIds || []).length;
+      const attachedB = (b.projectIds || []).length;
+      if (sortBy === "id_asc") return a.id - b.id;
+      if (sortBy === "id_desc") return b.id - a.id;
+      if (sortBy === "name_asc") return (a.name || "").localeCompare(b.name || "");
+      if (sortBy === "name_desc") return (b.name || "").localeCompare(a.name || "");
+      if (sortBy === "items_desc") return (b.itemCount ?? 0) - (a.itemCount ?? 0);
+      if (sortBy === "attached_desc") return attachedB - attachedA;
+      return 0;
+    });
+    return sorted;
+  }, [datasets, searchTerm, sortBy, statusFilter]);
+
+  useEffect(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredDatasets.length / DATASETS_PER_PAGE));
+    if (datasetPage > totalPages) setDatasetPage(totalPages);
+  }, [datasetPage, filteredDatasets.length]);
+
+  const totalDatasetPages = Math.max(
+    1,
+    Math.ceil(filteredDatasets.length / DATASETS_PER_PAGE),
+  );
+  const datasetStartIndex = (datasetPage - 1) * DATASETS_PER_PAGE;
+  const pagedDatasets = filteredDatasets.slice(
+    datasetStartIndex,
+    datasetStartIndex + DATASETS_PER_PAGE,
+  );
+
+  const fileTotalPages = Math.max(1, Math.ceil(fileItems.length / FILES_PER_PAGE));
+  const fileStartIndex = (filePage - 1) * FILES_PER_PAGE;
+  const pagedFileItems = fileItems.slice(fileStartIndex, fileStartIndex + FILES_PER_PAGE);
 
   const validateCreateDataset = () => {
     const nextErrors = { name: "", files: "" };
-
-    if (!name.trim()) {
-      nextErrors.name = "Dataset name is required";
-    }
-    if (!files.length) {
-      nextErrors.files = "Please select at least 1 file";
-    }
-
+    if (!name.trim()) nextErrors.name = "Dataset name is required.";
+    if (!files.length) nextErrors.files = "Please select at least one file.";
     setCreateErrors(nextErrors);
-    return {
-      isValid: !nextErrors.name && !nextErrors.files,
-      errors: nextErrors,
-    };
+    return !nextErrors.name && !nextErrors.files;
   };
 
-  const handleCreateDataset = async (e) => {
+  const handleCreateDataset = (e) => {
     e.preventDefault();
-    const { isValid, errors } = validateCreateDataset();
-    if (!isValid) {
-      toast.error(errors.name || errors.files || "Please check the form");
+    if (!validateCreateDataset()) {
+      toast.error("Please check required fields.");
       return;
     }
 
     const formData = new FormData();
     formData.append("name", name.trim());
     files.forEach((file) => formData.append("files", file));
-
     setUploading(true);
     dispatch(
       createIndependentDatasetRequest({
         formData,
         onSuccess: () => {
-          toast.success("Dataset created successfully");
+          toast.success("Dataset created successfully.");
           setName("");
           setFiles([]);
           setCreateErrors({ name: "", files: "" });
           setUploading(false);
         },
         onError: (msg) => {
-          toast.error(msg || "Failed to create dataset");
+          toast.error(msg || "Failed to create dataset.");
           setUploading(false);
         },
       }),
@@ -109,56 +188,43 @@ function ManagerDatasetsPage() {
     setEditName("");
   };
 
-  const saveEdit = async () => {
+  const saveEdit = () => {
     if (!editingId) return;
     if (!editName.trim()) {
-      toast.error("Dataset name is required");
+      toast.error("Dataset name is required.");
       return;
     }
-
     setSavingEdit(true);
     dispatch(
       updateIndependentDatasetRequest({
         datasetId: editingId,
-        payload: {
-          name: editName.trim(),
-        },
+        payload: { name: editName.trim() },
         onSuccess: () => {
-          toast.success("Dataset updated successfully");
+          toast.success("Dataset updated successfully.");
           cancelEdit();
           setSavingEdit(false);
         },
         onError: (msg) => {
-          toast.error(msg || "Failed to update dataset");
+          toast.error(msg || "Failed to update dataset.");
           setSavingEdit(false);
         },
       }),
     );
   };
 
-  const openDeleteModal = (datasetId, datasetName) => {
-    setDeleteTarget({ id: datasetId, name: datasetName });
-  };
-
-  const closeDeleteModal = () => {
-    if (deletingId) return;
-    setDeleteTarget(null);
-  };
-
   const confirmDeleteDataset = () => {
     if (!deleteTarget) return;
-    const { id: datasetId } = deleteTarget;
-    setDeletingId(datasetId);
+    setDeletingId(deleteTarget.id);
     dispatch(
       deleteIndependentDatasetRequest({
-        datasetId,
+        datasetId: deleteTarget.id,
         onSuccess: () => {
-          toast.success("Dataset deleted successfully");
+          toast.success("Dataset deleted successfully.");
           setDeletingId(null);
           setDeleteTarget(null);
         },
         onError: (msg) => {
-          toast.error(msg || "Failed to delete dataset");
+          toast.error(msg || "Failed to delete dataset.");
           setDeletingId(null);
         },
       }),
@@ -168,10 +234,11 @@ function ManagerDatasetsPage() {
   const openFileModal = (dataset) => {
     setFileModalDataset(dataset);
     setFilePage(1);
+    setBrokenFileKeys({});
     dispatch(
       fetchDatasetFilesRequest({
         datasetId: dataset.id,
-        onError: () => toast.error("Failed to load dataset files"),
+        onError: () => toast.error("Failed to load dataset files."),
       }),
     );
   };
@@ -181,15 +248,13 @@ function ManagerDatasetsPage() {
     actionInputRef.current?.click();
   };
 
-  const handleActionFilesSelected = async (event) => {
+  const handleActionFilesSelected = (event) => {
     const selectedFiles = Array.from(event.target.files || []);
     event.target.value = "";
-
     if (!selectedFiles.length || !pendingAction.datasetId) return;
 
     const formData = new FormData();
-    selectedFiles.forEach((f) => formData.append("files", f));
-
+    selectedFiles.forEach((file) => formData.append("files", file));
     setFileActionLoading(true);
     const actionCreator =
       pendingAction.mode === "replace"
@@ -203,14 +268,14 @@ function ManagerDatasetsPage() {
         onSuccess: () => {
           toast.success(
             pendingAction.mode === "replace"
-              ? "Files replaced successfully"
-              : "Files uploaded successfully",
+              ? "Files replaced successfully."
+              : "Files uploaded successfully.",
           );
           setFileActionLoading(false);
           setPendingAction({ datasetId: null, mode: "upload" });
         },
         onError: (msg) => {
-          toast.error(msg || "Failed to process dataset files");
+          toast.error(msg || "Failed to process files.");
           setFileActionLoading(false);
           setPendingAction({ datasetId: null, mode: "upload" });
         },
@@ -218,29 +283,13 @@ function ManagerDatasetsPage() {
     );
   };
 
-  useEffect(() => {
-    const totalPages = Math.max(1, Math.ceil(fileItems.length / FILES_PER_PAGE));
-    if (filePage > totalPages) {
-      setFilePage(totalPages);
-    }
-  }, [fileItems.length, filePage]);
-
-  const fileTotalPages = Math.max(1, Math.ceil(fileItems.length / FILES_PER_PAGE));
-  const fileStartIndex = (filePage - 1) * FILES_PER_PAGE;
-  const pagedFileItems = fileItems.slice(
-    fileStartIndex,
-    fileStartIndex + FILES_PER_PAGE,
-  );
-  const fromItem = fileItems.length === 0 ? 0 : fileStartIndex + 1;
-  const toItem = Math.min(fileStartIndex + FILES_PER_PAGE, fileItems.length);
-
   return (
     <div className="space-y-6">
       <input
         ref={actionInputRef}
         type="file"
         multiple
-        accept=".zip,.jpg,.jpeg,.png,.gif,.bmp,.webp,.svg"
+        accept=".zip,.jpg,.jpeg,.png,.gif,.bmp,.webp,.svg,.avif"
         className="hidden"
         onChange={handleActionFilesSelected}
       />
@@ -249,27 +298,21 @@ function ManagerDatasetsPage() {
         <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Datasets</p>
         <h1 className="text-3xl font-semibold text-slate-900">Dataset Management</h1>
         <p className="text-sm text-slate-600">
-          Create independent datasets, upload files, then attach to projects.
+          Create datasets, upload files, and attach them to projects.
         </p>
       </div>
 
       <form
         onSubmit={handleCreateDataset}
-        className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm space-y-4"
+        className="space-y-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"
       >
-        <h2 className="text-lg font-semibold text-slate-900">Create New Dataset</h2>
+        <h2 className="text-lg font-semibold text-slate-900">Create Dataset</h2>
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
-            <label className="text-sm font-medium text-slate-700">Dataset Name</label>
+            <label className="text-sm font-medium text-slate-700">Dataset name</label>
             <input
               value={name}
-              onChange={(e) => {
-                const value = e.target.value;
-                setName(value);
-                if (createErrors.name) {
-                  setCreateErrors((prev) => ({ ...prev, name: value.trim() ? "" : prev.name }));
-                }
-              }}
+              onChange={(e) => setName(e.target.value)}
               className={`w-full rounded-xl border px-4 py-2 text-sm focus:ring-2 focus:outline-none ${
                 createErrors.name
                   ? "border-rose-300 focus:ring-rose-300"
@@ -277,49 +320,73 @@ function ManagerDatasetsPage() {
               }`}
               placeholder="Example: Traffic signs set v2"
             />
-            {!!createErrors.name && (
-              <p className="text-xs text-rose-600">{createErrors.name}</p>
-            )}
+            {!!createErrors.name && <p className="text-xs text-rose-600">{createErrors.name}</p>}
           </div>
           <div className="space-y-2 md:col-span-2">
             <label className="text-sm font-medium text-slate-700">Upload files (zip or images)</label>
             <input
               type="file"
               multiple
-              accept=".zip,.jpg,.jpeg,.png,.gif,.bmp,.webp,.svg"
-              onChange={(e) => {
-                const selectedFiles = Array.from(e.target.files || []);
-                setFiles(selectedFiles);
-                if (createErrors.files) {
-                  setCreateErrors((prev) => ({
-                    ...prev,
-                    files: selectedFiles.length ? "" : prev.files,
-                  }));
-                }
-              }}
-              className={`w-full rounded-xl border px-4 py-2 text-sm bg-white ${
+              accept=".zip,.jpg,.jpeg,.png,.gif,.bmp,.webp,.svg,.avif"
+              onChange={(e) => setFiles(Array.from(e.target.files || []))}
+              className={`w-full rounded-xl border px-4 py-2 text-sm ${
                 createErrors.files ? "border-rose-300" : "border-slate-200"
               }`}
             />
-            {!!createErrors.files && (
-              <p className="text-xs text-rose-600">{createErrors.files}</p>
-            )}
+            {!!createErrors.files && <p className="text-xs text-rose-600">{createErrors.files}</p>}
           </div>
         </div>
         <div className="text-xs text-slate-500">Selected {files.length} file(s).</div>
         <button
           type="submit"
           disabled={uploading}
-          className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow hover:bg-indigo-700 disabled:opacity-50"
+          className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
         >
           {uploading ? "Creating..." : "Create Dataset"}
         </button>
       </form>
 
-      <div className="rounded-2xl border border-slate-100 bg-white shadow-sm overflow-hidden">
+      <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+        <div className="grid gap-3 md:grid-cols-4">
+          <input
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search by name, id, item count"
+            className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none md:col-span-2"
+          />
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
+          >
+            <option value="ALL">All statuses</option>
+            <option value="AVAILABLE">Available</option>
+            <option value="ATTACHED">Attached</option>
+          </select>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
+          >
+            <option value="id_desc">ID (newest first)</option>
+            <option value="id_asc">ID (oldest first)</option>
+            <option value="name_asc">Name (A-Z)</option>
+            <option value="name_desc">Name (Z-A)</option>
+            <option value="items_desc">Item count (high to low)</option>
+            <option value="attached_desc">Attach count (high to low)</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <h2 className="text-lg font-semibold text-slate-900">Dataset List</h2>
-          {loading && <span className="text-xs text-slate-600">Loading...</span>}
+          <div className="flex items-center gap-3">
+            {loading && <span className="text-xs text-slate-500">Loading...</span>}
+            <span className="text-xs text-slate-500">
+              Showing {pagedDatasets.length} / {filteredDatasets.length}
+            </span>
+          </div>
         </div>
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-100 text-sm">
@@ -328,146 +395,188 @@ function ManagerDatasetsPage() {
                 <th className="px-4 py-3 text-left">ID</th>
                 <th className="px-4 py-3 text-left">Name</th>
                 <th className="px-4 py-3 text-left">Status</th>
+                <th className="px-4 py-3 text-left">Attached Projects</th>
                 <th className="px-4 py-3 text-left">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {datasets.map((d) => {
-                const isIndependent = !(d.projectIds?.length);
-                return (
-                  <tr key={d.id} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3 text-slate-700">{d.id}</td>
-                    <td className="px-4 py-3">
-                      {editingId === d.id ? (
-                        <div className="space-y-2">
+              {loading && (
+                <tr>
+                  <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
+                    Loading datasets...
+                  </td>
+                </tr>
+              )}
+              {!loading && error && (
+                <tr>
+                  <td colSpan={5} className="px-4 py-6 text-center text-rose-600">
+                    Failed to load datasets: {error}
+                  </td>
+                </tr>
+              )}
+              {!loading &&
+                !error &&
+                pagedDatasets.map((dataset) => {
+                  const attachedIds = dataset.projectIds || [];
+                  const attachedNames = attachedIds.map(
+                    (id) => projectNameMap.get(String(id)) || `Project #${id}`,
+                  );
+                  const isAttached = attachedIds.length > 0;
+                  return (
+                    <tr key={dataset.id} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-3 text-slate-700">{dataset.id}</td>
+                      <td className="px-4 py-3">
+                        {editingId === dataset.id ? (
                           <input
                             value={editName}
                             onChange={(e) => setEditName(e.target.value)}
                             className="w-full rounded-lg border border-slate-200 px-2 py-1 text-sm"
-                            placeholder="Dataset Name"
+                            placeholder="Dataset name"
                           />
-                        </div>
-                      ) : (
-                        <div>
-                          <p className="font-semibold text-slate-900">{d.name}</p>
-                          <p className="text-xs text-slate-500">{d.storageUrl || "-"}</p>
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      {d.projectIds?.length ? (
-                        <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">
-                          Attached ({d.projectIds.length})
-                        </span>
-                      ) : (
-                        <span className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-                          Independent
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      {editingId === d.id ? (
-                        <div className="flex gap-2">
-                          <button
-                            onClick={saveEdit}
-                            disabled={savingEdit}
-                            className="rounded-lg border border-indigo-200 px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
-                          >
-                            {savingEdit ? "Saving..." : "Save"}
-                          </button>
-                          <button
-                            onClick={cancelEdit}
-                            className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            onClick={() => startEdit(d)}
-                            disabled={!isIndependent}
-                            title={
-                              !isIndependent
-                                ? "Dataset is attached to a project and cannot be edited"
-                                : ""
-                            }
-                            className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:border-sky-200 hover:text-sky-700 disabled:opacity-40"
-                          >
-                            Edit
-                          </button>
-
-                          <button
-                            onClick={() => openFileModal(d)}
-                            className="rounded-lg border border-indigo-200 px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
-                          >
-                            Files
-                          </button>
-
-                          <button
-                            onClick={() => triggerFileAction(d.id, "upload")}
-                            disabled={!isIndependent || fileActionLoading}
-                            className="rounded-lg border border-indigo-200 px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-40"
-                          >
-                            Upload
-                          </button>
-
-                          <button
-                            onClick={() => triggerFileAction(d.id, "replace")}
-                            disabled={!isIndependent || fileActionLoading}
-                            className="rounded-lg border border-amber-200 px-3 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-50 disabled:opacity-40"
-                          >
-                            Replace
-                          </button>
-
-                          <button
-                            onClick={() => openDeleteModal(d.id, d.name)}
-                            disabled={!isIndependent || deletingId === d.id}
-                            title={
-                              !isIndependent
-                                ? "Dataset is attached to a project and cannot be deleted"
-                                : ""
-                            }
-                            className="rounded-lg border border-rose-200 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-40"
-                          >
-                            {deletingId === d.id ? "Deleting..." : "Delete"}
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
+                        ) : (
+                          <div>
+                            <p className="font-semibold text-slate-900">{dataset.name}</p>
+                            <p className="text-xs text-slate-500">{dataset.itemCount ?? 0} items</p>
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        {isAttached ? (
+                          <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700">
+                            Attached
+                          </span>
+                        ) : (
+                          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
+                            Available
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        {isAttached ? (
+                          <div className="text-xs text-slate-600">
+                            <p className="font-medium text-slate-700">{attachedNames[0]}</p>
+                            {attachedNames.length > 1 && (
+                              <p>+{attachedNames.length - 1} more project(s)</p>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-500">Not attached</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        {editingId === dataset.id ? (
+                          <div className="flex gap-2">
+                            <button
+                              onClick={saveEdit}
+                              disabled={savingEdit}
+                              className="rounded-lg border border-indigo-200 px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+                            >
+                              {savingEdit ? "Saving..." : "Save"}
+                            </button>
+                            <button
+                              onClick={cancelEdit}
+                              className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              onClick={() => startEdit(dataset)}
+                              disabled={isAttached}
+                              title={isAttached ? "Attached datasets cannot be renamed here." : ""}
+                              className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:border-sky-200 hover:text-sky-700 disabled:opacity-40"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              onClick={() => openFileModal(dataset)}
+                              className="rounded-lg border border-indigo-200 px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+                            >
+                              Files
+                            </button>
+                            <button
+                              onClick={() => triggerFileAction(dataset.id, "upload")}
+                              disabled={isAttached || fileActionLoading}
+                              title={isAttached ? "Attached datasets cannot upload files here." : ""}
+                              className="rounded-lg border border-indigo-200 px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-40"
+                            >
+                              Upload
+                            </button>
+                            <button
+                              onClick={() => setReplaceTarget(dataset)}
+                              disabled={isAttached || fileActionLoading}
+                              title={isAttached ? "Attached datasets cannot replace files here." : ""}
+                              className="rounded-lg border border-amber-200 px-3 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-50 disabled:opacity-40"
+                            >
+                              Replace
+                            </button>
+                            <button
+                              onClick={() => setDeleteTarget({ id: dataset.id, name: dataset.name })}
+                              disabled={isAttached || deletingId === dataset.id}
+                              title={isAttached ? "Attached datasets cannot be deleted here." : ""}
+                              className="rounded-lg border border-rose-200 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-40"
+                            >
+                              {deletingId === dataset.id ? "Deleting..." : "Delete"}
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
             </tbody>
           </table>
-          {!loading && !datasets.length && (
-            <div className="px-6 py-8 text-center text-sm text-slate-500">No datasets yet.</div>
+          {!loading && !error && !pagedDatasets.length && (
+            <div className="px-6 py-8 text-center text-sm text-slate-500">No datasets found.</div>
           )}
         </div>
+        {!loading && !error && (
+          <div className="flex items-center justify-between border-t border-slate-100 px-6 py-3">
+            <p className="text-xs text-slate-500">
+              Page {datasetPage}/{totalDatasetPages}
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setDatasetPage((page) => Math.max(page - 1, 1))}
+                disabled={datasetPage === 1}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-50"
+              >
+                Previous
+              </button>
+              <button
+                onClick={() => setDatasetPage((page) => Math.min(page + 1, totalDatasetPages))}
+                disabled={datasetPage === totalDatasetPages}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-50"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-lg">
-            <h3 className="text-lg font-semibold text-slate-900">
-              Confirm dataset deletion
-            </h3>
+            <h3 className="text-lg font-semibold text-slate-900">Confirm dataset deletion</h3>
             <p className="mt-2 text-sm text-slate-600">
               Are you sure you want to delete dataset{" "}
               <span className="font-semibold">{deleteTarget.name}</span>?
             </p>
             <div className="mt-5 flex justify-end gap-3">
               <button
-                onClick={closeDeleteModal}
+                onClick={() => !deletingId && setDeleteTarget(null)}
                 disabled={!!deletingId}
-                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50"
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 onClick={confirmDeleteDataset}
                 disabled={!!deletingId}
-                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
               >
                 {deletingId === deleteTarget.id ? "Deleting..." : "Delete"}
               </button>
@@ -476,63 +585,106 @@ function ManagerDatasetsPage() {
         </div>
       )}
 
+      {replaceTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-lg">
+            <h3 className="text-lg font-semibold text-slate-900">Replace dataset files?</h3>
+            <p className="mt-2 text-sm text-slate-600">
+              This will replace all existing files in{" "}
+              <span className="font-semibold">{replaceTarget.name}</span>.
+            </p>
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                onClick={() => setReplaceTarget(null)}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  triggerFileAction(replaceTarget.id, "replace");
+                  setReplaceTarget(null);
+                }}
+                className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700"
+              >
+                Continue
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {fileModalDataset && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 py-6">
-          <div className="w-full max-w-5xl rounded-2xl bg-white shadow-2xl border border-slate-100 max-h-full overflow-auto">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+          <div className="max-h-full w-full max-w-5xl overflow-auto rounded-2xl border border-slate-100 bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
               <div>
-                <h3 className="text-lg font-semibold text-slate-900">Dataset: {fileModalDataset.name}</h3>
+                <h3 className="text-lg font-semibold text-slate-900">
+                  Dataset: {fileModalDataset.name}
+                </h3>
                 <p className="text-xs text-slate-500">{fileItems.length} files</p>
               </div>
               <button
                 onClick={() => {
                   setFileModalDataset(null);
                   setFilePage(1);
+                  setBrokenFileKeys({});
                 }}
-                className="text-slate-500 hover:text-slate-800 text-xl"
+                className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
-                x
+                Close
               </button>
             </div>
-
             <div className="p-6">
               {filesLoading && <p className="text-sm text-slate-600">Loading files...</p>}
-              {!filesLoading && !fileItems.length && (
-                <p className="text-sm text-slate-500">Dataset has no files yet</p>
+              {!filesLoading && filesError && (
+                <p className="text-sm text-rose-600">{filesError}</p>
               )}
-
-              {!filesLoading && !!fileItems.length && (
+              {!filesLoading && !filesError && !fileItems.length && (
+                <p className="text-sm text-slate-500">Dataset has no files yet.</p>
+              )}
+              {!filesLoading && !filesError && !!fileItems.length && (
                 <>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                    {pagedFileItems.map((it, idx) => (
-                      <div
-                        key={`${it.fileName || "file"}-${fileStartIndex + idx}`}
-                        className="rounded-lg border border-slate-100 overflow-hidden"
-                      >
-                        <img
-                          src={resolveImageSrc(
-                            it.fileUrl,
-                            `${fileOrigin}/files/projects/independent/datasets/${fileModalDataset.id}/${encodeURIComponent(
-                              it.fileName,
-                            )}`,
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                    {pagedFileItems.map((item, idx) => {
+                      const key = `${item.fileName || "file"}-${fileStartIndex + idx}`;
+                      const fallbackPath = `${fileOrigin}/files/projects/independent/datasets/${fileModalDataset.id}/${encodeURIComponent(item.fileName)}`;
+                      const previewUrl = resolveImageSrc(item.fileUrl, fallbackPath);
+                      const canPreview = isImageFile(item.fileName, item.fileUrl) && !brokenFileKeys[key];
+                      return (
+                        <div key={key} className="overflow-hidden rounded-lg border border-slate-100">
+                          {canPreview ? (
+                            <img
+                              src={previewUrl}
+                              alt={item.fileName}
+                              className="h-32 w-full object-cover bg-slate-100"
+                              onError={() =>
+                                setBrokenFileKeys((prev) => ({ ...prev, [key]: true }))
+                              }
+                            />
+                          ) : (
+                            <div className="flex h-32 w-full items-center justify-center bg-slate-100 text-xs font-semibold text-slate-500">
+                              FILE
+                            </div>
                           )}
-                          alt={it.fileName}
-                          className="h-32 w-full object-cover bg-slate-100"
-                        />
-                        <div className="px-2 py-1 text-[11px] text-slate-600 truncate">{it.fileName}</div>
-                      </div>
-                    ))}
+                          <div className="truncate px-2 py-1 text-[11px] text-slate-600">
+                            {item.fileName}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-
-                  <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
                     <p className="text-xs text-slate-600">
-                      Showing {fromItem}-{toItem} of {fileItems.length} files
+                      Showing {fileItems.length === 0 ? 0 : fileStartIndex + 1}-
+                      {Math.min(fileStartIndex + FILES_PER_PAGE, fileItems.length)} of{" "}
+                      {fileItems.length} files
                     </p>
-                    <div className="flex items-center gap-2">
+                    <div className="flex gap-2">
                       <button
                         onClick={() => setFilePage((page) => Math.max(page - 1, 1))}
                         disabled={filePage === 1}
-                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-50"
                       >
                         Previous
                       </button>
@@ -544,7 +696,7 @@ function ManagerDatasetsPage() {
                           setFilePage((page) => Math.min(page + 1, fileTotalPages))
                         }
                         disabled={filePage === fileTotalPages}
-                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-50"
                       >
                         Next
                       </button>
@@ -561,5 +713,3 @@ function ManagerDatasetsPage() {
 }
 
 export default ManagerDatasetsPage;
-
-

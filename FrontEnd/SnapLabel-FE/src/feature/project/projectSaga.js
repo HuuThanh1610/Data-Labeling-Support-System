@@ -23,6 +23,7 @@ import {
   fetchWizardBootstrapSuccess,
   replaceIndependentDatasetFilesRequest,
   submitProjectWizardRequest,
+  updateProjectRequest,
   updateIndependentDatasetRequest,
   uploadFilesToIndependentDatasetRequest,
 } from "./projectSlice";
@@ -40,13 +41,13 @@ import {
   fetchDatasetFiles,
   fetchDatasetsByProject,
   fetchGuidelinesByProject,
-  fetchIndependentDatasets,
   fetchLabelsBySchema,
   fetchLabelSchemasByProject,
   fetchProjectById,
   fetchProjectDatasetFiles,
   fetchProjects,
   replaceIndependentDatasetFiles,
+  updateProject,
   updateIndependentDataset,
   uploadFilesToIndependentDataset,
 } from "./projectAPI";
@@ -74,6 +75,20 @@ function* deleteProjectSaga(action) {
   } catch (error) {
     const message =
       error.response?.data?.message || error.message || "Unable to delete project";
+    if (onError) onError(message);
+  }
+}
+
+function* updateProjectSaga(action) {
+  const { projectId, payload, onSuccess, onError } = action.payload || {};
+  try {
+    const updatedProject = yield call(updateProject, projectId, payload);
+    const latestProjects = yield call(fetchProjects);
+    yield put(fetchProjectsSuccess(latestProjects));
+    if (onSuccess) onSuccess(updatedProject);
+  } catch (error) {
+    const message =
+      error.response?.data?.message || error.message || "Unable to update project";
     if (onError) onError(message);
   }
 }
@@ -190,37 +205,92 @@ function* replaceIndependentDatasetFilesSaga(action) {
 function* fetchProjectDetailSaga(action) {
   const { projectId, onSuccess, onError } = action.payload || {};
   try {
-    const [project, datasets, schemas, guidelines] = yield call(() =>
-      Promise.all([
-        fetchProjectById(projectId),
-        fetchDatasetsByProject(projectId),
-        fetchLabelSchemasByProject(projectId),
-        fetchGuidelinesByProject(projectId),
-      ]),
-    );
+    const toMessage = (error, fallback) =>
+      error?.response?.data?.message || error?.message || fallback;
+    const safeFetch = async (fetcher, fallback, fallbackMessage) => {
+      try {
+        const data = await fetcher();
+        return { data, error: null };
+      } catch (error) {
+        return {
+          data: fallback,
+          error: toMessage(error, fallbackMessage),
+        };
+      }
+    };
 
+    const [projectResult, datasetsResult, schemasResult, guidelinesResult] =
+      yield call(() =>
+        Promise.all([
+          safeFetch(
+            () => fetchProjectById(projectId),
+            null,
+            "Failed to load project information",
+          ),
+          safeFetch(
+            () => fetchDatasetsByProject(projectId),
+            [],
+            "Failed to load datasets",
+          ),
+          safeFetch(
+            () => fetchLabelSchemasByProject(projectId),
+            [],
+            "Failed to load label schemas",
+          ),
+          safeFetch(
+            () => fetchGuidelinesByProject(projectId),
+            [],
+            "Failed to load guidelines",
+          ),
+        ]),
+      );
+
+    if (!projectResult.data) {
+      throw new Error(projectResult.error || "Failed to load project details");
+    }
+
+    const schemas = schemasResult.data || [];
     let labelsMap = {};
-    if (schemas?.length) {
+    let labelsError = null;
+    if (schemas.length) {
       const labelResults = yield call(() =>
         Promise.all(
-          schemas.map(async (schema) => ({
-            schemaId: schema.id,
-            labels: await fetchLabelsBySchema(schema.id),
-          })),
+          schemas.map(async (schema) => {
+            try {
+              const labels = await fetchLabelsBySchema(schema.id);
+              return { schemaId: schema.id, labels, error: null };
+            } catch (error) {
+              return {
+                schemaId: schema.id,
+                labels: [],
+                error: toMessage(error, "Failed to load labels"),
+              };
+            }
+          }),
         ),
       );
       labelsMap = {};
       labelResults.forEach((item) => {
         labelsMap[item.schemaId] = item.labels || [];
       });
+      if (labelResults.some((item) => item.error)) {
+        labelsError =
+          "Some labels could not be loaded. Please refresh or try again later.";
+      }
     }
 
     const detailData = {
-      project,
-      datasets: datasets || [],
-      schemas: schemas || [],
+      project: projectResult.data,
+      datasets: datasetsResult.data || [],
+      schemas,
       labelsMap,
-      guidelines: guidelines || [],
+      guidelines: guidelinesResult.data || [],
+      sectionErrors: {
+        general: null,
+        datasets: datasetsResult.error,
+        labels: schemasResult.error || labelsError,
+        guidelines: guidelinesResult.error,
+      },
     };
     yield put(fetchProjectDetailSuccess(detailData));
     if (onSuccess) onSuccess(detailData);
@@ -252,12 +322,12 @@ function* fetchProjectDatasetFilesSaga(action) {
 
 function* fetchWizardBootstrapSaga(action) {
   try {
-    const [assignableUsers, independentDatasets] = yield call(() =>
-      Promise.all([fetchAssignableUsers(), fetchIndependentDatasets()]),
+    const [assignableUsers, availableDatasets] = yield call(() =>
+      Promise.all([fetchAssignableUsers(), fetchAllDatasets()]),
     );
     const payload = {
       assignableUsers: assignableUsers || [],
-      independentDatasets: independentDatasets || [],
+      availableDatasets: availableDatasets || [],
     };
     yield put(fetchWizardBootstrapSuccess(payload));
     if (action.payload?.onSuccess) action.payload.onSuccess(payload);
@@ -332,6 +402,7 @@ function* submitProjectWizardSaga(action) {
 export function* watchProject() {
   yield takeLatest(fetchProjectsRequest.type, fetchProjectsSaga);
   yield takeLatest(deleteProjectRequest.type, deleteProjectSaga);
+  yield takeLatest(updateProjectRequest.type, updateProjectSaga);
   yield takeLatest(fetchAllDatasetsRequest.type, fetchAllDatasetsSaga);
   yield takeLatest(
     createIndependentDatasetRequest.type,
