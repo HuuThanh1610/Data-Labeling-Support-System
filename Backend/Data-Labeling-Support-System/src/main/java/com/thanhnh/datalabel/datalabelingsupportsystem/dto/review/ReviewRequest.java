@@ -6,6 +6,8 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -17,4 +19,7 @@ public class ReviewRequest {
     private ReviewStatus status;
 
     private String comment;
+
+    // List of error type IDs (used when status is REJECTED or NEED_FIX)
+    private List<Long> errorTypeIds;
 }

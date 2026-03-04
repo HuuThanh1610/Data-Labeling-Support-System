@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @NoArgsConstructor
@@ -20,4 +21,5 @@ public class ReviewResponse {
     private ReviewStatus status;
     private String comment;
     private LocalDateTime reviewedAt;
+    private List<ErrorTypeResponse> errorTypes;
 }

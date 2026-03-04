@@ -69,17 +69,6 @@ public class AnnotationTaskController {
         return ResponseEntity.ok(ApiResponse.success("Tasks retrieved successfully", tasks));
     }
 
-    @GetMapping("/projects/{projectId}/all")
-    @Operation(summary = "Get all tasks by project (no pagination)", description = "Get complete list of annotation tasks for a project - use paginated version for large datasets")
-    public ResponseEntity<ApiResponse<List<TaskResponse>>> getTasksByProjectAll(
-            @PathVariable Long projectId,
-            @AuthenticationPrincipal User currentUser) {
-
-        List<TaskResponse> tasks = annotationTaskService.getTasksByProject(projectId, currentUser.getId());
-
-        return ResponseEntity.ok(ApiResponse.success("Tasks retrieved successfully", tasks));
-    }
-
     @GetMapping("/datasets/{datasetId}")
     @Operation(summary = "Get tasks by dataset (paginated)", description = "Get all annotation tasks for a specific dataset with pagination")
     public ResponseEntity<ApiResponse<PageResponse<TaskResponse>>> getTasksByDatasetPaginated(
@@ -99,17 +88,6 @@ public class AnnotationTaskController {
         return ResponseEntity.ok(ApiResponse.success("Tasks retrieved successfully", tasks));
     }
 
-    @GetMapping("/datasets/{datasetId}/all")
-    @Operation(summary = "Get all tasks by dataset (no pagination)", description = "Get complete list of annotation tasks for a dataset - use paginated version for large datasets")
-    public ResponseEntity<ApiResponse<List<TaskResponse>>> getTasksByDatasetAll(
-            @PathVariable Long datasetId,
-            @AuthenticationPrincipal User currentUser) {
-
-        List<TaskResponse> tasks = annotationTaskService.getTasksByDataset(datasetId, currentUser.getId());
-
-        return ResponseEntity.ok(ApiResponse.success("Tasks retrieved successfully", tasks));
-    }
-
     @GetMapping("/status/{status}")
     @Operation(summary = "Get tasks by status (paginated)", description = "Get all annotation tasks with a specific status with pagination")
     public ResponseEntity<ApiResponse<PageResponse<TaskResponse>>> getTasksByStatusPaginated(
@@ -125,17 +103,6 @@ public class AnnotationTaskController {
 
         PageResponse<TaskResponse> tasks = annotationTaskService.getTasksByStatus(status, currentUser.getId(),
                 pageable);
-
-        return ResponseEntity.ok(ApiResponse.success("Tasks retrieved successfully", tasks));
-    }
-
-    @GetMapping("/status/{status}/all")
-    @Operation(summary = "Get all tasks by status (no pagination)", description = "Get complete list of annotation tasks with a status - use paginated version for large datasets")
-    public ResponseEntity<ApiResponse<List<TaskResponse>>> getTasksByStatusAll(
-            @PathVariable TaskStatus status,
-            @AuthenticationPrincipal User currentUser) {
-
-        List<TaskResponse> tasks = annotationTaskService.getTasksByStatus(status, currentUser.getId());
 
         return ResponseEntity.ok(ApiResponse.success("Tasks retrieved successfully", tasks));
     }
