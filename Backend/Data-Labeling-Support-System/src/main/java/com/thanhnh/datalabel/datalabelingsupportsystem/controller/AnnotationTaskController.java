@@ -28,17 +28,6 @@ public class AnnotationTaskController {
 
     private final AnnotationTaskService annotationTaskService;
 
-    @PostMapping
-    @Operation(summary = "Create annotation task", description = "Create a new annotation task for a project dataset")
-    public ResponseEntity<ApiResponse<TaskResponse>> createTask(
-            @Valid @RequestBody CreateTaskRequest request,
-            @AuthenticationPrincipal User currentUser) {
-
-        TaskResponse response = annotationTaskService.createTask(request, currentUser.getId());
-
-        return ResponseEntity.ok(ApiResponse.success("Task created successfully", response));
-    }
-
     @GetMapping("/{taskId}")
     @Operation(summary = "Get task by ID", description = "Get details of a specific annotation task")
     public ResponseEntity<ApiResponse<TaskResponse>> getTask(
