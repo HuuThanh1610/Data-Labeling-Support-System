@@ -16,6 +16,7 @@ import java.util.List;
 public class CompleteProjectSetupResponse {
     private ProjectResponse project;
     private DatasetResponse dataset;
+    private List<DatasetResponse> datasets;
     private LabelSchemaResponse labelSchema;
     private List<LabelResponse> labels;
     private List<GuidelineResponse> guidelines;

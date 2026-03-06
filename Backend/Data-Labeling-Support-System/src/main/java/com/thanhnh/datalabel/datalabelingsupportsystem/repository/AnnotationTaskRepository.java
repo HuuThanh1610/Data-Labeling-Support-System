@@ -29,7 +29,15 @@ public interface AnnotationTaskRepository extends JpaRepository<AnnotationTask, 
 
     Optional<AnnotationTask> findFirstByProjectIdAndDatasetIdOrderByIdDesc(Long projectId, Long datasetId);
 
-    @Query("SELECT DISTINCT t FROM AnnotationTask t JOIN Annotation a ON a.task.id = t.id WHERE a.annotator.id = :annotatorId")
+    @Query("""
+            SELECT DISTINCT t
+            FROM AnnotationTask t
+            JOIN ProjectMember pm ON pm.project.id = t.project.id
+            WHERE pm.user.id = :annotatorId
+              AND pm.projectRole = com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectRole.ANNOTATOR
+              AND pm.isActive = true
+              AND t.project.isDeleted = false
+            """)
     List<AnnotationTask> findByAnnotatorId(@Param("annotatorId") Long annotatorId);
 
     @Query("SELECT DISTINCT t FROM AnnotationTask t JOIN Annotation a ON a.task.id = t.id JOIN Review r ON r.annotation.id = a.id WHERE r.reviewer.id = :reviewerId")
