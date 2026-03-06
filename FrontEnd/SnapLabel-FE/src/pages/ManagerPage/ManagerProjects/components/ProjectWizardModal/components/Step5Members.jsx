@@ -10,6 +10,8 @@ const Step5Members = ({
   userError,
   errors,
   showErrors = false,
+  enableSearch = true,
+  showEmailInUserOption = true,
 }) => {
   const [searchTerm, setSearchTerm] = useState("");
 
@@ -35,21 +37,23 @@ const Step5Members = ({
         </button>
       </div>
 
-      <div className="flex flex-col gap-1">
-        <label className="text-xs text-slate-600">Search user</label>
-        <input
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder="Search by full name, username, or email"
-          className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
-        />
-      </div>
+      {enableSearch && (
+        <div className="flex flex-col gap-1">
+          <label className="text-xs text-slate-600">Search user</label>
+          <input
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search by full name, username, or email"
+            className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
+          />
+        </div>
+      )}
 
       {members.map((m, idx) => {
         const selectedIds = members
           .filter((_, i) => i !== idx)
           .map((it) => String(it.userId));
-        const keyword = searchTerm.trim().toLowerCase();
+        const keyword = enableSearch ? searchTerm.trim().toLowerCase() : "";
         const filteredUsers = assignableUsers.filter((u) => {
           const name = (u.fullName || "").toLowerCase();
           const username = (u.username || "").toLowerCase();
@@ -117,7 +121,9 @@ const Step5Members = ({
                 {filteredUsers.map((u) => (
                   <option key={u.id} value={u.id}>
                     {(u.fullName || u.username || `User ${u.id}`) +
-                      (u.email ? ` (${u.email})` : "")}
+                      (showEmailInUserOption && u.email
+                        ? ` (${u.email})`
+                        : "")}
                   </option>
                 ))}
               </select>

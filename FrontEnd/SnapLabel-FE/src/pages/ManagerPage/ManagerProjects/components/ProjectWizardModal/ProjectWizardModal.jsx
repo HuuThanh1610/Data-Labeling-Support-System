@@ -93,6 +93,7 @@ const ProjectWizardModal = ({ open, onClose }) => {
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [showStepErrors, setShowStepErrors] = useState(false);
+  const [showCloseConfirm, setShowCloseConfirm] = useState(false);
 
   const [projectInfo, setProjectInfo] = useState(initialProjectInfo);
   const [labelSchema, setLabelSchema] = useState(initialLabelSchema);
@@ -105,6 +106,7 @@ const ProjectWizardModal = ({ open, onClose }) => {
     setStep(0);
     setSubmitting(false);
     setShowStepErrors(false);
+    setShowCloseConfirm(false);
     setProjectInfo(initialProjectInfo);
     setLabelSchema(initialLabelSchema);
     setLabels(initialLabels);
@@ -195,15 +197,7 @@ const ProjectWizardModal = ({ open, onClose }) => {
       }
 
       if (stepIndex === 4) {
-        const errors = { memberRows: {} };
-        members.forEach((member, idx) => {
-          const rowErrors = {};
-          if (!member.role) rowErrors.role = "Role is required.";
-          if (!member.userId) rowErrors.userId = "User is required.";
-          if (Object.keys(rowErrors).length > 0) {
-            errors.memberRows[idx] = rowErrors;
-          }
-        });
+        const errors = {};
 
         const hasAnnotator = members.some(
           (member) => member.userId && member.role === "ANNOTATOR",
@@ -211,8 +205,13 @@ const ProjectWizardModal = ({ open, onClose }) => {
         const hasReviewer = members.some(
           (member) => member.userId && member.role === "REVIEWER",
         );
-        if (!hasAnnotator || !hasReviewer) {
-          errors.summary = "At least one annotator and one reviewer are required.";
+        if (!hasAnnotator && !hasReviewer) {
+          errors.summary =
+            "At least one annotator and at least one reviewer are required.";
+        } else if (!hasAnnotator) {
+          errors.summary = "At least one annotator is required.";
+        } else if (!hasReviewer) {
+          errors.summary = "At least one reviewer is required.";
         }
         return errors;
       }
@@ -253,16 +252,19 @@ const ProjectWizardModal = ({ open, onClose }) => {
     [guidelines, labelSchema, labels, members, projectInfo, selectedDatasetIds],
   );
 
-  const handleCloseModal = () => {
-    if (submitting) return;
-    if (
-      hasUnsavedChanges &&
-      !window.confirm("Discard unsaved changes and close this wizard?")
-    ) {
-      return;
-    }
+  const confirmCloseModal = () => {
+    setShowCloseConfirm(false);
     resetWizardState();
     onClose();
+  };
+
+  const handleCloseModal = () => {
+    if (submitting) return;
+    if (hasUnsavedChanges) {
+      setShowCloseConfirm(true);
+      return;
+    }
+    confirmCloseModal();
   };
 
   const handleSubmit = () => {
@@ -381,6 +383,8 @@ const ProjectWizardModal = ({ open, onClose }) => {
             userError={error}
             errors={stepErrors}
             showErrors={showStepErrors}
+            enableSearch={false}
+            showEmailInUserOption={false}
           />
         );
       case 5:
@@ -456,6 +460,33 @@ const ProjectWizardModal = ({ open, onClose }) => {
           </div>
         </div>
       </div>
+
+      {showCloseConfirm && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-4">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-lg">
+            <h3 className="text-lg font-semibold text-slate-900">
+              Discard unsaved changes?
+            </h3>
+            <p className="mt-2 text-sm text-slate-600">
+              Your unsaved changes will be lost if you close this wizard now.
+            </p>
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                onClick={() => setShowCloseConfirm(false)}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300"
+              >
+                Keep editing
+              </button>
+              <button
+                onClick={confirmCloseModal}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700"
+              >
+                Discard and close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

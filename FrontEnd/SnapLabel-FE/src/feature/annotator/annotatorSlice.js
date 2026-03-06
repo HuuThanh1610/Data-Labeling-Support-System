@@ -108,7 +108,17 @@ const annotatorSlice = createSlice({
     },
     fetchMyAnnotationsSuccess: (state, action) => {
       state.myAnnotationsLoading = false;
-      state.myAnnotations = action.payload;
+      const data = action.payload || {};
+      state.myAnnotations = data.content || [];
+      state.myAnnotationsPage = {
+        pageNumber: data.pageNumber,
+        pageSize: data.pageSize,
+        totalElements: data.totalElements,
+        totalPages: data.totalPages,
+        first: data.first,
+        last: data.last,
+        empty: data.empty,
+      };
     },
     fetchMyAnnotationsFailure: (state, action) => {
       state.myAnnotationsLoading = false;

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React from "react";
 
 const Step3Dataset = ({
   availableDatasets,
@@ -9,24 +9,13 @@ const Step3Dataset = ({
   errors,
   showErrors = false,
 }) => {
-  const [searchTerm, setSearchTerm] = useState("");
-
   const toggleDataset = (id) => {
     const key = String(id);
     setSelectedDatasetIds((prev) =>
       prev.includes(key) ? prev.filter((value) => value !== key) : [...prev, key],
     );
   };
-
-  const filteredDatasets = useMemo(() => {
-    const keyword = searchTerm.trim().toLowerCase();
-    if (!keyword) return availableDatasets;
-    return availableDatasets.filter((dataset) => {
-      const name = (dataset.name || "").toLowerCase();
-      const itemCount = String(dataset.itemCount ?? 0);
-      return name.includes(keyword) || itemCount.includes(keyword);
-    });
-  }, [availableDatasets, searchTerm]);
+  const filteredDatasets = availableDatasets;
 
   return (
     <div className="space-y-4">
@@ -37,19 +26,8 @@ const Step3Dataset = ({
         </p>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2">
-        <div className="flex flex-col gap-1">
-          <label className="text-xs text-slate-600">Search dataset</label>
-          <input
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by name or item count"
-            className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
-          />
-        </div>
-        <div className="flex items-end text-xs text-slate-600">
-          Showing {filteredDatasets.length} / {availableDatasets.length} datasets
-        </div>
+      <div className="text-xs text-slate-600">
+        Showing {filteredDatasets.length} datasets
       </div>
 
       <div className="divide-y divide-slate-100 rounded-xl border border-slate-100 bg-white">
@@ -78,7 +56,6 @@ const Step3Dataset = ({
               >
                 <div>
                   <p className="text-sm font-semibold text-slate-900">{dataset.name}</p>
-                  <p className="text-xs text-slate-500">{dataset.itemCount ?? 0} items</p>
                 </div>
                 <input
                   type="checkbox"
@@ -90,14 +67,6 @@ const Step3Dataset = ({
             );
           })}
 
-        {!loadingDatasets &&
-          !datasetError &&
-          availableDatasets.length > 0 &&
-          filteredDatasets.length === 0 && (
-            <div className="px-4 py-3 text-sm text-slate-500">
-              No datasets match your search.
-            </div>
-          )}
       </div>
 
       <div className="text-xs text-slate-600">

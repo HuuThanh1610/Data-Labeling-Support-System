@@ -3,6 +3,7 @@ import { watchAuth } from "../feature/auth/authSaga";
 import { watchUser } from "../feature/user/userSaga";
 import { watchProject } from "../feature/project/projectSaga";
 import { watchAnnotator } from "../feature/annotator/annotatorSaga";
+import { watchReviewer } from "../feature/reviewer/reviewerSaga";
 
 // Root Saga
 export default function* rootSaga() {
@@ -11,5 +12,6 @@ export default function* rootSaga() {
     fork(watchUser),
     fork(watchProject),
     fork(watchAnnotator),
+    fork(watchReviewer),
   ]);
 }
