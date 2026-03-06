@@ -37,4 +37,10 @@ public class AnnotationTask {
 
     @Column(name = "due_date")
     private LocalDateTime dueDate;
+
+    @Column(name = "archived_at")
+    private LocalDateTime archivedAt;
+
+    @Column(name = "archive_reason")
+    private String archiveReason;
 }

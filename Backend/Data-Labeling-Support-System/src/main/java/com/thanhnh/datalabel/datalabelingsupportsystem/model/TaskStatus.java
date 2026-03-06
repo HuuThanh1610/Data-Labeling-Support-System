@@ -5,5 +5,6 @@ public enum TaskStatus {
     IN_PROGRESS,
     SUBMITTED,
     APPROVED,
-    REJECTED
+    REJECTED,
+    ARCHIVED
 }
