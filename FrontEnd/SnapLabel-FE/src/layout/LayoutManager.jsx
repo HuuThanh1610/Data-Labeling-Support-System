@@ -4,6 +4,7 @@ import { useDispatch } from "react-redux";
 import { logoutRequest } from "../feature/auth/authSlice";
 
 const navItems = [
+  { to: "/manager/dashboard", label: "Dashboard" },
   { to: "/manager/projects", label: "Projects" },
   { to: "/manager/datasets", label: "Datasets" },
 ];

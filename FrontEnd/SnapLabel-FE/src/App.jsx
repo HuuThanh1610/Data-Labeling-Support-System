@@ -10,6 +10,7 @@ import LayoutAnnotator from "./layout/LayoutAnnotator.jsx";
 import ManagerProjectsPage from "./pages/ManagerPage/ManagerProjects/ManagerProjectsPage.jsx";
 import ManagerProjectsDetailPage from "./pages/ManagerPage/ManagerProjectsDetail/ManagerProjectsDetailPage.jsx";
 import ManagerDatasetsPage from "./pages/ManagerPage/ManagerDatasetsPage.jsx";
+import ManagerDashboardPage from "./pages/ManagerPage/ManagerDashboardPage.jsx";
 import AnnotatorDashboardPage from "./pages/AnnotatorPage/AnnotatorDashboardPage.jsx";
 import AnnotatorTasksPage from "./pages/AnnotatorPage/AnnotatorTasks/AnnotatorTasksPage.jsx";
 import UnifiedAnnotationPage from "./pages/AnnotatorPage/UnifiedAnnotation/UnifiedAnnotationPage.jsx";
@@ -50,7 +51,7 @@ function App() {
           >
             <Route
               path="/manager/dashboard"
-              element={<Navigate to="/manager/projects" replace />}
+              element={<ManagerDashboardPage />}
             />
             <Route path="/manager/projects" element={<ManagerProjectsPage />} />
             <Route path="/manager/datasets" element={<ManagerDatasetsPage />} />
