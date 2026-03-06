@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import "./App.css";
 import LoginPage from "./pages/Login/LoginPage";
 import ProtectedRoute from "./components/ProtectedRoute/ProtectedRoute.jsx";
@@ -7,14 +7,10 @@ import DashBoard from "./pages/AdminPage/AdminDashBoardPage.jsx";
 import UserController from "./pages/AdminPage/UserController/UserControllerPage.jsx";
 import LayoutManager from "./layout/LayoutManager.jsx";
 import LayoutAnnotator from "./layout/LayoutAnnotator.jsx";
-import ManagerDashboardPage from "./pages/ManagerPage/ManagerDashboardPage.jsx";
 import ManagerProjectsPage from "./pages/ManagerPage/ManagerProjects/ManagerProjectsPage.jsx";
 import ManagerProjectsDetailPage from "./pages/ManagerPage/ManagerProjectsDetail/ManagerProjectsDetailPage.jsx";
-import ManagerQueuePage from "./pages/ManagerPage/ManagerQueuePage.jsx";
-import ManagerPeoplePage from "./pages/ManagerPage/ManagerPeoplePage.jsx";
-import ManagerReportsPage from "./pages/ManagerPage/ManagerReportsPage.jsx";
-import ManagerSettingsPage from "./pages/ManagerPage/ManagerSettingsPage.jsx";
 import ManagerDatasetsPage from "./pages/ManagerPage/ManagerDatasetsPage.jsx";
+import ManagerDashboardPage from "./pages/ManagerPage/ManagerDashboardPage.jsx";
 import AnnotatorDashboardPage from "./pages/AnnotatorPage/AnnotatorDashboardPage.jsx";
 import AnnotatorTasksPage from "./pages/AnnotatorPage/AnnotatorTasks/AnnotatorTasksPage.jsx";
 import UnifiedAnnotationPage from "./pages/AnnotatorPage/UnifiedAnnotation/UnifiedAnnotationPage.jsx";
@@ -63,10 +59,22 @@ function App() {
               path="/manager/projects/:projectId"
               element={<ManagerProjectsDetailPage />}
             />
-            <Route path="/manager/queue" element={<ManagerQueuePage />} />
-            <Route path="/manager/people" element={<ManagerPeoplePage />} />
-            <Route path="/manager/reports" element={<ManagerReportsPage />} />
-            <Route path="/manager/settings" element={<ManagerSettingsPage />} />
+            <Route
+              path="/manager/queue"
+              element={<Navigate to="/manager/projects" replace />}
+            />
+            <Route
+              path="/manager/people"
+              element={<Navigate to="/manager/projects" replace />}
+            />
+            <Route
+              path="/manager/reports"
+              element={<Navigate to="/manager/projects" replace />}
+            />
+            <Route
+              path="/manager/settings"
+              element={<Navigate to="/manager/projects" replace />}
+            />
           </Route>
 
           {/* Route dành cho ANNOTATOR */}

@@ -47,6 +47,7 @@ function ManagerDatasetsPage() {
   const [deletingId, setDeletingId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [replaceTarget, setReplaceTarget] = useState(null);
+  const [attachedProjectsTarget, setAttachedProjectsTarget] = useState(null);
 
   const [fileModalDataset, setFileModalDataset] = useState(null);
   const [fileActionLoading, setFileActionLoading] = useState(false);
@@ -100,11 +101,7 @@ function ManagerDatasetsPage() {
         (statusFilter === "AVAILABLE" && !attached);
       if (!matchesStatus) return false;
       if (!keyword) return true;
-      return (
-        (dataset.name || "").toLowerCase().includes(keyword) ||
-        String(dataset.id).includes(keyword) ||
-        String(dataset.itemCount ?? 0).includes(keyword)
-      );
+      return (dataset.name || "").toLowerCase().includes(keyword);
     });
 
     const sorted = [...filtered];
@@ -115,7 +112,6 @@ function ManagerDatasetsPage() {
       if (sortBy === "id_desc") return b.id - a.id;
       if (sortBy === "name_asc") return (a.name || "").localeCompare(b.name || "");
       if (sortBy === "name_desc") return (b.name || "").localeCompare(a.name || "");
-      if (sortBy === "items_desc") return (b.itemCount ?? 0) - (a.itemCount ?? 0);
       if (sortBy === "attached_desc") return attachedB - attachedA;
       return 0;
     });
@@ -248,6 +244,14 @@ function ManagerDatasetsPage() {
     actionInputRef.current?.click();
   };
 
+  const openAttachedProjectsModal = (datasetName, attachedProjectNames) => {
+    if (!attachedProjectNames.length) return;
+    setAttachedProjectsTarget({
+      datasetName,
+      attachedProjectNames,
+    });
+  };
+
   const handleActionFilesSelected = (event) => {
     const selectedFiles = Array.from(event.target.files || []);
     event.target.value = "";
@@ -351,7 +355,7 @@ function ManagerDatasetsPage() {
           <input
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by name, id, item count"
+            placeholder="Search by dataset name"
             className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none md:col-span-2"
           />
           <select
@@ -372,7 +376,6 @@ function ManagerDatasetsPage() {
             <option value="id_asc">ID (oldest first)</option>
             <option value="name_asc">Name (A-Z)</option>
             <option value="name_desc">Name (Z-A)</option>
-            <option value="items_desc">Item count (high to low)</option>
             <option value="attached_desc">Attach count (high to low)</option>
           </select>
         </div>
@@ -419,7 +422,7 @@ function ManagerDatasetsPage() {
                 pagedDatasets.map((dataset) => {
                   const attachedIds = dataset.projectIds || [];
                   const attachedNames = attachedIds.map(
-                    (id) => projectNameMap.get(String(id)) || `Project #${id}`,
+                    (id) => projectNameMap.get(String(id)) || "Unknown project",
                   );
                   const isAttached = attachedIds.length > 0;
                   return (
@@ -436,7 +439,6 @@ function ManagerDatasetsPage() {
                         ) : (
                           <div>
                             <p className="font-semibold text-slate-900">{dataset.name}</p>
-                            <p className="text-xs text-slate-500">{dataset.itemCount ?? 0} items</p>
                           </div>
                         )}
                       </td>
@@ -458,6 +460,18 @@ function ManagerDatasetsPage() {
                             {attachedNames.length > 1 && (
                               <p>+{attachedNames.length - 1} more project(s)</p>
                             )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openAttachedProjectsModal(
+                                  dataset.name || "Unnamed dataset",
+                                  attachedNames,
+                                )
+                              }
+                              className="mt-1 font-semibold text-indigo-700 hover:underline"
+                            >
+                              View attached list
+                            </button>
                           </div>
                         ) : (
                           <span className="text-xs text-slate-500">Not attached</span>
@@ -610,6 +624,37 @@ function ManagerDatasetsPage() {
                 Continue
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {attachedProjectsTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-lg">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-semibold text-slate-900">Attached Projects</h3>
+                <p className="mt-1 text-sm text-slate-600">
+                  Dataset:{" "}
+                  <span className="font-semibold">{attachedProjectsTarget.datasetName}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAttachedProjectsTarget(null)}
+                className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Close
+              </button>
+            </div>
+
+            <ul className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-sm text-slate-700">
+              {attachedProjectsTarget.attachedProjectNames.map((projectName, index) => (
+                <li key={`${projectName}-${index}`} className="rounded-lg bg-slate-50 px-3 py-2">
+                  {projectName}
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       )}

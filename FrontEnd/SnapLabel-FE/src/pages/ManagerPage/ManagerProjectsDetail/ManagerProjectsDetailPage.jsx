@@ -394,7 +394,7 @@ function ManagerProjectsDetailPage() {
             <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
               <div className="mb-2 flex items-center justify-between"><h4 className="text-sm font-semibold text-slate-800">Datasets</h4><span className="text-xs text-slate-500">{datasets.length} datasets</span></div>
               {sectionErrors?.datasets && <p className="mb-2 text-xs text-rose-600">{sectionErrors.datasets}</p>}
-              <div className="space-y-3 text-sm text-slate-700">{datasets.length ? datasets.map((d) => (<div key={d.id} className="flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2"><div><div className="font-semibold">{d.name}</div><div className="text-xs text-slate-500">{d.itemCount ?? 0} items</div></div><button onClick={() => setSelectedDataset(d)} className="text-xs font-semibold text-indigo-700 hover:underline">View details</button></div>)) : <p className="text-xs text-slate-500">No datasets yet.</p>}</div>
+              <div className="space-y-3 text-sm text-slate-700">{datasets.length ? datasets.map((d) => (<div key={d.id} className="flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2"><div><div className="font-semibold">{d.name}</div></div><button onClick={() => setSelectedDataset(d)} className="text-xs font-semibold text-indigo-700 hover:underline">View details</button></div>)) : <p className="text-xs text-slate-500">No datasets yet.</p>}</div>
             </div>
           </div>
         </>

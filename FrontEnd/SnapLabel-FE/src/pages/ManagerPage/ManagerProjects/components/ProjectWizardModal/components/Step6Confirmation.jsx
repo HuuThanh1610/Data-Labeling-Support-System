@@ -21,6 +21,7 @@ const Step6Confirmation = ({
   const selectedDatasets = availableDatasets.filter((d) =>
     selectedDatasetIds.includes(String(d.id)),
   );
+  const selectedMembers = members.filter((member) => member.userId);
 
   return (
     <div className="space-y-4 text-sm text-slate-700">
@@ -54,9 +55,7 @@ const Step6Confirmation = ({
           {selectedDatasets.length ? (
             <ul className="space-y-1 text-xs">
               {selectedDatasets.map((d) => (
-                <li key={d.id}>
-                  #{d.id} - {d.name} ({d.itemCount ?? 0} items)
-                </li>
+                <li key={d.id}>{d.name || "Unnamed dataset"}</li>
               ))}
             </ul>
           ) : (
@@ -66,20 +65,16 @@ const Step6Confirmation = ({
 
         <div className="rounded-xl border border-slate-100 bg-white px-4 py-3">
           <h5 className="font-semibold text-slate-800 mb-1">Members</h5>
-          {members.length ? (
+          {selectedMembers.length ? (
             <ul className="space-y-1 text-xs">
-              {members.map((m, i) => {
+              {selectedMembers.map((m, i) => {
                 const user = assignableUsers.find(
                   (u) => String(u.id) === String(m.userId),
                 );
                 const fullName = user
-                  ? user.fullName || user.username || `User ${user.id}`
-                  : `User ${m.userId}`;
-                return (
-                  <li key={i}>
-                    #{m.userId} - {fullName} - {m.role}
-                  </li>
-                );
+                  ? user.fullName || user.username || "Unknown user"
+                  : "Unknown user";
+                return <li key={`${m.userId}-${i}`}>{fullName}</li>;
               })}
             </ul>
           ) : (
