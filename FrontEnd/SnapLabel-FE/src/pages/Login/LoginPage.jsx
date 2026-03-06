@@ -36,7 +36,7 @@ const LoginPage = () => {
       } else if (userRole === "REVIEWER") {
         navigate("/reviewer/dashboard", { replace: true });
       } else if (userRole === "ANNOTATOR") {
-        navigate("/annotator/dashboard", { replace: true });
+        navigate("/annotator/tasks", { replace: true });
       }
     }
   }, [token, user, navigate]);

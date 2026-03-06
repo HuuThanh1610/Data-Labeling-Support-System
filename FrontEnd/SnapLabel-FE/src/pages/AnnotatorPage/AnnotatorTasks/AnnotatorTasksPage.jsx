@@ -1,112 +1,113 @@
 ﻿import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+import { fetchTasksRequest } from "../../../feature/annotator/annotatorSlice";
 import TasksHeader from "./components/TasksHeader";
 import TasksFilter from "./components/TasksFilter";
 import TaskCard from "./components/TaskCard";
 
-const mockTasks = [
-  {
-    id: 1,
-    projectName: "Image Classification Project",
-    datasetName: "Animals Dataset V2",
-    itemsCount: 150,
-    completedItems: 112,
-    assignedDate: "2026-02-20",
-    dueDate: "2026-02-28",
-    priority: "high",
-    status: "in_progress",
-    description: "Classify animals in wildlife environment images",
-  },
-  {
-    id: 2,
-    projectName: "Medical Images Analysis",
-    datasetName: "X-Ray Scans",
-    itemsCount: 200,
-    completedItems: 0,
-    assignedDate: "2026-02-24",
-    dueDate: "2026-03-05",
-    priority: "medium",
-    status: "pending",
-    description: "Identify abnormalities in chest X-ray images",
-  },
-  {
-    id: 3,
-    projectName: "Document Classification",
-    datasetName: "Legal Documents",
-    itemsCount: 80,
-    completedItems: 80,
-    assignedDate: "2026-02-15",
-    dueDate: "2026-02-20",
-    priority: "low",
-    status: "completed",
-    description: "Classify legal documents by category",
-  },
-  {
-    id: 4,
-    projectName: "Sentiment Analysis",
-    datasetName: "Customer Reviews",
-    itemsCount: 300,
-    completedItems: 45,
-    assignedDate: "2026-02-22",
-    dueDate: "2026-03-01",
-    priority: "high",
-    status: "in_progress",
-    description: "Analyze customer sentiment from product reviews",
-  },
-  {
-    id: 5,
-    projectName: "Object Detection",
-    datasetName: "Traffic Images",
-    itemsCount: 500,
-    completedItems: 0,
-    assignedDate: "2026-02-25",
-    dueDate: "2026-03-10",
-    priority: "medium",
-    status: "pending",
-    description: "Detect and label transportation vehicles in traffic images",
-  },
-];
+const mapStatus = (apiStatus) => {
+  switch (apiStatus?.toUpperCase()) {
+    case "ASSIGNED":
+      return "in_progress";
+    case "SUBMITTED":
+      return "completed";
+    case "APPROVED":
+      return "approved";
+    case "REJECTED":
+      return "rejected";
+    case "IN_PROGRESS":
+    default:
+      return "pending";
+  }
+};
+
+const mapTask = (task) => ({
+  id: task.id,
+  projectId: task.projectId,
+  projectName: task.projectName,
+  description: task.datasetName || "",
+  status: mapStatus(task.status),
+  dueDate: task.dueDate ? task.dueDate.split("T")[0] : null,
+  assignedDate: null,
+  datasetId: task.datasetId,
+  labelSchemaId: task.labelSchemaId,
+  labelSchemaName: task.labelSchemaName,
+  labelSchemas: task.labelSchemaId
+    ? [{ id: task.labelSchemaId, name: task.labelSchemaName }]
+    : [],
+  completedItems: task.annotatedItems ?? 0,
+  itemsCount: task.totalDataItems ?? 0,
+  progress: task.progress ?? 0,
+});
 
 const TasksPage = () => {
   const navigate = useNavigate();
-  const [tasks, setTasks] = useState([]);
-  const [filteredTasks, setFilteredTasks] = useState([]);
-  const [filters, setFilters] = useState({
-    status: "all",
-    priority: "all",
-    search: "",
-  });
+  const dispatch = useDispatch();
+  const { user } = useSelector((state) => state.auth);
+  const {
+    tasks: annotatorTasks,
+    tasksLoading,
+    tasksError,
+  } = useSelector((state) => state.annotator);
+
+  const [filters, setFilters] = useState({ status: "all", search: "" });
 
   useEffect(() => {
-    setTasks(mockTasks);
-    setFilteredTasks(mockTasks);
+    if (user?.id) {
+      dispatch(fetchTasksRequest({ annotatorId: user.id }));
+    }
+  }, [dispatch, user?.id]);
+
+  useEffect(() => {
+    const saved = sessionStorage.getItem("tasks_scroll");
+    if (saved) {
+      sessionStorage.removeItem("tasks_scroll");
+      requestAnimationFrame(() => window.scrollTo(0, parseInt(saved, 10)));
+    }
   }, []);
 
-  useEffect(() => {
-    let filtered = tasks;
-    if (filters.status !== "all")
-      filtered = filtered.filter((t) => t.status === filters.status);
-    if (filters.priority !== "all")
-      filtered = filtered.filter((t) => t.priority === filters.priority);
+  const tasks = (annotatorTasks || []).map(mapTask);
+
+  const filteredTasks = tasks.filter((t) => {
+    if (filters.status !== "all" && t.status !== filters.status) return false;
     if (filters.search) {
       const q = filters.search.toLowerCase();
-      filtered = filtered.filter(
-        (t) =>
-          t.projectName.toLowerCase().includes(q) ||
-          t.datasetName.toLowerCase().includes(q) ||
-          t.description.toLowerCase().includes(q),
+      return (
+        t.projectName.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q)
       );
     }
-    setFilteredTasks(filtered);
-  }, [tasks, filters]);
+    return true;
+  });
 
   const handleFilterChange = (filterType, value) => {
     setFilters((prev) => ({ ...prev, [filterType]: value }));
   };
 
   const handleStartTask = (task) => {
-    navigate(`/annotator/annotation/${task.id}`);
+    navigate(`/annotator/annotation/${task.id}`, {
+      state: {
+        readOnly: task.status === "approved",
+        projectId: task.projectId,
+        datasetId: task.datasetId,
+      },
+    });
   };
+
+  if (tasksLoading)
+    return (
+      <div className="flex items-center justify-center py-24">
+        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-500" />
+      </div>
+    );
+
+  if (tasksError)
+    return (
+      <div className="bg-white rounded-xl p-12 shadow-sm border border-slate-100 text-center">
+        <p className="text-rose-500">{tasksError}</p>
+      </div>
+    );
 
   return (
     <div className="space-y-6">
@@ -123,7 +124,7 @@ const TasksPage = () => {
               No tasks found
             </h3>
             <p className="text-slate-600">
-              Try changing filters to view more tasks.
+              Try adjusting your filters to see more tasks.
             </p>
           </div>
         )}
@@ -133,4 +134,3 @@ const TasksPage = () => {
 };
 
 export default TasksPage;
-

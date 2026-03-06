@@ -1,15 +1,7 @@
 ﻿import React, { useState, useEffect, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { useParams } from "react-router-dom";
+import { useParams, useLocation } from "react-router-dom";
 import {
-  selectCurrentItem,
-  selectCurrentItemIndex,
-  selectDataItems,
-  selectAnnotationType,
-  selectSelectedLabels,
-  selectLabelSchema,
-  selectProgress,
-  selectAnnotations,
   setAnnotationType,
   nextItem,
   previousItem,
@@ -22,126 +14,16 @@ import {
   setCurrentItemIndex,
   addAnnotation,
   setAnnotations,
+  resetAnnotator,
+  fetchMyAnnotationsRequest,
+  clearMyAnnotations,
 } from "../../../feature/annotator/annotatorSlice";
+import {
+  fetchDatasetFilesRequest,
+  fetchProjectDetailRequest,
+  clearDatasetFiles,
+} from "../../../feature/project/projectSlice";
 import AnnotationPageHeader from "./components/AnnotationPageHeader";
-
-// TODO: thay bằng API call thực tế
-const mockDataItems = [
-  {
-    id: 1,
-    imageUrl:
-      "https://images.unsplash.com/photo-1546026423-cc4642628d2b?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-    filename: "cats_and_dogs_1.jpg",
-    status: "pending",
-    annotationType: "",
-    selectedLabels: [],
-  },
-  {
-    id: 2,
-    imageUrl:
-      "https://images.unsplash.com/photo-1583337130417-3346a1be7dee?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-    filename: "street_scene_2.jpg",
-    status: "pending",
-    annotationType: "",
-    selectedLabels: [],
-  },
-  {
-    id: 3,
-    imageUrl:
-      "https://images.unsplash.com/photo-1558618047-3c8c76ca7d13?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-    filename: "food_items_3.jpg",
-    status: "completed",
-    annotationType: "",
-    selectedLabels: [],
-  },
-  {
-    id: 4,
-    imageUrl:
-      "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-    filename: "mountain_landscape_4.jpg",
-    status: "pending",
-    annotationType: "",
-    selectedLabels: [],
-  },
-  {
-    id: 5,
-    imageUrl:
-      "https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-    filename: "office_workspace_5.jpg",
-    status: "pending",
-    annotationType: "",
-    selectedLabels: [],
-  },
-  {
-    id: 6,
-    imageUrl:
-      "https://images.unsplash.com/photo-1493770348161-369560ae357d?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-    filename: "breakfast_table_6.jpg",
-    status: "pending",
-    annotationType: "",
-    selectedLabels: [],
-  },
-  {
-    id: 7,
-    imageUrl:
-      "https://images.unsplash.com/photo-1552053831-71594a27632d?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-    filename: "dogs_in_park_7.jpg",
-    status: "pending",
-    annotationType: "",
-    selectedLabels: [],
-  },
-  {
-    id: 8,
-    imageUrl:
-      "https://images.unsplash.com/photo-1449824913935-59a10b8d2000?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-    filename: "city_traffic_8.jpg",
-    status: "pending",
-    annotationType: "",
-    selectedLabels: [],
-  },
-  {
-    id: 9,
-    imageUrl:
-      "https://images.unsplash.com/photo-1574158622682-e40e69881006?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-    filename: "cats_playing_9.jpg",
-    status: "pending",
-    annotationType: "",
-    selectedLabels: [],
-  },
-  {
-    id: 10,
-    imageUrl:
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80",
-    filename: "person_working_10.jpg",
-    status: "pending",
-    annotationType: "",
-    selectedLabels: [],
-  },
-];
-
-const mockLabelSchema = [
-  {
-    id: 1,
-    name: "Object Type",
-    type: "single_select",
-    labels: [
-      { id: 1, name: "Person", color: "#FF5722" },
-      { id: 2, name: "Car", color: "#2196F3" },
-      { id: 3, name: "Bicycle", color: "#4CAF50" },
-      { id: 4, name: "Animal", color: "#FF9800" },
-    ],
-  },
-  {
-    id: 2,
-    name: "Quality",
-    type: "single_select",
-    labels: [
-      { id: 5, name: "Good", color: "#4CAF50" },
-      { id: 6, name: "Medium", color: "#FF9800" },
-      { id: 7, name: "Poor", color: "#F44336" },
-    ],
-  },
-];
 import ImageNavBar from "./components/ImageNavBar";
 import ImageContainer from "./components/ImageContainer/ImageContainer";
 import AnnotationActionBar from "./components/AnnotationActionBar";
@@ -165,6 +47,10 @@ const saveToStorage = (key, value) => {
 const UnifiedAnnotationPage = () => {
   const dispatch = useDispatch();
   const { taskId } = useParams();
+  const location = useLocation();
+  const readOnly = location.state?.readOnly || false;
+  const projectId = location.state?.projectId || null;
+  const datasetId = location.state?.datasetId || null;
 
   // localStorage keys scoped per task
   const STORAGE_KEYS = {
@@ -176,22 +62,70 @@ const UnifiedAnnotationPage = () => {
   const imgRef = useRef(null);
   const hasInitialized = useRef(false);
   const [imgSize, setImgSize] = useState({ width: 800, height: 600 });
+  const [apiLoading, setApiLoading] = useState(false);
+  const [apiError, setApiError] = useState(null);
 
-  const currentItem = useSelector(selectCurrentItem);
-  const currentItemIndex = useSelector(selectCurrentItemIndex);
-  const dataItems = useSelector(selectDataItems);
-  const annotationType = useSelector(selectAnnotationType);
-  const selectedLabels = useSelector(selectSelectedLabels);
-  const labelSchema = useSelector(selectLabelSchema);
-  const progress = useSelector(selectProgress);
-  const annotations = useSelector(selectAnnotations);
+  const {
+    currentItem,
+    currentItemIndex,
+    dataItems,
+    annotationType,
+    selectedLabels,
+    labelSchema,
+    annotations,
+    myAnnotations,
+    myAnnotationsLoading,
+  } = useSelector((state) => state.annotator);
+
+  const { projectDetail } = useSelector((state) => state.project);
+  const { fileItems, filesLoading } = useSelector(
+    (state) => state.project.managerDatasets,
+  );
 
   // boundingBoxes và selectedBoxId chỉ lưu local + localStorage, không dùng Redux
   const [boundingBoxes, setBoundingBoxesLocal] = useState([]);
   const [selectedBoxId, setSelectedBoxIdLocal] = useState(null);
 
+  const progress =
+    dataItems.length === 0
+      ? 0
+      : (() => {
+          const annotatedIds = new Set([
+            ...annotations.map((a) => a.itemId),
+            ...dataItems
+              .filter(
+                (item) =>
+                  (item.selectedLabels && item.selectedLabels.length > 0) ||
+                  boundingBoxes.some((box) => box.itemId === item.id),
+              )
+              .map((item) => item.id),
+          ]);
+          return Math.round((annotatedIds.size / dataItems.length) * 100);
+        })();
+
+  // Lưu progress vào localStorage mỗi khi annotations / dataItems / boundingBoxes thay đổi
+  useEffect(() => {
+    if (readOnly) return;
+    if (dataItems.length === 0) return;
+    const annotatedCount = new Set([
+      ...annotations.map((a) => a.itemId),
+      ...dataItems
+        .filter(
+          (item) =>
+            (item.selectedLabels && item.selectedLabels.length > 0) ||
+            boundingBoxes.some((box) => box.itemId === item.id),
+        )
+        .map((item) => item.id),
+    ]).size;
+    saveToStorage(`snaplabel_progress_${taskId}`, {
+      completedItems: annotatedCount,
+      itemsCount: dataItems.length,
+    });
+  }, [annotations, dataItems, boundingBoxes]); // eslint-disable-line
+
   const updateBoundingBoxes = (newBoxes) => {
     setBoundingBoxesLocal(newBoxes);
+    if (readOnly) return;
     if (newBoxes.length === 0) {
       localStorage.removeItem(`snaplabel_boxes_${taskId}`);
     } else {
@@ -199,37 +133,228 @@ const UnifiedAnnotationPage = () => {
     }
   };
 
-  // Khởi tạo: ưu tiên load từ localStorage, fallback về mock data
+  // Nếu projects chưa load, fetch lại
+  useEffect(() => {
+    if (projectId) {
+      dispatch(fetchProjectDetailRequest({ projectId }));
+      if (readOnly) {
+        dispatch(fetchMyAnnotationsRequest({ projectId }));
+      }
+    }
+    // Cleanup khi rời trang: clear data để lần sau vào project khác load lại đúng
+    return () => {
+      dispatch(resetAnnotator());
+      dispatch(clearDatasetFiles());
+      dispatch(clearMyAnnotations());
+    };
+  }, []); // eslint-disable-line
+
+  // Khi projectDetail đã load xong, fetch dataset files (chỉ ở chế độ chỉnh sửa)
+  useEffect(() => {
+    if (readOnly) return;
+    if (fileItems.length > 0 || filesLoading) return;
+    if (projectDetail.loading) return;
+    const dsId = datasetId || projectDetail.datasets?.[0]?.id;
+    if (dsId) {
+      dispatch(fetchDatasetFilesRequest({ datasetId: dsId }));
+    }
+  }, [projectDetail.loading, projectDetail.datasets]); // eslint-disable-line
+
+  // Khởi tạo dataItems từ fileItems (Redux) và labelSchemas từ project
   useEffect(() => {
     if (dataItems.length > 0) return;
+    if (readOnly) {
+      // Chế độ xem lại: chờ myAnnotations + projectDetail load xong
+      if (myAnnotationsLoading || projectDetail.loading) return;
+      if (myAnnotations.length === 0) return;
+    } else {
+      // Chế độ chỉnh sửa: chờ fileItems từ dataset
+      if (fileItems.length === 0) return;
+    }
 
-    // Load saved boxes, annotations và labeled items từ localStorage
-    const savedBoxes = loadFromStorage(STORAGE_KEYS.boxes, []);
-    const savedAnnotations = loadFromStorage(STORAGE_KEYS.annotations, []);
-    const savedLabeledItems = loadFromStorage(STORAGE_KEYS.labeledItems, []);
+    const loadData = async () => {
+      setApiLoading(true);
+      setApiError(null);
+      try {
+        // Dùng fileItems từ Redux (chỉ chế độ chỉnh sửa) hoặc myAnnotations (chế độ xem lại)
+        const items = readOnly
+          ? myAnnotations.map((annot) => ({
+              id: annot.dataItemId,
+              imageUrl: annot.dataItemFileUrl,
+              filename: annot.dataItemFileName || `file-${annot.dataItemId}`,
+              status: "pending",
+              annotationType: "",
+              selectedLabels: [],
+            }))
+          : fileItems.map((file) => ({
+              id: file.id,
+              imageUrl: file.fileUrl,
+              filename: file.fileName || `file-${file.id}`,
+              status: "pending",
+              annotationType: "",
+              selectedLabels: [],
+            }));
 
-    const items = mockDataItems.map((item) => {
-      const saved = savedLabeledItems.find((s) => s.id === item.id);
-      return {
-        ...item,
-        annotationType: saved?.annotationType || "",
-        selectedLabels: saved?.selectedLabels || [],
-      };
-    });
+        // Dùng labelSchemas từ projectDetail (schemas + labelsMap)
+        const schemasWithLabels = (projectDetail.schemas || []).map(
+          (schema) => ({
+            id: schema.id,
+            name: schema.schemaName,
+            type: schema.annotationType?.toLowerCase() || "",
+            labels: (projectDetail.labelsMap?.[schema.id] || []).map((l) => ({
+              id: l.id,
+              name: l.labelName,
+              color: l.colorCode || "#6366f1",
+              shortcutKey: l.shortcutKey,
+            })),
+          }),
+        );
 
-    dispatch(setDataItems(items));
-    dispatch(setLabelSchema(mockLabelSchema));
-    dispatch(setCurrentItem(items[0]));
-    dispatch(setCurrentItemIndex(0));
-    dispatch(setAnnotationType(items[0].annotationType || ""));
+        const autoType = schemasWithLabels[0]?.type || "";
 
-    if (savedBoxes.length > 0) setBoundingBoxesLocal(savedBoxes);
-    if (savedAnnotations.length > 0) dispatch(setAnnotations(savedAnnotations));
-    hasInitialized.current = true;
-  }, [dispatch, taskId]); // eslint-disable-line
+        // --- Read-only: load from Redux state ---
+        if (readOnly && projectId) {
+          const apiAnnotations = myAnnotations;
+
+          const allLabels = schemasWithLabels.flatMap((s) =>
+            s.labels.map((l) => ({ ...l, schemaId: s.id })),
+          );
+
+          const hydratedItems = items.map((item) => {
+            const annot = apiAnnotations.find((a) => a.dataItemId === item.id);
+            if (!annot) return item;
+            const rd = annot.resultData || {};
+            const type = rd.type;
+            if (
+              type === "classification" ||
+              rd.labels ||
+              (rd.label && type !== "bounding_box")
+            ) {
+              let selectedLabels = [];
+              if (Array.isArray(rd.labels)) {
+                selectedLabels = rd.labels
+                  .map((l) => {
+                    const found = allLabels.find(
+                      (al) => al.id === l.labelId || al.name === l.labelName,
+                    );
+                    return found
+                      ? { schemaId: found.schemaId, labelId: found.id }
+                      : null;
+                  })
+                  .filter(Boolean);
+              } else if (rd.label) {
+                const found = allLabels.find((al) => al.name === rd.label);
+                if (found)
+                  selectedLabels = [
+                    { schemaId: found.schemaId, labelId: found.id },
+                  ];
+              }
+              return {
+                ...item,
+                annotationType: "classification",
+                selectedLabels,
+              };
+            }
+            return item;
+          });
+
+          const hydratedBoxes = [];
+          apiAnnotations.forEach((annot) => {
+            const item = items.find((i) => i.id === annot.dataItemId);
+            if (!item) return;
+            const rd = annot.resultData || {};
+            if (rd.type === "bounding_box") {
+              const mapBox = (box, idx) => {
+                const found = allLabels.find(
+                  (al) => al.id === box.labelId || al.name === box.label,
+                );
+                return {
+                  id: `api-${annot.id}-${idx}`,
+                  itemId: item.id,
+                  x: box.x ?? 0,
+                  y: box.y ?? 0,
+                  width: box.width ?? 0,
+                  height: box.height ?? 0,
+                  labelId: found?.id,
+                  name: found?.name || box.label || `Box ${idx + 1}`,
+                  color: found?.color || box.color || "#ef4444",
+                };
+              };
+              if (Array.isArray(rd.boxes)) {
+                rd.boxes.forEach((box, idx) =>
+                  hydratedBoxes.push(mapBox(box, idx)),
+                );
+              } else if (rd.x !== undefined) {
+                hydratedBoxes.push(mapBox(rd, 0));
+              }
+            }
+          });
+
+          dispatch(setDataItems(hydratedItems));
+          dispatch(setLabelSchema(schemasWithLabels));
+          if (hydratedItems.length > 0) {
+            dispatch(setCurrentItem(hydratedItems[0]));
+            dispatch(setCurrentItemIndex(0));
+            dispatch(
+              setAnnotationType(
+                autoType || hydratedItems[0].annotationType || "",
+              ),
+            );
+          }
+          if (hydratedBoxes.length > 0) setBoundingBoxesLocal(hydratedBoxes);
+          hasInitialized.current = true;
+          return;
+        }
+
+        // --- Normal mode: load from localStorage ---
+        const savedBoxes = loadFromStorage(STORAGE_KEYS.boxes, []);
+        const savedAnnotations = loadFromStorage(STORAGE_KEYS.annotations, []);
+        const savedLabeledItems = loadFromStorage(
+          STORAGE_KEYS.labeledItems,
+          [],
+        );
+
+        const itemsWithSaved = items.map((item, _idx) => {
+          const saved = savedLabeledItems.find((s) => s.id === item.id);
+          return {
+            ...item,
+            annotationType: saved?.annotationType || "",
+            selectedLabels: saved?.selectedLabels || [],
+          };
+        });
+
+        dispatch(setDataItems(itemsWithSaved));
+        dispatch(setLabelSchema(schemasWithLabels));
+        if (itemsWithSaved.length > 0) {
+          dispatch(setCurrentItem(itemsWithSaved[0]));
+          dispatch(setCurrentItemIndex(0));
+          dispatch(
+            setAnnotationType(
+              autoType || itemsWithSaved[0].annotationType || "",
+            ),
+          );
+        }
+        if (savedBoxes.length > 0) setBoundingBoxesLocal(savedBoxes);
+        if (savedAnnotations.length > 0)
+          dispatch(setAnnotations(savedAnnotations));
+        hasInitialized.current = true;
+      } catch (err) {
+        setApiError(
+          err.response?.data?.message ||
+            err.message ||
+            "Failed to load annotation data",
+        );
+      } finally {
+        setApiLoading(false);
+      }
+    };
+
+    loadData();
+  }, [fileItems, myAnnotations, myAnnotationsLoading, projectDetail.loading]); // eslint-disable-line
 
   // Lưu annotations vào localStorage (chỉ sau khi init xong)
   useEffect(() => {
+    if (readOnly) return;
     if (!hasInitialized.current) return;
     if (annotations.length === 0) {
       localStorage.removeItem(STORAGE_KEYS.annotations);
@@ -240,6 +365,7 @@ const UnifiedAnnotationPage = () => {
 
   // Lưu item đã gán nhãn vào localStorage; xóa item khi không còn nhãn nào
   useEffect(() => {
+    if (readOnly) return;
     if (!hasInitialized.current) return;
     const labeled = dataItems
       .filter((item) => item.annotationType || item.selectedLabels?.length > 0)
@@ -255,17 +381,14 @@ const UnifiedAnnotationPage = () => {
     }
   }, [dataItems]); // eslint-disable-line
 
-  // Sync annotationType + selectedLabels khi chuyá»ƒn áº£nh
+  // Sync annotationType + selectedLabels khi chuyển ảnh
   useEffect(() => {
     if (dataItems.length === 0) return;
     const targetItem = dataItems[currentItemIndex] || dataItems[0];
-    let typeToSet = targetItem.annotationType || "";
-    if (typeToSet === "classification") {
-      if (!targetItem.selectedLabels?.length) typeToSet = "";
-    } else if (typeToSet === "bounding_box") {
-      if (!boundingBoxes.some((box) => box.itemId === targetItem.id))
-        typeToSet = "";
-    }
+
+    // Type cố định từ schema (nếu có), fallback về item đã lưu
+    const schemaType = labelSchema[0]?.type || "";
+    const typeToSet = targetItem.annotationType || schemaType;
     dispatch(setCurrentItem(targetItem));
     dispatch(setAnnotationType(typeToSet));
     dispatch(clearSelectedLabels());
@@ -331,6 +454,22 @@ const UnifiedAnnotationPage = () => {
 
   const handleBoundingBoxDelete = (boxId) => {
     updateBoundingBoxes(boundingBoxes.filter((b) => b.id !== boxId));
+  };
+
+  const handleBoxLabelAssign = (boxId, labelId) => {
+    const allLabels = labelSchema.flatMap((s) => s.labels);
+    const label = allLabels.find((l) => l.id === labelId);
+    updateBoundingBoxes(
+      boundingBoxes.map((b) =>
+        b.id === boxId
+          ? {
+              ...b,
+              labelId,
+              name: label?.name || b.name,
+            }
+          : b,
+      ),
+    );
   };
 
   const handleClearSelection = () => {
@@ -412,6 +551,30 @@ const UnifiedAnnotationPage = () => {
       .map((item) => item.id),
   ]).size;
 
+  if (apiLoading || filesLoading) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-500 mx-auto" />
+          <p className="mt-4 text-gray-600">Loading annotation data...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (apiError) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <div className="text-center">
+          <p className="text-rose-500 text-lg font-medium">
+            Failed to load data
+          </p>
+          <p className="text-gray-500 mt-2">{apiError}</p>
+        </div>
+      </div>
+    );
+  }
+
   if (!currentItem) {
     return (
       <div className="flex items-center justify-center h-screen">
@@ -461,6 +624,7 @@ const UnifiedAnnotationPage = () => {
             labelSchema={labelSchema}
             onBoxesChange={updateBoundingBoxes}
             onBoxSelect={setSelectedBoxIdLocal}
+            readOnly={readOnly}
           />
 
           <AnnotationActionBar
@@ -470,6 +634,7 @@ const UnifiedAnnotationPage = () => {
             isAllDone={annotatedCount >= dataItems.length}
             onClear={handleClearSelection}
             onSubmit={handleSubmitAnnotation}
+            readOnly={readOnly}
           />
         </div>
 
@@ -477,14 +642,18 @@ const UnifiedAnnotationPage = () => {
         <AnnotationSidebar
           annotationType={annotationType}
           isTypeLocked={isTypeLocked}
+          schemaAnnotationType={labelSchema[0]?.type || ""}
           labelSchema={labelSchema}
           selectedLabels={selectedLabels}
           currentItem={currentItem}
           boundingBoxes={boundingBoxes}
+          selectedBoxId={selectedBoxId}
           onTypeChange={handleAnnotationTypeChange}
           onLabelSelect={handleLabelSelect}
           onDeleteBox={handleBoundingBoxDelete}
           onBoxesChange={updateBoundingBoxes}
+          onBoxLabelAssign={handleBoxLabelAssign}
+          readOnly={readOnly}
         />
       </div>
     </div>

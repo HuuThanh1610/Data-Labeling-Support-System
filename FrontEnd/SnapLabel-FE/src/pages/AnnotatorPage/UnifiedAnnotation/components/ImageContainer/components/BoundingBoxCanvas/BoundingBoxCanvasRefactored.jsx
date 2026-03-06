@@ -58,14 +58,22 @@ const BoundingBoxCanvas = ({
     (left, top, width, height) => {
       if (!imageRef) return;
 
-      const { width: imgWidth, height: imgHeight, scale } = imageRef;
+      const {
+        width: imgWidth,
+        height: imgHeight,
+        scaleX: sX,
+        scaleY: sY,
+        scale,
+      } = imageRef;
+      const scaleX = sX ?? scale;
+      const scaleY = sY ?? scale;
 
       // Convert canvas pixels → native image pixels (COCO format)
       const pixelCoords = {
-        x: left / scale,
-        y: top / scale,
-        width: width / scale,
-        height: height / scale,
+        x: left / scaleX,
+        y: top / scaleY,
+        width: width / scaleX,
+        height: height / scaleY,
       };
 
       // Ensure bounds within image dimensions
@@ -185,8 +193,12 @@ const BoundingBoxCanvas = ({
         .canvas-container-no-scroll::-webkit-scrollbar {
           display: none;
         }
+        .canvas-container-no-scroll canvas,
+        .canvas-container-no-scroll .canvas-container {
+          background: transparent !important;
+        }
       `}</style>
-      <div className="relative">
+      <div className="relative w-full h-full">
         <DrawingControls
           onZoomIn={handleZoomIn}
           onZoomOut={handleZoomOut}
@@ -194,22 +206,14 @@ const BoundingBoxCanvas = ({
         />
 
         <div
-          className="relative border border-slate-200 rounded-lg bg-slate-50 canvas-container-no-scroll"
+          className="relative w-full h-full canvas-container-no-scroll"
           style={{
             overflow: "hidden",
-            scrollbarWidth: "none" /* Firefox */,
-            msOverflowStyle: "none" /* IE and Edge */,
+            scrollbarWidth: "none",
+            msOverflowStyle: "none",
           }}
         >
-          <canvas
-            ref={canvasRef}
-            className="block"
-            style={{
-              maxWidth: "100%",
-              height: "auto",
-              display: "block",
-            }}
-          />
+          <canvas ref={canvasRef} className="block" />
 
           {!isReady && (
             <div className="absolute inset-0 flex items-center justify-center">

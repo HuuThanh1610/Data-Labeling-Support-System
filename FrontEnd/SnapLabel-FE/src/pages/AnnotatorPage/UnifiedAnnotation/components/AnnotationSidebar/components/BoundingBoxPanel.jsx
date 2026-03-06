@@ -7,6 +7,7 @@ const BoundingBoxPanel = ({
   onDeleteBox,
   onBoxesChange,
   labelSchema,
+  readOnly,
 }) => {
   const colorInputRefs = useRef({});
 
@@ -57,20 +58,23 @@ const BoundingBoxPanel = ({
                   {/* Color picker trigger */}
                   <div className="relative shrink-0">
                     <div
-                      className="w-4 h-4 rounded border cursor-pointer hover:scale-110 transition-transform"
+                      className={`w-4 h-4 rounded border transition-transform ${readOnly ? "cursor-not-allowed" : "cursor-pointer hover:scale-110"}`}
                       style={{ backgroundColor: boxColor }}
-                      title="Click to change color"
-                      onClick={() => colorInputRefs.current[box.id]?.click()}
+                      title={readOnly ? "" : "Click to change color"}
+                      onClick={() =>
+                        !readOnly && colorInputRefs.current[box.id]?.click()
+                      }
                     />
                     <input
                       ref={(el) => (colorInputRefs.current[box.id] = el)}
                       type="color"
                       value={boxColor}
                       onChange={(e) =>
-                        handleColorChange(box.id, e.target.value)
+                        !readOnly && handleColorChange(box.id, e.target.value)
                       }
                       className="absolute inset-0 opacity-0 w-0 h-0 pointer-events-none"
                       tabIndex={-1}
+                      disabled={readOnly}
                     />
                   </div>
 
@@ -78,16 +82,20 @@ const BoundingBoxPanel = ({
                   <input
                     type="text"
                     value={box.name || `Box ${index + 1}`}
-                    onChange={(e) => handleBoxRename(box.id, e.target.value)}
-                    className="text-sm font-medium bg-transparent border-none outline-none hover:bg-white hover:border-gray-300 hover:border rounded px-1 py-0.5 flex-1 min-w-0"
+                    onChange={(e) =>
+                      !readOnly && handleBoxRename(box.id, e.target.value)
+                    }
+                    readOnly={readOnly}
+                    className={`text-sm font-medium bg-transparent border-none outline-none flex-1 min-w-0 px-1 py-0.5 ${readOnly ? "cursor-default" : "hover:bg-white hover:border-gray-300 hover:border rounded"}`}
                     placeholder={`Box ${index + 1}`}
                   />
                 </div>
 
                 <button
-                  onClick={() => onDeleteBox(box.id)}
-                  className="text-red-500 hover:text-red-700 text-sm ml-2 px-2 py-1 shrink-0"
-                  title="Delete box"
+                  onClick={() => !readOnly && onDeleteBox(box.id)}
+                  disabled={readOnly}
+                  className={`text-sm ml-2 px-2 py-1 shrink-0 ${readOnly ? "text-gray-300 cursor-not-allowed" : "text-red-500 hover:text-red-700"}`}
+                  title={readOnly ? "" : "Delete box"}
                 >
                   ✕
                 </button>

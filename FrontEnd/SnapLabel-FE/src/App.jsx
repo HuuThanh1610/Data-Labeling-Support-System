@@ -15,7 +15,6 @@ import ManagerPeoplePage from "./pages/ManagerPage/ManagerPeoplePage.jsx";
 import ManagerReportsPage from "./pages/ManagerPage/ManagerReportsPage.jsx";
 import ManagerSettingsPage from "./pages/ManagerPage/ManagerSettingsPage.jsx";
 import ManagerDatasetsPage from "./pages/ManagerPage/ManagerDatasetsPage.jsx";
-import AnnotatorDashboardPage from "./pages/AnnotatorPage/AnnotatorDashboardPage.jsx";
 import AnnotatorTasksPage from "./pages/AnnotatorPage/AnnotatorTasks/AnnotatorTasksPage.jsx";
 import UnifiedAnnotationPage from "./pages/AnnotatorPage/UnifiedAnnotation/UnifiedAnnotationPage.jsx";
 import GuidelinesPage from "./pages/AnnotatorPage/GuidelinesPage.jsx";
@@ -77,16 +76,16 @@ function App() {
               </ProtectedRoute>
             }
           >
-            <Route
-              path="/annotator/dashboard"
-              element={<AnnotatorDashboardPage />}
-            />
             <Route path="/annotator/tasks" element={<AnnotatorTasksPage />} />
             <Route
               path="/annotator/annotation/:taskId"
               element={<UnifiedAnnotationPage />}
             />
             <Route path="/annotator/guidelines" element={<GuidelinesPage />} />
+            <Route
+              path="/annotator/guidelines/:projectId"
+              element={<GuidelinesPage />}
+            />
           </Route>
 
           {/* Route dành cho REVIEWER */}
@@ -119,4 +118,3 @@ function App() {
 }
 
 export default App;
-

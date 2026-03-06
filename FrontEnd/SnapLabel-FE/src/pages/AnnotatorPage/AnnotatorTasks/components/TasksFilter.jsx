@@ -20,18 +20,10 @@ const TasksFilter = ({ filters, onFilterChange }) => (
         >
           <option value="all">All statuses</option>
           <option value="pending">Pending</option>
-          <option value="in_progress">In progress</option>
-          <option value="completed">Completed</option>
-        </select>
-        <select
-          value={filters.priority}
-          onChange={(e) => onFilterChange("priority", e.target.value)}
-          className="px-4 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-        >
-          <option value="all">All priorities</option>
-          <option value="high">High</option>
-          <option value="medium">Medium</option>
-          <option value="low">Low</option>
+          <option value="in_progress">In Progress</option>
+          <option value="completed">Submitted</option>
+          <option value="rejected">Rejected</option>
+          <option value="approved">Approved</option>
         </select>
       </div>
     </div>

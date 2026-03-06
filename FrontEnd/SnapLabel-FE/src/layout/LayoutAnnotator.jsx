@@ -3,11 +3,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { logoutRequest } from "../feature/auth/authSlice";
 
-const navItems = [
-  { to: "/annotator/dashboard", label: "Dashboard" },
-  { to: "/annotator/tasks", label: "My Tasks" },
-  { to: "/annotator/guidelines", label: "Guidelines" },
-];
+const navItems = [{ to: "/annotator/tasks", label: "My Tasks" }];
 
 function LayoutAnnotator() {
   const dispatch = useDispatch();
