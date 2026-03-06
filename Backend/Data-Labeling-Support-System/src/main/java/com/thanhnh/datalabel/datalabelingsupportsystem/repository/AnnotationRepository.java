@@ -9,8 +9,10 @@ import java.util.List;
 @Repository
 public interface AnnotationRepository extends JpaRepository<Annotation, Long> {
     List<Annotation> findByTaskId(Long taskId);
-    
+
     List<Annotation> findByAnnotatorId(Long annotatorId);
-    
+
     List<Annotation> findByDataItemId(Long dataItemId);
+
+    long countByTaskId(Long taskId);
 }

@@ -20,6 +20,8 @@ public class ReviewService {
     private final AnnotationRepository annotationRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final ProjectRepository projectRepository;
+    private final ErrorTypeRepository errorTypeRepository;
+    private final ReviewErrorRepository reviewErrorRepository;
 
     /**
      * Get list of annotations waiting for review in a project
@@ -158,6 +160,11 @@ public class ReviewService {
         review.setComment(request.getComment());
 
         review = reviewRepository.save(review);
+
+        // Save error types if provided
+        if (request.getErrorTypeIds() != null && !request.getErrorTypeIds().isEmpty()) {
+            saveReviewErrors(review, request.getErrorTypeIds());
+        }
 
         return mapToReviewResponse(review);
     }
@@ -316,6 +323,18 @@ public class ReviewService {
 
         review = reviewRepository.save(review);
 
+        // Update error types: delete old ones and add new ones
+        // Delete existing error types for this review
+        List<ReviewError> existingErrors = reviewErrorRepository.findByReviewId(reviewId);
+        if (!existingErrors.isEmpty()) {
+            reviewErrorRepository.deleteAll(existingErrors);
+        }
+
+        // Save new error types if provided
+        if (request.getErrorTypeIds() != null && !request.getErrorTypeIds().isEmpty()) {
+            saveReviewErrors(review, request.getErrorTypeIds());
+        }
+
         return mapToReviewResponse(review);
     }
 
@@ -360,6 +379,16 @@ public class ReviewService {
     }
 
     private ReviewResponse mapToReviewResponse(Review review) {
+        // Get error types for this review
+        List<ReviewError> reviewErrors = reviewErrorRepository.findByReviewId(review.getId());
+        List<ErrorTypeResponse> errorTypes = reviewErrors.stream()
+                .map(re -> ErrorTypeResponse.builder()
+                        .id(re.getErrorType().getId())
+                        .name(re.getErrorType().getName())
+                        .severity(re.getErrorType().getSeverity())
+                        .build())
+                .collect(Collectors.toList());
+
         return ReviewResponse.builder()
                 .id(review.getId())
                 .annotationId(review.getAnnotation().getId())
@@ -368,6 +397,25 @@ public class ReviewService {
                 .status(review.getStatus())
                 .comment(review.getComment())
                 .reviewedAt(review.getReviewedAt())
+                .errorTypes(errorTypes)
                 .build();
+    }
+
+    /**
+     * Save error types for a review
+     */
+    private void saveReviewErrors(Review review, List<Long> errorTypeIds) {
+        for (Long errorTypeId : errorTypeIds) {
+            ErrorType errorType = errorTypeRepository.findById(errorTypeId)
+                    .orElseThrow(() -> new IllegalArgumentException("Error type not found: " + errorTypeId));
+
+            ReviewErrorId reviewErrorId = new ReviewErrorId(review.getId(), errorTypeId);
+            ReviewError reviewError = new ReviewError();
+            reviewError.setId(reviewErrorId);
+            reviewError.setReview(review);
+            reviewError.setErrorType(errorType);
+
+            reviewErrorRepository.save(reviewError);
+        }
     }
 }
