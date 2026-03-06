@@ -4,13 +4,8 @@ import { useDispatch } from "react-redux";
 import { logoutRequest } from "../feature/auth/authSlice";
 
 const navItems = [
-  { to: "/manager/dashboard", label: "Dashboard" },
   { to: "/manager/projects", label: "Projects" },
   { to: "/manager/datasets", label: "Datasets" },
-  { to: "/manager/queue", label: "Review Queue" },
-  { to: "/manager/people", label: "People" },
-  { to: "/manager/reports", label: "Reports" },
-  { to: "/manager/settings", label: "Settings" },
 ];
 
 function LayoutManager() {
