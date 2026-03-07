@@ -1,6 +1,5 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.service;
 
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.CreateDatasetRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DatasetResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.guideline.GuidelineResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.LabelResponse;
@@ -60,8 +59,8 @@ public class ProjectWizardService {
             log.info("Created {} labels", labels.size());
         }
 
-        // Step 4: Link existing datasets from wizard or create legacy single dataset
-        List<DatasetResponse> datasets = attachOrCreateDatasets(project.getId(), request);
+        // Step 4: Link existing datasets selected in wizard (attach-only flow)
+        List<DatasetResponse> datasets = attachSelectedDatasets(project.getId(), request.getSelectedDatasetIds());
         log.info("Processed {} dataset(s) for project {}", datasets.size(), project.getId());
 
         // Step 5: Create guidelines (if provided)
@@ -79,7 +78,6 @@ public class ProjectWizardService {
 
         CompleteProjectSetupResponse response = new CompleteProjectSetupResponse();
         response.setProject(project);
-        response.setDataset(datasets.isEmpty() ? null : datasets.get(0));
         response.setDatasets(datasets);
         response.setLabelSchema(labelSchema);
         response.setLabels(labels);
@@ -109,30 +107,26 @@ public class ProjectWizardService {
         return legacyProject;
     }
 
-    private List<DatasetResponse> attachOrCreateDatasets(Long projectId, CompleteProjectSetupRequest request) {
-        List<DatasetResponse> datasets = new ArrayList<>();
-        List<Long> selectedDatasetIds = request.getSelectedDatasetIds();
-
-        if (selectedDatasetIds != null && !selectedDatasetIds.isEmpty()) {
-            Set<Long> uniqueIds = new LinkedHashSet<>();
-            for (Long datasetId : selectedDatasetIds) {
-                if (datasetId != null) {
-                    uniqueIds.add(datasetId);
-                }
-            }
-
-            for (Long datasetId : uniqueIds) {
-                datasetService.linkDatasetToProject(projectId, datasetId);
-                datasets.add(datasetService.getDatasetById(datasetId));
-            }
-            return datasets;
+    private List<DatasetResponse> attachSelectedDatasets(Long projectId, List<Long> selectedDatasetIds) {
+        if (selectedDatasetIds == null || selectedDatasetIds.isEmpty()) {
+            throw new BadRequestException("At least one selected dataset is required.");
         }
 
-        if (hasText(request.getDatasetName())) {
-            CreateDatasetRequest datasetRequest = new CreateDatasetRequest();
-            datasetRequest.setName(request.getDatasetName().trim());
-            datasetRequest.setFiles(null); // Files are uploaded separately.
-            datasets.add(datasetService.createDataset(projectId, datasetRequest));
+        Set<Long> uniqueIds = new LinkedHashSet<>();
+        for (Long datasetId : selectedDatasetIds) {
+            if (datasetId != null) {
+                uniqueIds.add(datasetId);
+            }
+        }
+
+        if (uniqueIds.isEmpty()) {
+            throw new BadRequestException("At least one valid selected dataset is required.");
+        }
+
+        List<DatasetResponse> datasets = new ArrayList<>();
+        for (Long datasetId : uniqueIds) {
+            datasetService.linkDatasetToProject(projectId, datasetId);
+            datasets.add(datasetService.getDatasetById(datasetId));
         }
 
         return datasets;
