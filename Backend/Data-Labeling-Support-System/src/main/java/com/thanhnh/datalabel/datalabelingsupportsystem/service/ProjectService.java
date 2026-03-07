@@ -224,7 +224,7 @@ public class ProjectService {
                                         project.getId(), datasetId, labelSchema.getId());
                         
                         if (existingTask.isEmpty()) {
-                            createAnnotationTaskForUpdate(project.getId(), datasetId, labelSchema.getId());
+                            createAnnotationTaskForUpdate(project.getId(), datasetId, labelSchema.getId(), request.getEndDate());
                         }
                     }
                 }
@@ -426,7 +426,7 @@ public class ProjectService {
     /**
      * Auto-create annotation task when updating project with new datasets
      */
-    private void createAnnotationTaskForUpdate(Long projectId, Long datasetId, Long labelSchemaId) {
+    private void createAnnotationTaskForUpdate(Long projectId, Long datasetId, Long labelSchemaId, LocalDateTime endDate) {
         try {
             Project project = projectRepository.findById(projectId)
                     .orElseThrow(() -> new IllegalArgumentException("Project not found: " + projectId));
@@ -446,7 +446,7 @@ public class ProjectService {
             task.setDataset(dataset);
             task.setLabelSchema(labelSchema);
             task.setStatus(TaskStatus.ASSIGNED);
-            task.setDueDate(null);
+            task.setDueDate(endDate);
 
             annotationTaskRepository.save(task);
             log.info("Auto-created annotation task for updated project {}, dataset {}, label schema {}",
