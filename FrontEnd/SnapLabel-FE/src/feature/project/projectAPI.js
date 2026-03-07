@@ -10,6 +10,11 @@ export const createProject = async (payload) => {
   return response.data?.data || response.data;
 };
 
+export const completeProjectSetup = async (payload) => {
+  const response = await apiClient().post("/project-wizard/complete-setup", payload);
+  return response.data?.data || response.data;
+};
+
 export const deleteProject = async (projectId) => {
   const response = await apiClient().delete(`/projects/${projectId}`);
   return response.data?.data || response.data;

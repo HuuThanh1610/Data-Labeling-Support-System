@@ -1,5 +1,6 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.service;
 
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DatasetResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.guideline.GuidelineResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.LabelResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.labelschema.LabelSchemaResponse;
@@ -7,24 +8,16 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.CompleteProje
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.CompleteProjectSetupResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.CreateProjectRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectResponse;
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.CreateDatasetRequest;
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DatasetResponse;
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotationTask;
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.Dataset;
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.LabelSchema;
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.Project;
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.TaskStatus;
-import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotationTaskRepository;
-import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DatasetRepository;
-import com.thanhnh.datalabel.datalabelingsupportsystem.repository.LabelSchemaRepository;
-import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -36,72 +29,56 @@ public class ProjectWizardService {
     private final LabelSchemaService labelSchemaService;
     private final LabelService labelService;
     private final LabelingGuidelineService guidelineService;
-    private final AnnotationTaskRepository annotationTaskRepository;
-    private final ProjectRepository projectRepository;
-    private final DatasetRepository datasetRepository;
-    private final LabelSchemaRepository labelSchemaRepository;
 
     @Transactional
     public CompleteProjectSetupResponse setupCompleteProject(CompleteProjectSetupRequest request) {
-        log.info("Starting complete project setup: {}", request.getName());
+        CreateProjectRequest projectRequest = resolveProjectRequest(request);
+        log.info("Starting complete project setup: {}", projectRequest.getName());
 
-        // Step 1: Create Project
-        CreateProjectRequest projectRequest = new CreateProjectRequest();
-        projectRequest.setName(request.getName());
-        projectRequest.setDescription(request.getDescription());
-        projectRequest.setStatus(request.getStatus());
-
+        // Step 1: Create project
         ProjectResponse project = projectService.createProject(projectRequest);
         log.info("Created project with id: {}", project.getId());
 
-        // Step 2: Create Dataset (if provided)
-        DatasetResponse dataset = null;
-        if (request.getDatasetName() != null && !request.getDatasetName().isEmpty()) {
-            CreateDatasetRequest datasetRequest = new CreateDatasetRequest();
-            datasetRequest.setName(request.getDatasetName());
-            datasetRequest.setFiles(null); // Files uploaded separately
-
-            dataset = datasetService.createDataset(project.getId(), datasetRequest);
-            log.info("Created dataset with id: {}", dataset.getId());
-        }
-
-        // Step 3: Create Label Schema (if provided)
+        // Step 2: Create label schema (if provided)
         LabelSchemaResponse labelSchema = null;
         if (request.getLabelSchema() != null) {
             labelSchema = labelSchemaService.createLabelSchema(project.getId(), request.getLabelSchema());
             log.info("Created label schema with id: {}", labelSchema.getId());
         }
 
-        // Step 4: Create Labels (if provided)
+        // Step 3: Create labels (if provided)
         List<LabelResponse> labels = new ArrayList<>();
         if (request.getLabels() != null && labelSchema != null) {
             for (var labelRequest : request.getLabels()) {
+                if (labelRequest == null || !hasText(labelRequest.getLabelName())) {
+                    continue;
+                }
                 LabelResponse label = labelService.createLabel(labelSchema.getId(), labelRequest);
                 labels.add(label);
             }
             log.info("Created {} labels", labels.size());
         }
 
-        // Step 5: Create Guidelines (if provided)
+        // Step 4: Link existing datasets selected in wizard (attach-only flow)
+        List<DatasetResponse> datasets = attachSelectedDatasets(project.getId(), request.getSelectedDatasetIds());
+        log.info("Processed {} dataset(s) for project {}", datasets.size(), project.getId());
+
+        // Step 5: Create guidelines (if provided)
         List<GuidelineResponse> guidelines = new ArrayList<>();
         if (request.getGuidelines() != null) {
             for (var guidelineRequest : request.getGuidelines()) {
+                if (guidelineRequest == null || !hasText(guidelineRequest.getTitle())) {
+                    continue;
+                }
                 GuidelineResponse guideline = guidelineService.createGuideline(project.getId(), guidelineRequest);
                 guidelines.add(guideline);
             }
             log.info("Created {} guidelines", guidelines.size());
         }
 
-        // Step 6: Auto-create annotation task (if both dataset and label schema exist)
-        if (dataset != null && labelSchema != null) {
-            createAnnotationTask(project.getId(), dataset.getId(), labelSchema.getId());
-            log.info("Auto-created annotation task for dataset {} with label schema {}",
-                    dataset.getId(), labelSchema.getId());
-        }
-
         CompleteProjectSetupResponse response = new CompleteProjectSetupResponse();
         response.setProject(project);
-        response.setDataset(dataset);
+        response.setDatasets(datasets);
         response.setLabelSchema(labelSchema);
         response.setLabels(labels);
         response.setGuidelines(guidelines);
@@ -111,32 +88,51 @@ public class ProjectWizardService {
         return response;
     }
 
-    /**
-     * Auto-create annotation task for a dataset with label schema
-     */
-    private void createAnnotationTask(Long projectId, Long datasetId, Long labelSchemaId) {
-        Project project = projectRepository.findById(projectId)
-                .orElseThrow(() -> new IllegalArgumentException("Project not found: " + projectId));
+    private CreateProjectRequest resolveProjectRequest(CompleteProjectSetupRequest request) {
+        if (request.getProjectPayload() != null) {
+            return request.getProjectPayload();
+        }
 
-        Dataset dataset = datasetRepository.findById(datasetId)
-                .orElseThrow(() -> new IllegalArgumentException("Dataset not found: " + datasetId));
+        if (!hasText(request.getName())) {
+            throw new BadRequestException("Project name is required");
+        }
+        if (request.getStatus() == null) {
+            throw new BadRequestException("Project status is required");
+        }
 
-        LabelSchema labelSchema = labelSchemaRepository.findById(labelSchemaId)
-                .orElseThrow(() -> new IllegalArgumentException("Label schema not found: " + labelSchemaId));
+        CreateProjectRequest legacyProject = new CreateProjectRequest();
+        legacyProject.setName(request.getName());
+        legacyProject.setDescription(request.getDescription());
+        legacyProject.setStatus(request.getStatus());
+        return legacyProject;
+    }
 
-        // Initialize DataItems from files if not already created
-        datasetService.initializeDataItemsFromFiles(datasetId);
+    private List<DatasetResponse> attachSelectedDatasets(Long projectId, List<Long> selectedDatasetIds) {
+        if (selectedDatasetIds == null || selectedDatasetIds.isEmpty()) {
+            throw new BadRequestException("At least one selected dataset is required.");
+        }
 
-        // Create task
-        AnnotationTask task = new AnnotationTask();
-        task.setProject(project);
-        task.setDataset(dataset);
-        task.setLabelSchema(labelSchema);
-        task.setStatus(TaskStatus.ASSIGNED);
-        task.setDueDate(null); // Can be set later via update
+        Set<Long> uniqueIds = new LinkedHashSet<>();
+        for (Long datasetId : selectedDatasetIds) {
+            if (datasetId != null) {
+                uniqueIds.add(datasetId);
+            }
+        }
 
-        annotationTaskRepository.save(task);
-        log.info("Created annotation task for project {}, dataset {}, label schema {}",
-                projectId, datasetId, labelSchemaId);
+        if (uniqueIds.isEmpty()) {
+            throw new BadRequestException("At least one valid selected dataset is required.");
+        }
+
+        List<DatasetResponse> datasets = new ArrayList<>();
+        for (Long datasetId : uniqueIds) {
+            datasetService.linkDatasetToProject(projectId, datasetId);
+            datasets.add(datasetService.getDatasetById(datasetId));
+        }
+
+        return datasets;
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.trim().isEmpty();
     }
 }
