@@ -15,6 +15,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
@@ -125,14 +126,15 @@ public class DatasetController {
 
     // ========== Dataset Lifecycle Management ==========
 
-    @PostMapping("/link")
+    @PostMapping("/{datasetId}/link")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(summary = "Link existing dataset to project", description = "Link an existing dataset (e.g., independent dataset) to this project. Automatically creates annotation tasks for all label schemas in the project.")
     public ResponseEntity<LinkDatasetResponse> linkDatasetToProject(
             @PathVariable Long projectId,
-            @RequestParam @io.swagger.v3.oas.annotations.Parameter(description = "ID of the dataset to link") Long datasetId) {
+            @PathVariable Long datasetId,
+            @RequestParam LocalDateTime endDate) {
 
-        LinkDatasetResponse response = datasetService.linkDatasetToProject(projectId, datasetId);
+        LinkDatasetResponse response = datasetService.linkDatasetToProject(projectId, datasetId, endDate);
         return ResponseEntity.ok(response);
     }
 
