@@ -1,6 +1,9 @@
 ﻿import { createSlice } from "@reduxjs/toolkit";
 
 const initialState = {
+  reviewerTasks: [],
+  reviewerTasksLoading: false,
+  reviewerTasksError: null,
   // { [taskId]: { [itemId]: { decision: 'approve'|'reject'|null, comment: '' } } }
   taskDecisions: {},
   // { [taskId]: [...items] }  — lưu items để restore khi quay lại
@@ -13,20 +16,42 @@ const reviewerSlice = createSlice({
   name: "reviewer",
   initialState,
   reducers: {
-    // Khởi tạo dữ liệu cho một task (chỉ khi chưa có)
+    fetchReviewerTasksRequest(state) {
+      state.reviewerTasksLoading = true;
+      state.reviewerTasksError = null;
+    },
+
+    fetchReviewerTasksSuccess(state, action) {
+      state.reviewerTasksLoading = false;
+      state.reviewerTasks = action.payload || [];
+    },
+
+    fetchReviewerTasksFailure(state, action) {
+      state.reviewerTasksLoading = false;
+      state.reviewerTasksError = action.payload;
+    },
+
+    // Khởi tạo/refresh dữ liệu task, giữ quyết định cũ nếu còn cùng itemId
     initTaskReview(state, action) {
       const { taskId, items } = action.payload;
-      if (!state.taskItems[taskId]) {
-        state.taskItems[taskId] = items;
-      }
-      if (!state.taskDecisions[taskId]) {
-        const init = {};
-        items.forEach((item) => {
-          init[item.id] = { decision: null, comment: "" };
-        });
-        state.taskDecisions[taskId] = init;
-      }
-      if (state.taskCurrentIndex[taskId] === undefined) {
+      const normalizedItems = items || [];
+      const prevDecisions = state.taskDecisions[taskId] || {};
+      const nextDecisions = {};
+
+      normalizedItems.forEach((item) => {
+        nextDecisions[item.id] = prevDecisions[item.id] || {
+          decision: null,
+          comment: "",
+        };
+      });
+
+      state.taskItems[taskId] = normalizedItems;
+      state.taskDecisions[taskId] = nextDecisions;
+
+      if (
+        state.taskCurrentIndex[taskId] === undefined ||
+        state.taskCurrentIndex[taskId] >= normalizedItems.length
+      ) {
         state.taskCurrentIndex[taskId] = 0;
       }
     },
@@ -70,6 +95,9 @@ const reviewerSlice = createSlice({
 });
 
 export const {
+  fetchReviewerTasksRequest,
+  fetchReviewerTasksSuccess,
+  fetchReviewerTasksFailure,
   initTaskReview,
   setItemDecision,
   setItemComment,

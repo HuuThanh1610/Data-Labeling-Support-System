@@ -1,49 +1,74 @@
 import React from "react";
 
 const STATUS_MAP = {
-  pending: { label: "Pending", class: "bg-yellow-100 text-yellow-700" },
-  in_progress: { label: "In progress", class: "bg-blue-100 text-blue-700" },
-  completed: { label: "Completed", class: "bg-emerald-100 text-emerald-700" },
-};
-
-const PRIORITY_MAP = {
-  high: { label: "High", class: "bg-rose-100 text-rose-700 border-rose-200" },
-  medium: { label: "Medium", class: "bg-amber-100 text-amber-700 border-amber-200" },
-  low: { label: "Low", class: "bg-slate-100 text-slate-700 border-slate-200" },
+  assigned: { label: "Assigned", class: "bg-amber-100 text-amber-700" },
+  in_progress: { label: "In Progress", class: "bg-blue-100 text-blue-700" },
+  submitted: { label: "Submitted", class: "bg-purple-100 text-purple-700" },
+  approved: { label: "Approved", class: "bg-emerald-100 text-emerald-700" },
+  rejected: { label: "Rejected", class: "bg-rose-100 text-rose-700" },
+  expired: { label: "Expired", class: "bg-slate-200 text-slate-700" },
 };
 
 const getStatusBadge = (status) => {
-  const config = STATUS_MAP[status];
+  const config = STATUS_MAP[status] || STATUS_MAP.assigned;
   return (
-    <span className={`px-2 py-1 rounded-full text-xs font-medium ${config.class}`}>
+    <span
+      className={`px-2 py-1 rounded-full text-xs font-medium ${config.class}`}
+    >
       {config.label}
     </span>
   );
 };
 
-const getPriorityBadge = (priority) => {
-  const config = PRIORITY_MAP[priority];
-  return (
-    <span className={`px-2 py-1 rounded-full text-xs font-medium border ${config.class}`}>
-      {config.label}
-    </span>
-  );
+const toDateOnly = (value) => {
+  if (!value) return null;
+
+  const raw = String(value).split("T")[0];
+  const [year, month, day] = raw.split("-").map(Number);
+
+  if (year && month && day) {
+    return new Date(year, month - 1, day);
+  }
+
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
 };
 
 const getDaysRemaining = (dueDate) => {
-  const today = new Date();
-  const due = new Date(dueDate);
-  const diffDays = Math.ceil((due - today) / (1000 * 60 * 60 * 24));
-  if (diffDays < 0) return { text: `Late by ${Math.abs(diffDays)} days`, class: "text-rose-600" };
+  const due = toDateOnly(dueDate);
+  if (!due) return null;
+
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((due - today) / (1000 * 60 * 60 * 24));
+
+  if (diffDays < 0) {
+    return {
+      text: `${Math.abs(diffDays)} days overdue`,
+      class: "text-rose-600",
+    };
+  }
   if (diffDays === 0) return { text: "Today", class: "text-amber-600" };
   if (diffDays === 1) return { text: "Tomorrow", class: "text-amber-600" };
   if (diffDays <= 3) return { text: `${diffDays} days`, class: "text-amber-600" };
   return { text: `${diffDays} days`, class: "text-slate-600" };
 };
 
-const TaskCard = ({ task, onStart }) => {
-  const progress = Math.round((task.completedItems / task.itemsCount) * 100);
+const TaskCard = ({
+  task,
+  onStart = () => {},
+  onDetail = () => {},
+  isLoading = false,
+  mode = "active",
+}) => {
   const daysRemaining = getDaysRemaining(task.dueDate);
+  const progress = Math.round(task.progress ?? 0);
+  const canOpenAnnotation =
+    mode === "active" &&
+    (task.status === "assigned" || task.status === "in_progress" || task.status === "rejected");
+  const canViewSubmittedDetail = mode === "active" && task.status === "submitted";
+  const canReviewHistory = mode === "history" && task.status === "approved";
 
   return (
     <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
@@ -52,23 +77,20 @@ const TaskCard = ({ task, onStart }) => {
           <div className="flex items-center gap-3 mb-2">
             <h3 className="text-lg font-semibold text-slate-800">{task.projectName}</h3>
             {getStatusBadge(task.status)}
-            {getPriorityBadge(task.priority)}
           </div>
-          <p className="text-slate-600 mb-2">{task.datasetName}</p>
           <p className="text-sm text-slate-500">{task.description}</p>
         </div>
-        <div className="text-right text-sm text-slate-600">
-          <div className="mb-1">
-            Remaining: <span className={`${daysRemaining.class} font-medium`}>{daysRemaining.text}</span>
+        {daysRemaining && (
+          <div className="text-right text-sm text-slate-600 ml-4 shrink-0">
+            <div className="mb-1">
+              Remaining:{" "}
+              <span className={`${daysRemaining.class} font-medium`}>
+                {daysRemaining.text}
+              </span>
+            </div>
+            <div>Due: {task.dueDate}</div>
           </div>
-          <div>Due: {task.dueDate}</div>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-4 text-sm text-slate-600 mb-4">
-        <span>{task.itemsCount} items</span>
-        <span>{task.completedItems} completed</span>
-        <span>Assigned: {task.assignedDate}</span>
+        )}
       </div>
 
       <div className="mb-4">
@@ -86,29 +108,66 @@ const TaskCard = ({ task, onStart }) => {
         </div>
       </div>
 
-      <div className="flex gap-3">
-        {task.status === "pending" && (
+      <div className="flex gap-3 flex-wrap">
+        {canOpenAnnotation && (
           <button
             onClick={() => onStart(task)}
-            className="bg-blue-500 hover:bg-blue-600 text-white py-2 px-4 rounded-lg transition-colors font-medium"
+            disabled={isLoading}
+            className={`text-white py-2 px-4 rounded-lg transition-colors font-medium disabled:opacity-50 ${
+              task.status === "rejected"
+                ? "bg-rose-500 hover:bg-rose-600"
+                : task.status === "in_progress"
+                  ? "bg-emerald-500 hover:bg-emerald-600"
+                  : "bg-blue-500 hover:bg-blue-600"
+            }`}
           >
-            Start annotation
+            {isLoading
+              ? "Opening..."
+              : task.status === "rejected"
+                ? "Re-annotate"
+                : task.status === "in_progress"
+                  ? "Continue annotation"
+                  : "Start annotation"}
           </button>
         )}
-        {task.status === "in_progress" && (
+
+        {canReviewHistory && (
           <button
             onClick={() => onStart(task)}
-            className="bg-emerald-500 hover:bg-emerald-600 text-white py-2 px-4 rounded-lg transition-colors font-medium"
+            disabled={isLoading}
+            className="text-white py-2 px-4 rounded-lg transition-colors font-medium disabled:opacity-50 bg-emerald-500 hover:bg-emerald-600"
           >
-            Continue annotation
+            {isLoading ? "Opening..." : "Review annotation"}
           </button>
         )}
-        <button className="border border-slate-200 hover:bg-slate-50 text-slate-700 py-2 px-4 rounded-lg transition-colors font-medium">
-          View details
-        </button>
-        <button className="border border-slate-200 hover:bg-slate-50 text-slate-700 py-2 px-4 rounded-lg transition-colors font-medium">
-          View guidelines
-        </button>
+
+        {canViewSubmittedDetail && (
+          <button
+            onClick={() => onDetail(task)}
+            disabled={isLoading}
+            className="text-white py-2 px-4 rounded-lg transition-colors font-medium disabled:opacity-50 bg-emerald-500 hover:bg-emerald-600"
+          >
+            {isLoading ? "Opening..." : "View detail"}
+          </button>
+        )}
+
+        {task.status === "submitted" && (
+          <span className="py-2 px-4 rounded-lg border border-purple-200 bg-purple-50 text-purple-700 text-sm font-medium">
+            Waiting for review
+          </span>
+        )}
+
+        {mode === "history" && task.status === "approved" && (
+          <span className="py-2 px-4 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-sm font-medium">
+            Reviewed and approved
+          </span>
+        )}
+
+        {mode === "history" && task.status === "expired" && (
+          <span className="py-2 px-4 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 text-sm font-medium">
+            Task expired
+          </span>
+        )}
       </div>
     </div>
   );

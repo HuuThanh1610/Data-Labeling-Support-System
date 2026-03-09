@@ -18,42 +18,43 @@ function ImageContainer({
   labelSchema,
   onBoxesChange,
   onBoxSelect,
+  readOnly,
 }) {
   return (
-    <div className="flex-1 p-6 overflow-auto">
-      <div className="relative inline-block max-w-full">
-        {/* Luôn render img để giữ kích thước layout */}
-        <img
-          ref={imgRef}
-          src={item.imageUrl}
-          alt={item.filename}
-          onLoad={onImgLoad}
-          className="max-w-full h-auto border border-gray-300 rounded-lg shadow-lg"
-          style={{
-            visibility:
-              annotationType === "bounding_box" ? "hidden" : "visible",
-          }}
-        />
+    <div className="flex-1 relative bg-slate-50 overflow-hidden">
+      {/* Img luôn render, ẩn khi bounding_box để giữ kích thước layout */}
+      <img
+        ref={imgRef}
+        src={item.imageUrl}
+        alt={item.filename}
+        onLoad={onImgLoad}
+        className="absolute inset-0 w-full h-full"
+        style={{
+          objectFit: "fill",
+          opacity: annotationType === "bounding_box" ? 0 : 1,
+          pointerEvents: "none",
+        }}
+      />
 
-        {/* Canvas overlay đúng kích thước ảnh khi ở chế độ bounding_box */}
-        {annotationType === "bounding_box" && (
-          <div className="absolute inset-0">
-            <BoundingBoxCanvas
-              imageUrl={item.imageUrl}
-              boundingBoxes={boundingBoxes || []}
-              currentItemId={item.id}
-              selectedBoxId={selectedBoxId}
-              containerWidth={imgSize.width}
-              containerHeight={imgSize.height}
-              onBoxesChange={onBoxesChange}
-              onBoxSelect={onBoxSelect}
-              labelSchema={labelSchema}
-              isDrawing={true}
-              onDrawingChange={() => {}}
-            />
-          </div>
-        )}
-      </div>
+      {/* Canvas overlay chiếm đúng cùng vùng khi ở chế độ bounding_box */}
+      {annotationType === "bounding_box" && (
+        <div className="absolute inset-0">
+          <BoundingBoxCanvas
+            imageUrl={item.imageUrl}
+            boundingBoxes={boundingBoxes || []}
+            currentItemId={item.id}
+            selectedBoxId={selectedBoxId}
+            containerWidth={imgSize.width}
+            containerHeight={imgSize.height}
+            onBoxesChange={onBoxesChange}
+            onBoxSelect={onBoxSelect}
+            labelSchema={labelSchema}
+            readOnly={readOnly}
+            isDrawing={!readOnly}
+            onDrawingChange={() => {}}
+          />
+        </div>
+      )}
     </div>
   );
 }

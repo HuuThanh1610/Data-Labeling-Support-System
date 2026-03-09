@@ -1,48 +1,32 @@
 import { createSlice } from "@reduxjs/toolkit";
 
 const initialState = {
-  tasks: [],
-  currentTask: null,
   dataItems: [],
   currentItem: null,
   currentItemIndex: 0,
   labelSchema: [],
   selectedLabels: [],
   annotations: [],
-  // Bounding box specific state
-  boundingBoxes: [],
-  selectedBoxId: null,
-  isDrawingBox: false,
   annotationType: "", // '' | 'classification' | 'bounding_box'
-  dashboardStats: null,
-  guidelines: [],
-  loading: false,
-  error: null,
+  tasks: [],
+  tasksLoading: false,
+  tasksError: null,
+  taskStatusUpdatingById: {},
+  taskStatusErrorById: {},
+  taskDetailById: {},
+  taskDetailLoadingById: {},
+  taskDetailErrorById: {},
+  saveAnnotationLoading: false,
+  saveAnnotationError: null,
+  myAnnotations: [],
+  myAnnotationsLoading: false,
+  myAnnotationsError: null,
 };
 
 const annotatorSlice = createSlice({
   name: "annotator",
   initialState,
   reducers: {
-    // Loading states
-    setLoading: (state, action) => {
-      state.loading = action.payload;
-    },
-    setError: (state, action) => {
-      state.error = action.payload;
-    },
-    clearError: (state) => {
-      state.error = null;
-    },
-
-    // Task management
-    setTasks: (state, action) => {
-      state.tasks = action.payload;
-    },
-    setCurrentTask: (state, action) => {
-      state.currentTask = action.payload;
-    },
-
     // Data items
     setDataItems: (state, action) => {
       state.dataItems = action.payload;
@@ -72,9 +56,6 @@ const annotatorSlice = createSlice({
     setLabelSchema: (state, action) => {
       state.labelSchema = action.payload;
     },
-    setSelectedLabels: (state, action) => {
-      state.selectedLabels = action.payload;
-    },
     addSelectedLabel: (state, action) => {
       const { schemaId, labelId } = action.payload;
       state.selectedLabels.push({ schemaId, labelId });
@@ -96,157 +77,158 @@ const annotatorSlice = createSlice({
     addAnnotation: (state, action) => {
       state.annotations.push(action.payload);
     },
-    updateAnnotation: (state, action) => {
-      const { id, ...updates } = action.payload;
-      const index = state.annotations.findIndex(
-        (annotation) => annotation.id === id,
-      );
-      if (index !== -1) {
-        state.annotations[index] = { ...state.annotations[index], ...updates };
-      }
-    },
 
-    // Dashboard
-    setDashboardStats: (state, action) => {
-      state.dashboardStats = action.payload;
-    },
-
-    // Guidelines
-    setGuidelines: (state, action) => {
-      state.guidelines = action.payload;
-    },
-
-    // Bounding box management
-    setBoundingBoxes: (state, action) => {
-      console.log("🔥 Redux setBoundingBoxes called with:", action.payload);
-      console.log("🔥 Previous state:", state.boundingBoxes);
-      state.boundingBoxes = action.payload;
-      console.log("🔥 New state:", state.boundingBoxes);
-    },
-    addBoundingBox: (state, action) => {
-      state.boundingBoxes.push(action.payload);
-    },
-    updateBoundingBox: (state, action) => {
-      const { id, ...updates } = action.payload;
-      const index = state.boundingBoxes.findIndex((box) => box.id === id);
-      if (index !== -1) {
-        state.boundingBoxes[index] = {
-          ...state.boundingBoxes[index],
-          ...updates,
-        };
-      }
-    },
-    removeBoundingBox: (state, action) => {
-      const id = action.payload;
-      state.boundingBoxes = state.boundingBoxes.filter((box) => box.id !== id);
-      if (state.selectedBoxId === id) {
-        state.selectedBoxId = null;
-      }
-    },
-    setSelectedBoxId: (state, action) => {
-      state.selectedBoxId = action.payload;
-    },
-    setIsDrawingBox: (state, action) => {
-      state.isDrawingBox = action.payload;
-    },
+    // Annotation type
     setAnnotationType: (state, action) => {
       state.annotationType = action.payload;
     },
 
-    // Reset functions
-    resetAnnotationState: (state) => {
-      state.currentTask = null;
+    // Reset toàn bộ khi rời trang annotation
+    resetAnnotator: (state) => {
       state.dataItems = [];
       state.currentItem = null;
       state.currentItemIndex = 0;
       state.labelSchema = [];
       state.selectedLabels = [];
       state.annotations = [];
-      state.boundingBoxes = [];
-      state.selectedBoxId = null;
-      state.isDrawingBox = false;
+      state.annotationType = "";
     },
 
-    resetAll: (state) => {
-      return initialState;
+    // Tasks
+    fetchTasksRequest: (state) => {
+      state.tasksLoading = true;
+      state.tasksError = null;
+    },
+    fetchTasksSuccess: (state, action) => {
+      state.tasksLoading = false;
+      state.tasks = action.payload;
+    },
+    fetchTasksFailure: (state, action) => {
+      state.tasksLoading = false;
+      state.tasksError = action.payload;
+    },
+    updateTaskStatusRequest: (state, action) => {
+      const { taskId } = action.payload || {};
+      if (!taskId) return;
+      state.taskStatusUpdatingById[taskId] = true;
+      state.taskStatusErrorById[taskId] = null;
+    },
+    updateTaskStatusSuccess: (state, action) => {
+      const { taskId, status, dueDate, task } = action.payload || {};
+      if (!taskId) return;
+      state.taskStatusUpdatingById[taskId] = false;
+      state.taskStatusErrorById[taskId] = null;
+
+      state.tasks = (state.tasks || []).map((item) => {
+        if (String(item.id) !== String(taskId)) return item;
+        if (task) return { ...item, ...task };
+
+        const next = { ...item };
+        if (status) next.status = status;
+        if (dueDate !== undefined) next.dueDate = dueDate;
+        return next;
+      });
+    },
+    updateTaskStatusFailure: (state, action) => {
+      const { taskId, error } = action.payload || {};
+      if (!taskId) return;
+      state.taskStatusUpdatingById[taskId] = false;
+      state.taskStatusErrorById[taskId] = error || "Failed to update task status";
+    },
+    fetchTaskDetailRequest: (state, action) => {
+      const { taskId } = action.payload || {};
+      if (!taskId) return;
+      state.taskDetailLoadingById[taskId] = true;
+      state.taskDetailErrorById[taskId] = null;
+    },
+    fetchTaskDetailSuccess: (state, action) => {
+      const { taskId, task } = action.payload || {};
+      if (!taskId) return;
+      state.taskDetailLoadingById[taskId] = false;
+      state.taskDetailErrorById[taskId] = null;
+      state.taskDetailById[taskId] = task || null;
+    },
+    fetchTaskDetailFailure: (state, action) => {
+      const { taskId, error } = action.payload || {};
+      if (!taskId) return;
+      state.taskDetailLoadingById[taskId] = false;
+      state.taskDetailErrorById[taskId] = error || "Failed to load task detail";
+    },
+    saveAnnotationRequest: (state) => {
+      state.saveAnnotationLoading = true;
+      state.saveAnnotationError = null;
+    },
+    saveAnnotationSuccess: (state) => {
+      state.saveAnnotationLoading = false;
+      state.saveAnnotationError = null;
+    },
+    saveAnnotationFailure: (state, action) => {
+      state.saveAnnotationLoading = false;
+      state.saveAnnotationError =
+        action.payload || "Failed to save annotation";
+    },
+
+    // My annotations (read-only view)
+    fetchMyAnnotationsRequest: (state) => {
+      state.myAnnotationsLoading = true;
+      state.myAnnotationsError = null;
+    },
+    fetchMyAnnotationsSuccess: (state, action) => {
+      state.myAnnotationsLoading = false;
+      const data = action.payload || {};
+      state.myAnnotations = data.content || [];
+      state.myAnnotationsPage = {
+        pageNumber: data.pageNumber,
+        pageSize: data.pageSize,
+        totalElements: data.totalElements,
+        totalPages: data.totalPages,
+        first: data.first,
+        last: data.last,
+        empty: data.empty,
+      };
+    },
+    fetchMyAnnotationsFailure: (state, action) => {
+      state.myAnnotationsLoading = false;
+      state.myAnnotationsError = action.payload;
+    },
+    clearMyAnnotations: (state) => {
+      state.myAnnotations = [];
+      state.myAnnotationsLoading = false;
+      state.myAnnotationsError = null;
     },
   },
 });
 
-// Action creators
 export const {
-  setLoading,
-  setError,
-  clearError,
-  setTasks,
-  setCurrentTask,
   setDataItems,
   setCurrentItem,
   setCurrentItemIndex,
   nextItem,
   previousItem,
   setLabelSchema,
-  setSelectedLabels,
   addSelectedLabel,
   removeSelectedLabel,
   clearSelectedLabels,
   setAnnotations,
   addAnnotation,
-  updateAnnotation,
-  setDashboardStats,
-  setGuidelines,
-  setBoundingBoxes,
-  addBoundingBox,
-  updateBoundingBox,
-  removeBoundingBox,
-  setSelectedBoxId,
-  setIsDrawingBox,
   setAnnotationType,
-  resetAnnotationState,
-  resetAll,
+  resetAnnotator,
+  fetchTasksRequest,
+  fetchTasksSuccess,
+  fetchTasksFailure,
+  updateTaskStatusRequest,
+  updateTaskStatusSuccess,
+  updateTaskStatusFailure,
+  fetchTaskDetailRequest,
+  fetchTaskDetailSuccess,
+  fetchTaskDetailFailure,
+  saveAnnotationRequest,
+  saveAnnotationSuccess,
+  saveAnnotationFailure,
+  fetchMyAnnotationsRequest,
+  fetchMyAnnotationsSuccess,
+  fetchMyAnnotationsFailure,
+  clearMyAnnotations,
 } = annotatorSlice.actions;
-
-// Selectors
-export const selectTasks = (state) => state.annotator.tasks;
-export const selectCurrentTask = (state) => state.annotator.currentTask;
-export const selectDataItems = (state) => state.annotator.dataItems;
-export const selectCurrentItem = (state) => state.annotator.currentItem;
-export const selectCurrentItemIndex = (state) =>
-  state.annotator.currentItemIndex;
-export const selectLabelSchema = (state) => state.annotator.labelSchema;
-export const selectSelectedLabels = (state) => state.annotator.selectedLabels;
-export const selectAnnotations = (state) => state.annotator.annotations;
-export const selectDashboardStats = (state) => state.annotator.dashboardStats;
-export const selectGuidelines = (state) => state.annotator.guidelines;
-export const selectLoading = (state) => state.annotator.loading;
-export const selectError = (state) => state.annotator.error;
-
-// Bounding box selectors
-export const selectBoundingBoxes = (state) => state.annotator.boundingBoxes;
-export const selectSelectedBoxId = (state) => state.annotator.selectedBoxId;
-export const selectIsDrawingBox = (state) => state.annotator.isDrawingBox;
-export const selectAnnotationType = (state) => state.annotator.annotationType;
-export const selectSelectedBoundingBox = (state) => {
-  return state.annotator.boundingBoxes.find(
-    (box) => box.id === state.annotator.selectedBoxId,
-  );
-};
-
-// Progress selector - đếm số item đã có annotation (labels hoặc bounding boxes)
-export const selectProgress = (state) => {
-  const { dataItems, annotations, boundingBoxes } = state.annotator;
-  if (dataItems.length === 0) return 0;
-  const annotatedIds = new Set([
-    ...annotations.map((a) => a.itemId),
-    ...dataItems
-      .filter(
-        (item) =>
-          (item.selectedLabels && item.selectedLabels.length > 0) ||
-          boundingBoxes.some((box) => box.itemId === item.id),
-      )
-      .map((item) => item.id),
-  ]);
-  return Math.round((annotatedIds.size / dataItems.length) * 100);
-};
 
 export default annotatorSlice.reducer;

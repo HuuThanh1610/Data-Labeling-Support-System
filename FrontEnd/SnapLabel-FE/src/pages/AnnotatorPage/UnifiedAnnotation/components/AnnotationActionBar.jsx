@@ -11,6 +11,8 @@ function AnnotationActionBar({
   isAllDone,
   onClear,
   onSubmit,
+  readOnly,
+  submitting = false,
 }) {
   return (
     <div className="border-t border-gray-200 px-6 py-4">
@@ -18,30 +20,32 @@ function AnnotationActionBar({
         <span className="text-sm text-gray-600">
           Image {currentIndex + 1} / {totalCount}
         </span>
-        <div className="flex space-x-3">
-          {annotationType === "classification" && (
+        {!readOnly && (
+          <div className="flex space-x-3">
+            {annotationType === "classification" && (
+              <button
+                onClick={onClear}
+                className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200"
+              >
+                Clear selection
+              </button>
+            )}
             <button
-              onClick={onClear}
-              className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200"
+              onClick={onSubmit}
+              disabled={!isAllDone || submitting}
+              className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed"
+              title={
+                !isAllDone
+                  ? `Complete all ${totalCount} images before submitting`
+                  : "Submit all"
+              }
             >
-              Clear selection
+              {submitting ? "Submitting..." : "Submit"}
             </button>
-          )}
-          <button
-            onClick={onSubmit}
-            disabled={!isAllDone}
-            className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed"
-            title={
-              !isAllDone
-                ? `Complete all ${totalCount} images before submitting`
-                : "Submit all"
-            }
-          >
-            Submit
-          </button>
-        </div>
+          </div>
+        )}
       </div>
-      {!isAllDone && (
+      {!readOnly && !isAllDone && (
         <p className="text-xs text-gray-400 text-right mt-1">
           You need to complete all {totalCount} images before submitting
         </p>

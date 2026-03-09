@@ -13,6 +13,8 @@ export const useBoundingBoxSync = (
   currentItemId,
   labelSchema,
   isDrawing,
+  readOnly = false,
+  selectedBoxId = null,
 ) => {
   const getCurrentItemBoxes = useCallback(() => {
     if (!boundingBoxes || !currentItemId) return [];
@@ -40,21 +42,29 @@ export const useBoundingBoxSync = (
       objectsToRemove.forEach((obj) => {
         try {
           fabricCanvas.remove(obj);
-        } catch (e) {}
+        } catch {
+          // Ignore stale canvas object remove errors.
+        }
       });
 
       // Add current item boxes
       currentItemBoxes.forEach((box) => {
         try {
           const boxColor = getBoxColor(box, labelSchema);
+          const isSelectedForResize =
+            !readOnly &&
+            selectedBoxId !== null &&
+            String(selectedBoxId) === String(box.id);
+          const allowBoxInteraction = isSelectedForResize;
 
-          const { scale } = imageRef;
+          const scaleX = imageRef.scaleX ?? imageRef.scale ?? 1;
+          const scaleY = imageRef.scaleY ?? imageRef.scale ?? 1;
 
           // Convert native image pixels (COCO) → canvas pixels
-          const left = box.x * scale;
-          const top = box.y * scale;
-          const width = box.width * scale;
-          const height = box.height * scale;
+          const left = box.x * scaleX;
+          const top = box.y * scaleY;
+          const width = box.width * scaleX;
+          const height = box.height * scaleY;
 
           // Create rectangle with colored overlay
           const rect = new fabric.Rect({
@@ -66,13 +76,28 @@ export const useBoundingBoxSync = (
             stroke: boxColor,
             strokeWidth: 2,
             strokeDashArray: [5, 5],
-            selectable: !isDrawing,
-            evented: !isDrawing,
+            selectable: allowBoxInteraction,
+            evented: allowBoxInteraction,
+            lockMovementX: !allowBoxInteraction,
+            lockMovementY: !allowBoxInteraction,
+            lockScalingX: !allowBoxInteraction,
+            lockScalingY: !allowBoxInteraction,
+            lockRotation: true,
+            hasControls: allowBoxInteraction,
             cornerColor: boxColor,
             cornerSize: 8,
             transparentCorners: false,
             boundingBoxId: box.id,
           });
+          if (allowBoxInteraction && typeof rect.setControlsVisibility === "function") {
+            rect.setControlsVisibility({
+              mt: false,
+              mb: false,
+              ml: false,
+              mr: false,
+              mtr: false,
+            });
+          }
 
           fabricCanvas.add(rect);
 
@@ -93,12 +118,41 @@ export const useBoundingBoxSync = (
           });
 
           fabricCanvas.add(text);
-        } catch (error) {}
+        } catch {
+          // Ignore invalid box render errors for corrupted entries.
+        }
       });
 
+      if (!readOnly && selectedBoxId !== null) {
+        const activeRect = fabricCanvas
+          .getObjects()
+          .find(
+            (obj) =>
+              obj.type === "rect" &&
+              String(obj.boundingBoxId) === String(selectedBoxId),
+          );
+        if (activeRect) {
+          fabricCanvas.setActiveObject(activeRect);
+        } else {
+          fabricCanvas.discardActiveObject();
+        }
+      } else {
+        fabricCanvas.discardActiveObject();
+      }
+
       fabricCanvas.renderAll();
-    } catch (error) {}
-  }, [fabricCanvas, imageRef, getCurrentItemBoxes, labelSchema, isDrawing]);
+    } catch {
+      // Ignore canvas sync errors and retry on next effect run.
+    }
+  }, [
+    fabricCanvas,
+    imageRef,
+    getCurrentItemBoxes,
+    labelSchema,
+    isDrawing,
+    readOnly,
+    selectedBoxId,
+  ]);
 
   // Auto-sync when dependencies change - with safety checks
   useEffect(() => {

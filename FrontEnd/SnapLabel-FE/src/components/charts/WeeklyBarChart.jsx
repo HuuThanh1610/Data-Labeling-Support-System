@@ -20,15 +20,14 @@ import {
  */
 const WeeklyBarChart = ({
   data,
+  title = "Weekly Activity",
   subtitle,
   dataKey,
   barColor = "#3b82f6",
   tooltipFormatter,
 }) => (
   <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-100">
-    <h2 className="text-lg font-semibold text-slate-800 mb-1">
-      Weekly activity
-    </h2>
+    <h2 className="text-lg font-semibold text-slate-800 mb-1">{title}</h2>
     <p className="text-sm text-slate-500 mb-4">{subtitle}</p>
     <ResponsiveContainer width="100%" height={260}>
       <BarChart data={data} margin={{ top: 4, right: 8, left: -16, bottom: 0 }}>

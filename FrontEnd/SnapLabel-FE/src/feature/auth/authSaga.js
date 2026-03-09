@@ -20,14 +20,16 @@ function* loginSaga(action) {
     const data = yield call(loginAPI, username, password);
 
     if (data.token) {
-      setCookie("token", data.token, 0);
+      setCookie("token", data.token, 1);
 
-      // Decode JWT để lấy role
       const decoded = jwtDecode(data.token);
       const user = {
+        id: data.user?.id ?? null,
         role: decoded.role || decoded.authorities?.[0] || null,
         username: decoded.sub || decoded.username || null,
       };
+
+      setCookie("id", user.id, 1);
 
       yield put(loginSuccess({ token: data.token, user }));
       toast.success("Login successful!");
@@ -41,7 +43,7 @@ function* loginSaga(action) {
         } else if (user.role === "REVIEWER") {
           navigate("/reviewer/dashboard", { replace: true });
         } else if (user.role === "ANNOTATOR") {
-          navigate("/annotator/dashboard", { replace: true });
+          navigate("/annotator/tasks", { replace: true });
         }
       }
     }
@@ -60,17 +62,17 @@ function* restoreTokenSaga() {
       return;
     }
 
-    // Decode JWT để lấy thông tin user và role
     const decoded = jwtDecode(token);
-
     const user = {
+      id: getCookie("id") ? Number(getCookie("id")) : null,
       role: decoded.role || decoded.authorities?.[0] || null,
       username: decoded.sub || decoded.username || null,
     };
 
     yield put(restoreTokenSuccess({ token, user }));
-  } catch (error) {
+  } catch {
     deleteCookie("token");
+    deleteCookie("id");
     yield put(restoreTokenFailure());
   }
 }
@@ -78,10 +80,16 @@ function* restoreTokenSaga() {
 function* logoutSaga() {
   try {
     deleteCookie("token");
+    deleteCookie("id");
+    localStorage.clear();
+    sessionStorage.clear();
     yield put(logoutSuccess());
     toast.success("Logout successful!");
-  } catch (error) {
+  } catch {
     deleteCookie("token");
+    deleteCookie("id");
+    localStorage.clear();
+    sessionStorage.clear();
     yield put(logoutSuccess());
     toast.error("Logout failed!");
   }
@@ -92,3 +100,5 @@ export function* watchAuth() {
   yield takeLatest(logoutRequest.type, logoutSaga);
   yield takeLatest(restoreTokenRequest.type, restoreTokenSaga);
 }
+
+

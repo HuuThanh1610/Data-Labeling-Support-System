@@ -21,6 +21,19 @@ function QueueTaskCard({ task }) {
   const progress =
     task.itemsCount > 0 ? Math.round((reviewed / task.itemsCount) * 100) : 0;
 
+  const openReviewDetail = () => {
+    navigate(`/reviewer/review/${task.id}`, {
+      state: {
+        projectId: task.projectId,
+        datasetId: task.datasetId,
+        labelSchemaId: task.labelSchemaId,
+        labelSchemaName: task.labelSchemaName,
+        projectName: task.projectName,
+        datasetName: task.datasetName,
+      },
+    });
+  };
+
   return (
     <div className="bg-white rounded-xl p-5 shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
       <div className="flex items-start justify-between gap-4">
@@ -71,7 +84,7 @@ function QueueTaskCard({ task }) {
         <div className="flex flex-col gap-2 shrink-0">
           {task.status === "pending" && (
             <button
-              onClick={() => navigate(`/reviewer/review/${task.id}`)}
+              onClick={openReviewDetail}
               className="px-4 py-2 bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium rounded-lg transition-colors"
             >
               Start review
@@ -79,7 +92,7 @@ function QueueTaskCard({ task }) {
           )}
           {task.status === "in_review" && (
             <button
-              onClick={() => navigate(`/reviewer/review/${task.id}`)}
+              onClick={openReviewDetail}
               className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium rounded-lg transition-colors"
             >
               Continue review
@@ -87,7 +100,7 @@ function QueueTaskCard({ task }) {
           )}
           {task.status === "done" && (
             <button
-              onClick={() => navigate(`/reviewer/review/${task.id}`)}
+              onClick={openReviewDetail}
               className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-medium rounded-lg transition-colors"
             >
               View again

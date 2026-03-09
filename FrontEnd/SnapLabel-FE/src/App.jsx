@@ -10,9 +10,8 @@ import LayoutAnnotator from "./layout/LayoutAnnotator.jsx";
 import ManagerProjectsPage from "./pages/ManagerPage/ManagerProjects/ManagerProjectsPage.jsx";
 import ManagerProjectsDetailPage from "./pages/ManagerPage/ManagerProjectsDetail/ManagerProjectsDetailPage.jsx";
 import ManagerDatasetsPage from "./pages/ManagerPage/ManagerDatasetsPage.jsx";
-import ManagerDashboardPage from "./pages/ManagerPage/ManagerDashboardPage.jsx";
-import AnnotatorDashboardPage from "./pages/AnnotatorPage/AnnotatorDashboardPage.jsx";
 import AnnotatorTasksPage from "./pages/AnnotatorPage/AnnotatorTasks/AnnotatorTasksPage.jsx";
+import AnnotatorTaskHistoryPage from "./pages/AnnotatorPage/AnnotatorTasks/AnnotatorTaskHistoryPage.jsx";
 import UnifiedAnnotationPage from "./pages/AnnotatorPage/UnifiedAnnotation/UnifiedAnnotationPage.jsx";
 import GuidelinesPage from "./pages/AnnotatorPage/GuidelinesPage.jsx";
 import LayoutReviewer from "./layout/LayoutReviewer.jsx";
@@ -21,6 +20,7 @@ import ReviewerQueuePage from "./pages/ReviewerPage/ReviewerQueue/ReviewerQueueP
 import ReviewDetailPage from "./pages/ReviewerPage/ReviewDetail/ReviewDetailPage.jsx";
 import ReviewerGuidelinesPage from "./pages/ReviewerPage/ReviewerGuidelinesPage.jsx";
 import { ToastContainer } from "react-toastify";
+import ManagerDashboardPage from "./pages/ManagerPage/ManagerDashboardPage.jsx";
 
 function App() {
   return (
@@ -85,16 +85,20 @@ function App() {
               </ProtectedRoute>
             }
           >
-            <Route
-              path="/annotator/dashboard"
-              element={<AnnotatorDashboardPage />}
-            />
             <Route path="/annotator/tasks" element={<AnnotatorTasksPage />} />
+            <Route
+              path="/annotator/tasks/history"
+              element={<AnnotatorTaskHistoryPage />}
+            />
             <Route
               path="/annotator/annotation/:taskId"
               element={<UnifiedAnnotationPage />}
             />
             <Route path="/annotator/guidelines" element={<GuidelinesPage />} />
+            <Route
+              path="/annotator/guidelines/:projectId"
+              element={<GuidelinesPage />}
+            />
           </Route>
 
           {/* Route dành cho REVIEWER */}
@@ -127,4 +131,3 @@ function App() {
 }
 
 export default App;
-

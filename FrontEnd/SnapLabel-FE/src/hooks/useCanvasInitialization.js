@@ -24,6 +24,7 @@ export const useCanvasInitialization = (
       selection: true,
       preserveObjectStacking: true,
       renderOnAddRemove: true,
+      backgroundColor: null,
     });
 
     setFabricCanvas(canvas);
@@ -39,55 +40,52 @@ export const useCanvasInitialization = (
 
     setIsReady(false);
 
-    fabric.Image.fromURL(
-      imageUrl,
-      (img) => {
-        try {
-          fabricCanvas.clear();
+    fabric.Image.fromURL(imageUrl, (img) => {
+      try {
+        fabricCanvas.clear();
+        // Calculate scaling and positioning
+        const canvasWidth = maxWidth;
+        const canvasHeight = maxHeight;
 
-          // Calculate scaling and positioning
-          const canvasWidth = maxWidth;
-          const canvasHeight = maxHeight;
+        const imgWidth = img.width;
+        const imgHeight = img.height;
 
-          const imgWidth = img.width;
-          const imgHeight = img.height;
+        // Fill container exactly (khít khung), dùng scale riêng cho X và Y
+        const scaleX = canvasWidth / imgWidth;
+        const scaleY = canvasHeight / imgHeight;
 
-          const scaleX = canvasWidth / imgWidth;
-          const scaleY = canvasHeight / imgHeight;
-          const scale = Math.min(scaleX, scaleY, 1);
+        // Set canvas size = container size
+        fabricCanvas.setDimensions({
+          width: canvasWidth,
+          height: canvasHeight,
+        });
 
-          // Set canvas size
-          fabricCanvas.setDimensions({
-            width: imgWidth * scale,
-            height: imgHeight * scale,
-          });
+        // Configure image - stretch to fill
+        img.set({
+          left: 0,
+          top: 0,
+          scaleX: scaleX,
+          scaleY: scaleY,
+          selectable: false,
+          evented: false,
+        });
 
-          // Configure image
-          img.set({
-            left: 0,
-            top: 0,
-            scaleX: scale,
-            scaleY: scale,
-            selectable: false,
-            evented: false,
-          });
+        fabricCanvas.add(img);
+        fabricCanvas.sendToBack(img);
+        fabricCanvas.renderAll();
 
-          fabricCanvas.add(img);
-          fabricCanvas.sendToBack(img);
-          fabricCanvas.renderAll();
+        // Store image reference for coordinate calculations (scaleX/scaleY riêng)
+        setImageRef({
+          width: imgWidth,
+          height: imgHeight,
+          scaleX: scaleX,
+          scaleY: scaleY,
+          scale: scaleX, // backward compat
+        });
 
-          // Store image reference for coordinate calculations
-          setImageRef({
-            width: imgWidth,
-            height: imgHeight,
-            scale: scale,
-          });
-
-          setIsReady(true);
-        } catch (error) {}
-      },
-      { crossOrigin: "anonymous" },
-    );
+        setIsReady(true);
+      } catch (error) {}
+    });
   }, [fabricCanvas, imageUrl, maxWidth, maxHeight]);
 
   // Zoom handlers
@@ -124,11 +122,28 @@ export const useCanvasInitialization = (
   useEffect(() => {
     if (!fabricCanvas) return;
 
+    const isEditableTarget = (target) => {
+      if (!target) return false;
+      const tagName = target.tagName?.toUpperCase?.();
+      if (
+        tagName === "INPUT" ||
+        tagName === "TEXTAREA" ||
+        tagName === "SELECT"
+      ) {
+        return true;
+      }
+      return Boolean(target.isContentEditable || target.closest?.("[contenteditable='true']"));
+    };
+
     const handleKeyDown = (e) => {
-      // Track when Space is pressed (don't enable panning yet)
-      if (e.code === "Space" && fabricCanvas.getZoom() > 1) {
+      // Track when Space is pressed (enable panning by holding + drag)
+      if (e.code === "Space") {
+        if (isEditableTarget(e.target)) return;
         setIsSpacePressed(true);
         e.preventDefault(); // Prevent page scroll
+        if (isMouseOverCanvas && !isPanning) {
+          fabricCanvas.defaultCursor = "grab";
+        }
       }
     };
 
@@ -139,6 +154,8 @@ export const useCanvasInitialization = (
         if (isPanning) {
           setIsPanning(false);
           fabricCanvas.selection = true;
+          fabricCanvas.defaultCursor = "default";
+        } else if (isMouseOverCanvas) {
           fabricCanvas.defaultCursor = "default";
         }
       }
@@ -184,6 +201,9 @@ export const useCanvasInitialization = (
 
     const handleMouseOut = () => {
       setIsMouseOverCanvas(false);
+      if (!isPanning) {
+        fabricCanvas.defaultCursor = "default";
+      }
     };
 
     window.addEventListener("keydown", handleKeyDown);
