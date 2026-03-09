@@ -158,4 +158,20 @@ public class AnnotationTaskController {
 
         return ResponseEntity.ok(ApiResponse.success("Task deleted successfully", null));
     }
+
+    @GetMapping
+    @Operation(summary = "Get all tasks (paginated)", description = "Get all annotation tasks with pagination")
+    public ResponseEntity<ApiResponse<PageResponse<TaskResponse>>> getAllTasksPaginated(
+            @Parameter(description = "Page number (0-indexed)") @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "Page size") @RequestParam(defaultValue = "20") int size,
+            @Parameter(description = "Sort by field") @RequestParam(defaultValue = "id") String sortBy,
+            @Parameter(description = "Sort direction (ASC/DESC)") @RequestParam(defaultValue = "DESC") String sortDir) {
+
+        Sort sort = sortDir.equalsIgnoreCase("DESC") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        PageResponse<TaskResponse> tasks = annotationTaskService.getAllTasks(pageable);
+
+        return ResponseEntity.ok(ApiResponse.success("All tasks retrieved successfully", tasks));
+    }
 }

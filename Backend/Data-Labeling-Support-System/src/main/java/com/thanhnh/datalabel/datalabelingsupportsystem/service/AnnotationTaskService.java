@@ -54,7 +54,8 @@ public class AnnotationTaskService {
         }
 
         // Initialize DataItems from files if not already created
-        // This is when we create DataItems for the first time (when annotation work starts)
+        // This is when we create DataItems for the first time (when annotation work
+        // starts)
         datasetService.initializeDataItemsFromFiles(request.getDatasetId());
 
         // Create task
@@ -124,7 +125,7 @@ public class AnnotationTaskService {
                 .orElseThrow(() -> new IllegalArgumentException("Dataset not found: " + datasetId));
 
         List<AnnotationTask> tasks = annotationTaskRepository.findByDatasetId(datasetId);
-        
+
         // Verify user has access to at least one project that uses this dataset
         if (!tasks.isEmpty()) {
             verifyProjectAccess(tasks.get(0).getProject().getId(), userId);
@@ -317,5 +318,34 @@ public class AnnotationTaskService {
                 .annotatedItems(annotatedItems)
                 .progress(Math.round(progress * 100.0) / 100.0)
                 .build();
+    }
+
+    /**
+     * Get all annotation tasks
+     */
+    @Transactional(readOnly = true)
+    public List<TaskResponse> getAllTasks() {
+        List<AnnotationTask> tasks = annotationTaskRepository.findAll();
+
+        return tasks.stream()
+                .map(this::mapToTaskResponse)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Get all annotation tasks (paginated version)
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<TaskResponse> getAllTasks(Pageable pageable) {
+        // Get all tasks first
+        List<TaskResponse> allTasks = getAllTasks();
+
+        // Manual pagination
+        int start = (int) pageable.getOffset();
+        int end = Math.min(start + pageable.getPageSize(), allTasks.size());
+
+        List<TaskResponse> pageContent = allTasks.subList(start, end);
+
+        return PageResponse.of(pageContent, pageable.getPageNumber(), pageable.getPageSize(), allTasks.size());
     }
 }

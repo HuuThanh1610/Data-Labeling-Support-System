@@ -115,4 +115,34 @@ public class AnnotationController {
 
                 return ResponseEntity.ok(ApiResponse.success("Annotation deleted successfully", null));
         }
+
+        @GetMapping("/submitted-tasks")
+        @Operation(summary = "Get annotations from submitted tasks", description = "Get all annotations from tasks with SUBMITTED status")
+        public ResponseEntity<ApiResponse<List<AnnotationResponse>>> getAnnotationsFromSubmittedTasks() {
+                List<AnnotationResponse> annotations = annotationService.getAnnotationsFromSubmittedTasks();
+
+                return ResponseEntity.ok(ApiResponse.success("Annotations retrieved successfully", annotations));
+        }
+
+        @GetMapping("/to-fix")
+        @Operation(summary = "Get annotations to fix", description = "Get all annotations that have been rejected or need fix for the current annotator")
+        public ResponseEntity<ApiResponse<List<AnnotationToFixResponse>>> getAnnotationsToFix(
+                        @AuthenticationPrincipal User currentUser) {
+                List<AnnotationToFixResponse> annotations = annotationService.getAnnotationsToFix(
+                                currentUser.getId());
+
+                return ResponseEntity.ok(ApiResponse.success("Annotations to fix retrieved successfully", annotations));
+        }
+
+        @GetMapping("/projects/{projectId}/to-fix")
+        @Operation(summary = "Get annotations to fix for a project", description = "Get annotations that have been rejected or need fix for the current annotator in a specific project")
+        public ResponseEntity<ApiResponse<List<AnnotationToFixResponse>>> getAnnotationsToFixByProject(
+                        @PathVariable Long projectId,
+                        @AuthenticationPrincipal User currentUser) {
+                List<AnnotationToFixResponse> annotations = annotationService.getAnnotationsToFixByProject(
+                                currentUser.getId(), projectId);
+
+                return ResponseEntity
+                                .ok(ApiResponse.success("Annotations to fix retrieved successfully", annotations));
+        }
 }
