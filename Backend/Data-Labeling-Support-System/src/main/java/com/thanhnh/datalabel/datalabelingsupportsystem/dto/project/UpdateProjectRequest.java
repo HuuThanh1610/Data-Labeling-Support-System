@@ -34,6 +34,10 @@ public class UpdateProjectRequest {
     // Nếu null thì không cập nhật datasets
     private List<Long> datasetIds;
     
+    // Danh sách label schema IDs - nếu có thì sẽ cập nhật lại label schemas cho project
+    // Nếu null thì không cập nhật label schemas
+    private List<Long> labelSchemaIds;
+    
     // Danh sách labels cần cập nhật (bao gồm tạo mới và chỉnh sửa)
     // Nếu null thì không cập nhật labels
     private List<UpdateLabelRequest> labels;

@@ -214,19 +214,86 @@ public class ProjectService {
                 List<LabelSchema> labelSchemas = labelSchemaRepository.findByProjectIdAndIsActiveTrue(project.getId());
                 
                 if (!labelSchemas.isEmpty()) {
-                    // Use the first active label schema (or you can modify logic to handle multiple schemas)
-                    LabelSchema labelSchema = labelSchemas.get(0);
-                    
-                    for (Long datasetId : newlyAddedDatasetIds) {
-                        // Check if task already exists
-                        Optional<AnnotationTask> existingTask = annotationTaskRepository
-                                .findByProjectIdAndDatasetIdAndLabelSchemaId(
-                                        project.getId(), datasetId, labelSchema.getId());
-                        
-                        if (existingTask.isEmpty()) {
-                            createAnnotationTaskForUpdate(project.getId(), datasetId, labelSchema.getId(), request.getEndDate());
+                    // Create tasks for ALL active label schemas (not just the first one)
+                    for (LabelSchema labelSchema : labelSchemas) {
+                        for (Long datasetId : newlyAddedDatasetIds) {
+                            // Check if task already exists
+                            Optional<AnnotationTask> existingTask = annotationTaskRepository
+                                    .findByProjectIdAndDatasetIdAndLabelSchemaId(
+                                            project.getId(), datasetId, labelSchema.getId());
+                            
+                            if (existingTask.isEmpty()) {
+                                createAnnotationTaskForUpdate(project.getId(), datasetId, labelSchema.getId(), request.getEndDate());
+                            }
                         }
                     }
+                    log.info("Auto-created tasks for {} newly added dataset(s) with {} label schema(s) in project {}",
+                            newlyAddedDatasetIds.size(), labelSchemas.size(), project.getId());
+                } else {
+                    log.warn("Cannot auto-create tasks for newly added datasets in project {}: No active label schema found. " +
+                            "Please create a label schema first.", project.getId());
+                }
+            }
+        }
+        
+        // Cập nhật label schemas nếu có
+        if (request.getLabelSchemaIds() != null) {
+            // Get existing label schema IDs before update
+            List<Long> existingLabelSchemaIds = labelSchemaRepository.findByProjectId(project.getId())
+                    .stream()
+                    .map(LabelSchema::getId)
+                    .collect(Collectors.toList());
+            
+            // Deactivate label schemas not in the new list
+            for (Long existingSchemaId : existingLabelSchemaIds) {
+                if (!request.getLabelSchemaIds().contains(existingSchemaId)) {
+                    LabelSchema schema = labelSchemaRepository.findById(existingSchemaId).orElse(null);
+                    if (schema != null) {
+                        schema.setIsActive(false);
+                        labelSchemaRepository.save(schema);
+                    }
+                }
+            }
+            
+            // Identify newly added label schemas
+            List<Long> newlyAddedLabelSchemaIds = new ArrayList<>();
+            for (Long schemaId : request.getLabelSchemaIds()) {
+                if (!existingLabelSchemaIds.contains(schemaId)) {
+                    newlyAddedLabelSchemaIds.add(schemaId);
+                    
+                    // Activate the schema if it was previously deactivated
+                    LabelSchema schema = labelSchemaRepository.findById(schemaId).orElse(null);
+                    if (schema != null) {
+                        schema.setIsActive(true);
+                        labelSchemaRepository.save(schema);
+                    }
+                }
+            }
+            
+            // Auto-create annotation tasks for newly added label schemas
+            if (!newlyAddedLabelSchemaIds.isEmpty()) {
+                // Get all datasets in the project
+                List<Dataset> datasets = project.getDatasets().stream().toList();
+                
+                if (!datasets.isEmpty()) {
+                    // Create tasks for ALL datasets with newly added label schemas
+                    for (Long labelSchemaId : newlyAddedLabelSchemaIds) {
+                        for (Dataset dataset : datasets) {
+                            // Check if task already exists
+                            Optional<AnnotationTask> existingTask = annotationTaskRepository
+                                    .findByProjectIdAndDatasetIdAndLabelSchemaId(
+                                            project.getId(), dataset.getId(), labelSchemaId);
+                            
+                            if (existingTask.isEmpty()) {
+                                createAnnotationTaskForUpdate(project.getId(), dataset.getId(), labelSchemaId, request.getEndDate());
+                            }
+                        }
+                    }
+                    log.info("Auto-created tasks for {} newly added label schema(s) with {} dataset(s) in project {}",
+                            newlyAddedLabelSchemaIds.size(), datasets.size(), project.getId());
+                } else {
+                    log.warn("Cannot auto-create tasks for newly added label schemas in project {}: No dataset found. " +
+                            "Please add datasets first.", project.getId());
                 }
             }
         }

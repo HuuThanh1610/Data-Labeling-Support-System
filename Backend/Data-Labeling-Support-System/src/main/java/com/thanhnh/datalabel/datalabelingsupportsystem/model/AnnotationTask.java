@@ -9,7 +9,14 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "annotation_tasks")
+@Table(name = "annotation_tasks",
+    uniqueConstraints = {
+        @UniqueConstraint(
+            name = "uk_task_project_dataset_schema",
+            columnNames = {"project_id", "dataset_id", "label_schema_id"}
+        )
+    }
+)
 @Getter
 @Setter
 @NoArgsConstructor
