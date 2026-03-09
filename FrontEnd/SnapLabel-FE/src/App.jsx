@@ -15,7 +15,6 @@ import AnnotatorTaskHistoryPage from "./pages/AnnotatorPage/AnnotatorTasks/Annot
 import UnifiedAnnotationPage from "./pages/AnnotatorPage/UnifiedAnnotation/UnifiedAnnotationPage.jsx";
 import GuidelinesPage from "./pages/AnnotatorPage/GuidelinesPage.jsx";
 import LayoutReviewer from "./layout/LayoutReviewer.jsx";
-import ReviewerDashboardPage from "./pages/ReviewerPage/ReviewerDashboardPage.jsx";
 import ReviewerQueuePage from "./pages/ReviewerPage/ReviewerQueue/ReviewerQueuePage.jsx";
 import ReviewDetailPage from "./pages/ReviewerPage/ReviewDetail/ReviewDetailPage.jsx";
 import ReviewerGuidelinesPage from "./pages/ReviewerPage/ReviewerGuidelinesPage.jsx";
@@ -94,7 +93,10 @@ function App() {
               path="/annotator/annotation/:taskId"
               element={<UnifiedAnnotationPage />}
             />
-            <Route path="/annotator/guidelines" element={<GuidelinesPage />} />
+            <Route
+              path="/annotator/guidelines"
+              element={<Navigate to="/annotator/tasks" replace />}
+            />
             <Route
               path="/annotator/guidelines/:projectId"
               element={<GuidelinesPage />}
@@ -109,18 +111,22 @@ function App() {
               </ProtectedRoute>
             }
           >
-            <Route
-              path="/reviewer/dashboard"
-              element={<ReviewerDashboardPage />}
-            />
             <Route path="/reviewer/queue" element={<ReviewerQueuePage />} />
             <Route
               path="/reviewer/review/:taskId"
               element={<ReviewDetailPage />}
             />
             <Route
-              path="/reviewer/guidelines"
+              path="/reviewer/guidelines/:projectId"
               element={<ReviewerGuidelinesPage />}
+            />
+            <Route
+              path="/reviewer/guidelines"
+              element={<Navigate to="/reviewer/queue" replace />}
+            />
+            <Route
+              path="/reviewer/dashboard"
+              element={<Navigate to="/reviewer/queue" replace />}
             />
           </Route>
         </Routes>

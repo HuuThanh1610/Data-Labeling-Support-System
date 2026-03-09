@@ -180,6 +180,7 @@ function ReviewDetailPage() {
     labelSchemaName: location.state?.labelSchemaName || "",
     projectName: location.state?.projectName || "",
     datasetName: location.state?.datasetName || "",
+    taskStatus: location.state?.taskStatus || null,
   });
 
   const { byId: labelById, byName: labelByName } = useMemo(
@@ -198,6 +199,10 @@ function ReviewDetailPage() {
   const activeDatasetId = taskMeta.datasetId || projectDetail.datasets?.[0]?.id || null;
   const displayProjectName =
     taskMeta.projectName || projectDetail.project?.name || `Task #${taskId}`;
+  const normalizedTaskStatus = String(taskMeta.taskStatus || "").toUpperCase();
+  const isReadOnlyReview =
+    location.state?.readOnly === true ||
+    (normalizedTaskStatus !== "" && normalizedTaskStatus !== "SUBMITTED");
 
   useEffect(() => {
     let isMounted = true;
@@ -218,6 +223,7 @@ function ReviewDetailPage() {
           labelSchemaName: prev.labelSchemaName || task.labelSchemaName || "",
           projectName: prev.projectName || task.projectName || "",
           datasetName: prev.datasetName || task.datasetName || "",
+          taskStatus: prev.taskStatus || task.status || null,
         }));
       } catch (error) {
         if (!isMounted) return;
@@ -367,11 +373,13 @@ function ReviewDetailPage() {
   }, [currentIndex, currentItem?.id]); // eslint-disable-line
 
   const handleDecision = (decision) => {
+    if (isReadOnlyReview) return;
     if (!currentItem) return;
     dispatch(setItemDecision({ taskId, itemId: currentItem.id, decision }));
   };
 
   const handleReasonSelect = (reason) => {
+    if (isReadOnlyReview) return;
     setSelectedReason(reason);
     setComment("");
     if (currentItem) {
@@ -386,6 +394,7 @@ function ReviewDetailPage() {
   };
 
   const handleCommentChange = (val) => {
+    if (isReadOnlyReview) return;
     setComment(val);
     if (currentItem) {
       dispatch(setItemComment({ taskId, itemId: currentItem.id, comment: val }));
@@ -397,6 +406,7 @@ function ReviewDetailPage() {
   };
 
   const handleSubmitAll = () => {
+    if (isReadOnlyReview) return;
     const vals = Object.values(decisions);
     const approved = vals.filter((d) => d.decision === "approve").length;
     const rejected = vals.filter((d) => d.decision === "reject").length;
@@ -470,6 +480,9 @@ function ReviewDetailPage() {
             <span className="text-rose-600"> {rejectedCount} rejected</span> -
             <span className="text-amber-600"> {items.length - reviewedCount} not reviewed</span>
           </p>
+          <p className="text-xs text-slate-500 mt-1">
+            Mode: {isReadOnlyReview ? "View only" : "Review"}
+          </p>
           <p className="text-xs text-slate-400 mt-1">
             Dataset: {taskMeta.datasetName || projectDetail.datasets?.[0]?.name || "N/A"} - Guidelines: {projectDetail.guidelines?.length || 0}
           </p>
@@ -525,6 +538,7 @@ function ReviewDetailPage() {
             onDecision={handleDecision}
             onReasonSelect={handleReasonSelect}
             onCommentChange={handleCommentChange}
+            readOnly={isReadOnlyReview}
           />
 
           <ReviewNavigation
@@ -536,6 +550,7 @@ function ReviewDetailPage() {
             rejectedCount={rejectedCount}
             onNavigate={handleNavigate}
             onSubmit={handleSubmitAll}
+            readOnly={isReadOnlyReview}
           />
         </div>
       </div>

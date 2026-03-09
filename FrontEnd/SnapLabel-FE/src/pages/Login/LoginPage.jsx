@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import {
@@ -25,7 +25,7 @@ const LoginPage = () => {
     }
   }, [dispatch, token]);
 
-  // Redirect nếu đã login
+  // Redirect n?u d� login
   useEffect(() => {
     if (token && user) {
       const userRole = user.role || user.roleName;
@@ -34,7 +34,7 @@ const LoginPage = () => {
       } else if (userRole === "MANAGER") {
         navigate("/manager/dashboard", { replace: true });
       } else if (userRole === "REVIEWER") {
-        navigate("/reviewer/dashboard", { replace: true });
+        navigate("/reviewer/queue", { replace: true });
       } else if (userRole === "ANNOTATOR") {
         navigate("/annotator/tasks", { replace: true });
       }
@@ -52,7 +52,7 @@ const LoginPage = () => {
       loginRequest({
         username: form.username.trim(),
         password: form.password,
-        navigate, // Truyền navigate vào saga
+        navigate, // Truy?n navigate v�o saga
       }),
     );
   };

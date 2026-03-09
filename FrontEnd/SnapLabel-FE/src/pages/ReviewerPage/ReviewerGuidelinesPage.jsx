@@ -1,118 +1,91 @@
-import React from "react";
-
-const guidelines = [
-  {
-    id: 1,
-    title: "General Review Rules",
-    version: "1.0",
-    lastUpdated: "2026-02-20",
-    content: `# General Review Rules
-
-## Objective
-Ensure annotation quality before data is used for model training.
-
-## Core Principles
-1. **Objectivity**: Evaluate based on guidelines, not personal preference.
-2. **Consistency**: Apply the same standards to all annotations.
-3. **Clarity**: If rejecting, provide specific feedback for annotators.
-
-## When to Approve
-- Labels match the project guideline.
-- Bounding boxes correctly cover the target object.
-- Accuracy meets quality requirements.
-- Important objects are not missed.
-
-## When to Reject
-- Labels are incorrect or unsuitable.
-- Bounding boxes are significantly misaligned or mis-sized.
-- Important annotation is missing.
-- Annotation is placed on the wrong region.
-
-## Notes
-- Review the full image before making a decision.
-- For difficult cases, prefer reject with clear explanation.
-- Avoid subjective rejection reasons.`,
-  },
-  {
-    id: 2,
-    title: "Bounding Box Review Standards",
-    version: "1.1",
-    lastUpdated: "2026-02-24",
-    content: `# Bounding Box Review Standards
-
-## Required Precision
-- The box must cover the full object, including partially occluded regions.
-- Maximum allowed padding: 10px per side.
-- Do not accept boxes that cut off major object parts.
-
-## Common Errors
-
-### Critical Errors (Reject)
-- Box does not cover the primary object.
-- Completely wrong label.
-- Missing important object (> 50px in image).
-
-### Minor Errors (May Approve)
-- Slightly oversized box (10-20px margin).
-- Missing tiny object (< 20px).
-
-## Special Cases
-- Object >80% occluded: may be skipped.
-- Multiple same-type objects: all should be annotated.
-- Object on image edge: edge-clipped boxes are acceptable.`,
-  },
-  {
-    id: 3,
-    title: "Classification Review Standards",
-    version: "1.0",
-    lastUpdated: "2026-02-22",
-    content: `# Classification Review Standards
-
-## Principles
-- Label must reflect the main content of the image.
-- Multi-label is valid only if all selected labels are appropriate.
-
-## Accuracy Checklist
-1. Confirm labels are accurate and complete.
-2. For multi-object images, ensure all important objects are labeled.
-3. Avoid using "Other" when a more specific label is possible.
-
-## Examples
-- Image with both dog and cat: should include both labels.
-- Unclear blurry image: "Unclear" can be acceptable.
-- Secondary objects: labeling only primary object may be enough depending on guideline.`,
-  },
-];
+import React, { useEffect } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import {
+  clearProjectGuidelines,
+  fetchProjectGuidelinesRequest,
+} from "../../feature/project/projectSlice";
 
 function ReviewerGuidelinesPage() {
+  const { projectId } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const dispatch = useDispatch();
+  const projectGuidelines = useSelector((state) => state.project.projectGuidelines);
+
+  const isCurrentProject =
+    projectId && String(projectGuidelines.projectId) === String(projectId);
+  const guidelines = isCurrentProject ? projectGuidelines.items || [] : [];
+  const loading = projectGuidelines.loading && isCurrentProject;
+  const error = isCurrentProject ? projectGuidelines.error : null;
+
+  const projectName =
+    location.state?.projectName || `Project #${projectId || "N/A"}`;
+
+  useEffect(() => {
+    if (!projectId) return;
+    dispatch(fetchProjectGuidelinesRequest({ projectId }));
+    return () => {
+      dispatch(clearProjectGuidelines());
+    };
+  }, [dispatch, projectId]);
+
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-100">
-        <h1 className="text-2xl font-bold text-slate-800 mb-1">Guidelines</h1>
-        <p className="text-slate-500 text-sm">
-          Review standards for annotation tasks. Please read carefully before
-          starting.
-        </p>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-800">Guidelines</h1>
+            <p className="text-slate-500 text-sm mt-1">{projectName}</p>
+          </div>
+          <button
+            onClick={() => navigate("/reviewer/queue")}
+            className="px-3 py-2 text-sm rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
+          >
+            Back to queue
+          </button>
+        </div>
       </div>
 
-      {guidelines.map((g) => (
-        <div
-          key={g.id}
-          className="bg-white rounded-xl shadow-sm border border-slate-100"
-        >
-          <div className="p-6 border-b border-slate-100 flex items-start justify-between">
-            <h2 className="text-lg font-semibold text-slate-800">{g.title}</h2>
-            <span className="text-xs text-slate-400 whitespace-nowrap ml-4 mt-1">
-              v{g.version} - {g.lastUpdated}
-            </span>
-          </div>
-          <div className="p-6">
-            <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-slate-700">
-              {g.content}
-            </pre>
-          </div>
+      {loading && (
+        <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-100">
+          <p className="text-slate-500 text-sm">Loading guidelines...</p>
         </div>
-      ))}
+      )}
+
+      {!loading && error && (
+        <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-100">
+          <p className="text-rose-500 text-sm">{error}</p>
+        </div>
+      )}
+
+      {!loading && !error && guidelines.length === 0 && (
+        <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-100">
+          <p className="text-slate-500 text-sm">
+            No guidelines found for this project.
+          </p>
+        </div>
+      )}
+
+      {!loading &&
+        !error &&
+        guidelines.map((guideline) => (
+          <div
+            key={guideline.id}
+            className="bg-white rounded-xl shadow-sm border border-slate-100"
+          >
+            <div className="p-6 border-b border-slate-100">
+              <h2 className="text-lg font-semibold text-slate-800">
+                {guideline.title || "Untitled guideline"}
+              </h2>
+            </div>
+            <div className="p-6">
+              <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-slate-700">
+                {guideline.contentMarkdown || guideline.content || ""}
+              </pre>
+            </div>
+          </div>
+        ))}
     </div>
   );
 }

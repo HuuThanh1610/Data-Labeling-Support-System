@@ -2,23 +2,14 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchReviewerTasksRequest } from "../../../feature/reviewer/reviewerSlice";
 import QueueHeader from "./components/QueueHeader";
-import QueueStats from "./components/QueueStats";
 import QueueSearch from "./components/QueueSearch";
 import QueueTaskCard from "./components/QueueTaskCard";
 
-const mapStatus = (apiStatus) => {
-  switch (apiStatus?.toUpperCase()) {
-    case "APPROVED":
-    case "REJECTED":
-    case "ARCHIVED":
-      return "done";
-    case "IN_PROGRESS":
-      return "in_review";
-    case "ASSIGNED":
-    case "SUBMITTED":
-    default:
-      return "pending";
-  }
+const normalizeReviewStatus = (apiStatus) => {
+  const status = String(apiStatus || "").toUpperCase();
+  if (status === "APPROVED") return "approved";
+  if (status === "REJECTED") return "rejected";
+  return "submitted";
 };
 
 const mapAnnotationType = (labelSchemaName = "") => {
@@ -46,7 +37,8 @@ const mapTaskToQueueTask = (task) => ({
   submittedAt: formatDate(task.dueDate),
   itemsCount: task.totalDataItems ?? 0,
   annotationType: mapAnnotationType(task.labelSchemaName),
-  status: mapStatus(task.status),
+  status: normalizeReviewStatus(task.status),
+  rawStatus: String(task.status || "").toUpperCase(),
   approvedCount: task.annotatedItems ?? 0,
   rejectedCount: 0,
 });
@@ -70,6 +62,15 @@ function ReviewerQueuePage() {
     () => (reviewerTasks || []).map(mapTaskToQueueTask),
     [reviewerTasks],
   );
+  const headerStats = useMemo(
+    () => ({
+      total: tasks.length,
+      submitted: tasks.filter((task) => task.status === "submitted").length,
+      approved: tasks.filter((task) => task.status === "approved").length,
+      rejected: tasks.filter((task) => task.status === "rejected").length,
+    }),
+    [tasks],
+  );
 
   const filtered = tasks.filter((task) => {
     const matchStatus = filterStatus === "all" || task.status === filterStatus;
@@ -80,13 +81,6 @@ function ReviewerQueuePage() {
       task.annotatorName.toLowerCase().includes(query);
     return matchStatus && matchSearch;
   });
-
-  const counts = {
-    all: tasks.length,
-    pending: tasks.filter((task) => task.status === "pending").length,
-    in_review: tasks.filter((task) => task.status === "in_review").length,
-    done: tasks.filter((task) => task.status === "done").length,
-  };
 
   if (reviewerTasksLoading)
     return (
@@ -104,13 +98,13 @@ function ReviewerQueuePage() {
 
   return (
     <div className="space-y-6">
-      <QueueHeader />
-      <QueueStats
-        counts={counts}
-        filterStatus={filterStatus}
-        onFilterChange={setFilterStatus}
+      <QueueHeader stats={headerStats} />
+      <QueueSearch
+        search={search}
+        onSearch={setSearch}
+        statusFilter={filterStatus}
+        onStatusFilterChange={setFilterStatus}
       />
-      <QueueSearch search={search} onSearch={setSearch} />
 
       <div className="space-y-3">
         {filtered.length === 0 && (

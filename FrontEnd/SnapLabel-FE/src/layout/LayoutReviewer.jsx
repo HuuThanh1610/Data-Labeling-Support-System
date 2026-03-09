@@ -4,9 +4,7 @@ import { useDispatch } from "react-redux";
 import { logoutRequest } from "../feature/auth/authSlice";
 
 const navItems = [
-  { to: "/reviewer/dashboard", label: "Dashboard" },
   { to: "/reviewer/queue", label: "Review Queue" },
-  { to: "/reviewer/guidelines", label: "Guidelines" },
 ];
 
 function LayoutReviewer() {

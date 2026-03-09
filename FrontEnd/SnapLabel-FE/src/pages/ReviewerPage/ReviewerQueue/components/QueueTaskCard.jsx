@@ -2,9 +2,9 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 
 const STATUS_LABEL = {
-  pending: { text: "Pending review", cls: "bg-amber-100 text-amber-700" },
-  in_review: { text: "In review", cls: "bg-blue-100 text-blue-700" },
-  done: { text: "Completed", cls: "bg-emerald-100 text-emerald-700" },
+  submitted: { text: "Need review", cls: "bg-amber-100 text-amber-700" },
+  approved: { text: "Approved", cls: "bg-emerald-100 text-emerald-700" },
+  rejected: { text: "Rejected", cls: "bg-rose-100 text-rose-700" },
 };
 
 const TYPE_LABEL = {
@@ -30,7 +30,16 @@ function QueueTaskCard({ task }) {
         labelSchemaName: task.labelSchemaName,
         projectName: task.projectName,
         datasetName: task.datasetName,
+        taskStatus: task.rawStatus,
+        readOnly: task.rawStatus !== "SUBMITTED",
       },
+    });
+  };
+
+  const openGuideline = () => {
+    if (!task.projectId) return;
+    navigate(`/reviewer/guidelines/${task.projectId}`, {
+      state: { projectName: task.projectName },
     });
   };
 
@@ -69,7 +78,7 @@ function QueueTaskCard({ task }) {
             </span>
           </div>
 
-          {task.status !== "pending" && (
+          {task.status !== "submitted" && (
             <div className="flex gap-4 mt-2 text-xs text-slate-500">
               <span className="text-emerald-600 font-medium">
                 {task.approvedCount} approved
@@ -79,33 +88,39 @@ function QueueTaskCard({ task }) {
               </span>
             </div>
           )}
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            {task.status === "submitted" && (
+              <button
+                onClick={openReviewDetail}
+                className="px-4 py-2 bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium rounded-lg transition-colors"
+              >
+                Start review
+              </button>
+            )}
+            {(task.status === "approved" || task.status === "rejected") && (
+              <button
+                onClick={openReviewDetail}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-medium rounded-lg transition-colors"
+              >
+                View detail
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="flex flex-col gap-2 shrink-0">
-          {task.status === "pending" && (
-            <button
-              onClick={openReviewDetail}
-              className="px-4 py-2 bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium rounded-lg transition-colors"
-            >
-              Start review
-            </button>
-          )}
-          {task.status === "in_review" && (
-            <button
-              onClick={openReviewDetail}
-              className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium rounded-lg transition-colors"
-            >
-              Continue review
-            </button>
-          )}
-          {task.status === "done" && (
-            <button
-              onClick={openReviewDetail}
-              className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-medium rounded-lg transition-colors"
-            >
-              View again
-            </button>
-          )}
+        <div className="shrink-0">
+          <button
+            onClick={openGuideline}
+            disabled={!task.projectId}
+            className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
+              task.projectId
+                ? "bg-slate-100 hover:bg-slate-200 text-slate-700"
+                : "bg-slate-100 text-slate-400 cursor-not-allowed"
+            }`}
+          >
+            View guideline
+          </button>
         </div>
       </div>
     </div>
