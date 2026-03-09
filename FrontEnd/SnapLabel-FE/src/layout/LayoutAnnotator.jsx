@@ -3,7 +3,10 @@ import { NavLink, Outlet } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { logoutRequest } from "../feature/auth/authSlice";
 
-const navItems = [{ to: "/annotator/tasks", label: "My Tasks" }];
+const navItems = [
+  { to: "/annotator/tasks", label: "My Tasks", end: true },
+  { to: "/annotator/tasks/history", label: "Task History", end: true },
+];
 
 function LayoutAnnotator() {
   const dispatch = useDispatch();
@@ -25,6 +28,7 @@ function LayoutAnnotator() {
               <NavLink
                 key={item.to}
                 to={item.to}
+                end={item.end}
                 className={({ isActive }) =>
                   `px-3 py-2 rounded-lg font-medium transition ${
                     isActive

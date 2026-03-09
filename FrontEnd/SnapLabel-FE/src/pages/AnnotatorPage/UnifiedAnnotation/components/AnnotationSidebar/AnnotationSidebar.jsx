@@ -14,7 +14,7 @@ const TYPE_LABELS = {
     desc: "Assign labels to the whole image",
   },
   bounding_box: {
-    label: "Object detection",
+    label: "Bounding box",
     desc: "Draw boxes around objects in the image",
   },
 };
@@ -30,22 +30,34 @@ function AnnotationSidebar({
   selectedBoxId,
   onTypeChange,
   onLabelSelect,
+  onBoxSelect,
   onDeleteBox,
   onBoxesChange,
-  onBoxLabelAssign,
   readOnly,
 }) {
+  const classificationSchemas = labelSchema.filter(
+    (schema) => schema.type === "classification",
+  );
+  const visibleClassificationSchemas =
+    classificationSchemas.length > 0 ? classificationSchemas : labelSchema;
+  const resolvedType = annotationType || schemaAnnotationType || "";
+  const currentTypeLabel = TYPE_LABELS[resolvedType]?.label || "Not selected";
+  const currentTypeDesc = TYPE_LABELS[resolvedType]?.desc || "";
+
   return (
     <div className="w-80 bg-white border-l border-gray-200 flex flex-col">
       {/* Type picker - ẩn nếu schema đã xác định type */}
       {schemaAnnotationType ? (
         <div className="border-b border-gray-200 p-4">
-          <h3 className="text-lg font-medium text-gray-900">
-            {TYPE_LABELS[schemaAnnotationType]?.label}
+          <h3 className="text-sm font-medium text-gray-700">
+            Current annotation type
           </h3>
-          <p className="text-sm text-gray-500 mt-1">
-            {TYPE_LABELS[schemaAnnotationType]?.desc}
+          <p className="text-lg font-medium text-gray-900 mt-1">
+            {currentTypeLabel}
           </p>
+          {currentTypeDesc && (
+            <p className="text-sm text-gray-500 mt-1">{currentTypeDesc}</p>
+          )}
         </div>
       ) : (
         <div className="border-b border-gray-200 p-4">
@@ -87,6 +99,11 @@ function AnnotationSidebar({
               </label>
             ))}
           </div>
+          {annotationType && (
+            <p className="text-xs text-gray-500 mt-3">
+              Current annotation type: {currentTypeLabel}
+            </p>
+          )}
         </div>
       )}
 
@@ -97,7 +114,7 @@ function AnnotationSidebar({
             Choose labels
           </h3>
           <div className="space-y-6">
-            {labelSchema.map((schema) => (
+            {visibleClassificationSchemas.map((schema) => (
               <div key={schema.id}>
                 <h4 className="font-medium text-gray-700 mb-2">
                   {schema.name}
@@ -143,11 +160,13 @@ function AnnotationSidebar({
       {annotationType === "bounding_box" && (
         <div className="flex-1 p-4 overflow-auto">
           <h3 className="text-lg font-medium text-gray-900 mb-4">
-            Object detection
+            Annotation details
           </h3>
           <BoundingBoxPanel
             currentItem={currentItem}
             boundingBoxes={boundingBoxes}
+            selectedBoxId={selectedBoxId}
+            onSelectBox={onBoxSelect}
             onDeleteBox={onDeleteBox}
             onBoxesChange={onBoxesChange}
             labelSchema={labelSchema}
@@ -155,11 +174,6 @@ function AnnotationSidebar({
           />
           <div className="mt-6">
             <h4 className="font-medium text-gray-700 mb-2">Available labels</h4>
-            {!selectedBoxId && (
-              <p className="text-xs text-gray-400 mb-2">
-                Select a box to assign a label
-              </p>
-            )}
             <div className="space-y-2">
               {labelSchema.map((schema) => (
                 <div key={schema.id}>
@@ -167,44 +181,14 @@ function AnnotationSidebar({
                     {schema.name}
                   </h5>
                   <div className="flex flex-wrap gap-1">
-                    {schema.labels.map((label) => {
-                      const assignedBox = selectedBoxId
-                        ? boundingBoxes.find((b) => b.id === selectedBoxId)
-                        : null;
-                      const isAssigned = assignedBox?.labelId === label.id;
-                      return (
-                        <button
-                          key={label.id}
-                          disabled={!selectedBoxId || readOnly}
-                          onClick={() =>
-                            !readOnly &&
-                            selectedBoxId &&
-                            onBoxLabelAssign(selectedBoxId, label.id)
-                          }
-                          className={`px-2 py-1 text-xs rounded-full border transition-colors ${
-                            isAssigned
-                              ? "text-white border-transparent"
-                              : selectedBoxId && !readOnly
-                                ? "border-gray-300 text-gray-700 bg-white hover:border-gray-500 cursor-pointer"
-                                : "border-gray-200 text-gray-400 bg-gray-50 cursor-not-allowed"
-                          }`}
-                          style={
-                            isAssigned
-                              ? {
-                                  backgroundColor: label.color,
-                                  borderColor: label.color,
-                                }
-                              : {}
-                          }
-                        >
-                          <span
-                            className="inline-block w-2 h-2 rounded-full mr-1"
-                            style={{ backgroundColor: label.color }}
-                          />
-                          {label.name}
-                        </button>
-                      );
-                    })}
+                    {schema.labels.map((label) => (
+                      <span
+                        key={label.id}
+                        className="px-2 py-1 text-xs rounded-full border border-gray-200 text-gray-700 bg-gray-50"
+                      >
+                        {label.name}
+                      </span>
+                    ))}
                   </div>
                 </div>
               ))}

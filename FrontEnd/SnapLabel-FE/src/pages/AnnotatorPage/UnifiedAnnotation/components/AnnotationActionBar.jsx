@@ -12,6 +12,7 @@ function AnnotationActionBar({
   onClear,
   onSubmit,
   readOnly,
+  submitting = false,
 }) {
   return (
     <div className="border-t border-gray-200 px-6 py-4">
@@ -19,11 +20,7 @@ function AnnotationActionBar({
         <span className="text-sm text-gray-600">
           Image {currentIndex + 1} / {totalCount}
         </span>
-        {readOnly ? (
-          <span className="px-4 py-2 bg-emerald-50 text-emerald-700 rounded-lg text-sm font-medium border border-emerald-200">
-            ✓ Approved — Read Only
-          </span>
-        ) : (
+        {!readOnly && (
           <div className="flex space-x-3">
             {annotationType === "classification" && (
               <button
@@ -35,7 +32,7 @@ function AnnotationActionBar({
             )}
             <button
               onClick={onSubmit}
-              disabled={!isAllDone}
+              disabled={!isAllDone || submitting}
               className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed"
               title={
                 !isAllDone
@@ -43,7 +40,7 @@ function AnnotationActionBar({
                   : "Submit all"
               }
             >
-              Submit
+              {submitting ? "Submitting..." : "Submit"}
             </button>
           </div>
         )}

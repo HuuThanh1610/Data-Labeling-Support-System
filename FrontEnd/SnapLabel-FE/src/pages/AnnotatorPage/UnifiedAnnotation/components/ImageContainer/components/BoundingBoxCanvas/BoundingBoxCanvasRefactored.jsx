@@ -17,12 +17,12 @@ const BoundingBoxCanvas = ({
   imageUrl,
   boundingBoxes = [],
   currentItemId,
-  selectedBoxId,
+  selectedBoxId = null,
   onBoxesChange = () => {},
   onBoxSelect = () => {},
   labelSchema = [],
+  readOnly = false,
   isDrawing = false,
-  onDrawingChange = () => {},
   containerWidth = 800,
   containerHeight = 600,
 }) => {
@@ -105,6 +105,58 @@ const BoundingBoxCanvas = ({
     [imageRef, currentItemId, boundingBoxes, onBoxesChange, onBoxSelect],
   );
 
+  const updateBoxFromCanvasObject = useCallback(
+    (activeObject) => {
+      if (!activeObject?.boundingBoxId || !imageRef) return;
+
+      const {
+        width: imgWidth,
+        height: imgHeight,
+        scaleX: sX,
+        scaleY: sY,
+        scale,
+      } = imageRef;
+      const scaleX = sX ?? scale ?? 1;
+      const scaleY = sY ?? scale ?? 1;
+
+      const canvasLeft = Number(activeObject.left ?? 0);
+      const canvasTop = Number(activeObject.top ?? 0);
+      const canvasWidth =
+        Number(activeObject.width ?? 0) * Number(activeObject.scaleX ?? 1);
+      const canvasHeight =
+        Number(activeObject.height ?? 0) * Number(activeObject.scaleY ?? 1);
+
+      const pixelCoords = {
+        x: canvasLeft / scaleX,
+        y: canvasTop / scaleY,
+        width: canvasWidth / scaleX,
+        height: canvasHeight / scaleY,
+      };
+
+      const boundedCoords = {
+        x: Math.max(0, Math.min(imgWidth - pixelCoords.width, pixelCoords.x)),
+        y: Math.max(0, Math.min(imgHeight - pixelCoords.height, pixelCoords.y)),
+        width: Math.max(
+          1,
+          Math.min(imgWidth - Math.max(0, pixelCoords.x), pixelCoords.width),
+        ),
+        height: Math.max(
+          1,
+          Math.min(imgHeight - Math.max(0, pixelCoords.y), pixelCoords.height),
+        ),
+      };
+
+      onBoxesChange(
+        (boundingBoxes || []).map((box) =>
+          String(box.id) === String(activeObject.boundingBoxId)
+            ? { ...box, ...boundedCoords }
+            : box,
+        ),
+      );
+    },
+    [imageRef, onBoxesChange, boundingBoxes],
+  );
+
   // Drawing hooks - pass fabricCanvas directly, not as ref object
   const {
     drawingPoints,
@@ -122,6 +174,8 @@ const BoundingBoxCanvas = ({
     currentItemId,
     labelSchema,
     isDrawing,
+    readOnly,
+    selectedBoxId,
   );
 
   // Setup canvas event listeners
@@ -130,15 +184,22 @@ const BoundingBoxCanvas = ({
 
     // Mouse events
     const handleMouseDown = (options) => {
+      if (!isDrawing) return;
       // Don't draw when panning, using middle button, or Space is pressed
       if (isPanning || isSpacePressed || options.e.button === 1) return;
+      if (!options.target?.boundingBoxId && selectedBoxId !== null) {
+        onBoxSelect(null);
+      }
+      if (options.target?.boundingBoxId) return;
 
       const pointer = fabricCanvas.getPointer(options.e);
       addDrawingPoint(pointer);
     };
 
     const handleMouseMove = (options) => {
+      if (!isDrawing) return;
       if (isPanning || isSpacePressed) return;
+      if (options.target?.boundingBoxId) return;
       const pointer = fabricCanvas.getPointer(options.e);
       updatePreviewLine(pointer);
     };
@@ -158,13 +219,39 @@ const BoundingBoxCanvas = ({
         onBoxSelect(activeObject.boundingBoxId);
       }
     };
+
+    const handleObjectMoving = (e) => {
+      const activeObject = e.target;
+      if (!activeObject?.boundingBoxId) return;
+      const linkedText = fabricCanvas
+        .getObjects()
+        .find(
+          (obj) =>
+            obj.type === "text" &&
+            String(obj.boundingBoxId) === String(activeObject.boundingBoxId),
+        );
+      if (!linkedText) return;
+
+      linkedText.set({
+        left: activeObject.left ?? linkedText.left,
+        top: (activeObject.top ?? linkedText.top) - 20,
+      });
+      fabricCanvas.requestRenderAll();
+    };
+
+    const handleObjectModified = (e) => {
+      if (readOnly) return;
+      updateBoxFromCanvasObject(e.target);
+    };
+
     /// Add listeners
     fabricCanvas.on("mouse:down", handleMouseDown);
     fabricCanvas.on("mouse:move", handleMouseMove);
     document.addEventListener("keydown", handleKeyDown);
     fabricCanvas.on("selection:created", handleSelectionCreated);
     fabricCanvas.on("selection:updated", handleSelectionCreated);
-    fabricCanvas.on("selection:cleared", () => onBoxSelect(null));
+    fabricCanvas.on("object:moving", handleObjectMoving);
+    fabricCanvas.on("object:modified", handleObjectModified);
 
     // Cleanup
     return () => {
@@ -173,18 +260,24 @@ const BoundingBoxCanvas = ({
       document.removeEventListener("keydown", handleKeyDown);
       fabricCanvas.off("selection:created", handleSelectionCreated);
       fabricCanvas.off("selection:updated", handleSelectionCreated);
+      fabricCanvas.off("object:moving", handleObjectMoving);
+      fabricCanvas.off("object:modified", handleObjectModified);
     };
   }, [
     fabricCanvas,
     isReady,
+    readOnly,
+    isDrawing,
     isPanning,
     isSpacePressed,
+    selectedBoxId,
     addDrawingPoint,
     updatePreviewLine,
     completeDrawing,
     clearDrawing,
     onBoxSelect,
     drawingPoints,
+    updateBoxFromCanvasObject,
   ]);
 
   return (

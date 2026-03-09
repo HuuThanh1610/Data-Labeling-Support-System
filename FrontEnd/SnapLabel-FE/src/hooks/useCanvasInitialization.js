@@ -122,11 +122,28 @@ export const useCanvasInitialization = (
   useEffect(() => {
     if (!fabricCanvas) return;
 
+    const isEditableTarget = (target) => {
+      if (!target) return false;
+      const tagName = target.tagName?.toUpperCase?.();
+      if (
+        tagName === "INPUT" ||
+        tagName === "TEXTAREA" ||
+        tagName === "SELECT"
+      ) {
+        return true;
+      }
+      return Boolean(target.isContentEditable || target.closest?.("[contenteditable='true']"));
+    };
+
     const handleKeyDown = (e) => {
-      // Track when Space is pressed (don't enable panning yet)
-      if (e.code === "Space" && fabricCanvas.getZoom() > 1) {
+      // Track when Space is pressed (enable panning by holding + drag)
+      if (e.code === "Space") {
+        if (isEditableTarget(e.target)) return;
         setIsSpacePressed(true);
         e.preventDefault(); // Prevent page scroll
+        if (isMouseOverCanvas && !isPanning) {
+          fabricCanvas.defaultCursor = "grab";
+        }
       }
     };
 
@@ -137,6 +154,8 @@ export const useCanvasInitialization = (
         if (isPanning) {
           setIsPanning(false);
           fabricCanvas.selection = true;
+          fabricCanvas.defaultCursor = "default";
+        } else if (isMouseOverCanvas) {
           fabricCanvas.defaultCursor = "default";
         }
       }
@@ -182,6 +201,9 @@ export const useCanvasInitialization = (
 
     const handleMouseOut = () => {
       setIsMouseOverCanvas(false);
+      if (!isPanning) {
+        fabricCanvas.defaultCursor = "default";
+      }
     };
 
     window.addEventListener("keydown", handleKeyDown);

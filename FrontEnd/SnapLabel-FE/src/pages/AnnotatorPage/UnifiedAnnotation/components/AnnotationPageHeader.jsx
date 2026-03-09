@@ -10,20 +10,36 @@ function AnnotationPageHeader({
   annotatedCount,
   totalCount,
   progress,
+  readOnly = false,
+  backTarget = null,
 }) {
   const navigate = useNavigate();
+  const resolvedBackTarget = backTarget || (readOnly ? "history" : "tasks");
+  const backPath =
+    resolvedBackTarget === "history"
+      ? "/annotator/tasks/history"
+      : "/annotator/tasks";
+  const backText =
+    resolvedBackTarget === "history"
+      ? "Back to task history"
+      : "Back to task list";
+  const pageTitle = readOnly
+    ? resolvedBackTarget === "history"
+      ? "Review task"
+      : "Task detail"
+    : "Annotation task";
 
   return (
     <header className="border-b border-gray-200 bg-white px-6 py-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-4">
           <button
-            onClick={() => navigate("/annotator/tasks")}
+            onClick={() => navigate(backPath)}
             className="text-gray-600 hover:text-gray-900"
           >
-            ← Back to task list
+            ← {backText}
           </button>
-          <h1 className="text-xl font-semibold text-gray-900">Annotation task #{taskId}</h1>
+          <h1 className="text-xl font-semibold text-gray-900">{pageTitle} #{taskId}</h1>
         </div>
         <div className="flex items-center space-x-4">
           <span className="text-sm text-gray-600">

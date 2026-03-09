@@ -20,7 +20,7 @@ function* loginSaga(action) {
     const data = yield call(loginAPI, username, password);
 
     if (data.token) {
-      setCookie("token", data.token, 0);
+      setCookie("token", data.token, 1);
 
       const decoded = jwtDecode(data.token);
       const user = {
@@ -29,7 +29,7 @@ function* loginSaga(action) {
         username: decoded.sub || decoded.username || null,
       };
 
-      setCookie("id", user.id, 0);
+      setCookie("id", user.id, 1);
 
       yield put(loginSuccess({ token: data.token, user }));
       toast.success("Login successful!");
@@ -70,7 +70,7 @@ function* restoreTokenSaga() {
     };
 
     yield put(restoreTokenSuccess({ token, user }));
-  } catch (error) {
+  } catch {
     deleteCookie("token");
     deleteCookie("id");
     yield put(restoreTokenFailure());
@@ -82,12 +82,14 @@ function* logoutSaga() {
     deleteCookie("token");
     deleteCookie("id");
     localStorage.clear();
+    sessionStorage.clear();
     yield put(logoutSuccess());
     toast.success("Logout successful!");
-  } catch (error) {
+  } catch {
     deleteCookie("token");
     deleteCookie("id");
     localStorage.clear();
+    sessionStorage.clear();
     yield put(logoutSuccess());
     toast.error("Logout failed!");
   }
@@ -98,3 +100,5 @@ export function* watchAuth() {
   yield takeLatest(logoutRequest.type, logoutSaga);
   yield takeLatest(restoreTokenRequest.type, restoreTokenSaga);
 }
+
+

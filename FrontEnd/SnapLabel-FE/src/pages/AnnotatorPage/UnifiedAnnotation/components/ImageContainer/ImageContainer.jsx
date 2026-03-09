@@ -31,6 +31,8 @@ function ImageContainer({
         className="absolute inset-0 w-full h-full"
         style={{
           objectFit: "fill",
+          opacity: annotationType === "bounding_box" ? 0 : 1,
+          pointerEvents: "none",
         }}
       />
 
@@ -47,13 +49,10 @@ function ImageContainer({
             onBoxesChange={onBoxesChange}
             onBoxSelect={onBoxSelect}
             labelSchema={labelSchema}
+            readOnly={readOnly}
             isDrawing={!readOnly}
             onDrawingChange={() => {}}
           />
-          {/* Transparent overlay để block mọi tương tác khi readOnly */}
-          {readOnly && (
-            <div className="absolute inset-0" style={{ cursor: "default" }} />
-          )}
         </div>
       )}
     </div>

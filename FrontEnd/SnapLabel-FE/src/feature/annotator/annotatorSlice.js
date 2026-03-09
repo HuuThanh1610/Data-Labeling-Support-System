@@ -11,6 +11,13 @@ const initialState = {
   tasks: [],
   tasksLoading: false,
   tasksError: null,
+  taskStatusUpdatingById: {},
+  taskStatusErrorById: {},
+  taskDetailById: {},
+  taskDetailLoadingById: {},
+  taskDetailErrorById: {},
+  saveAnnotationLoading: false,
+  saveAnnotationError: null,
   myAnnotations: [],
   myAnnotationsLoading: false,
   myAnnotationsError: null,
@@ -100,6 +107,66 @@ const annotatorSlice = createSlice({
       state.tasksLoading = false;
       state.tasksError = action.payload;
     },
+    updateTaskStatusRequest: (state, action) => {
+      const { taskId } = action.payload || {};
+      if (!taskId) return;
+      state.taskStatusUpdatingById[taskId] = true;
+      state.taskStatusErrorById[taskId] = null;
+    },
+    updateTaskStatusSuccess: (state, action) => {
+      const { taskId, status, dueDate, task } = action.payload || {};
+      if (!taskId) return;
+      state.taskStatusUpdatingById[taskId] = false;
+      state.taskStatusErrorById[taskId] = null;
+
+      state.tasks = (state.tasks || []).map((item) => {
+        if (String(item.id) !== String(taskId)) return item;
+        if (task) return { ...item, ...task };
+
+        const next = { ...item };
+        if (status) next.status = status;
+        if (dueDate !== undefined) next.dueDate = dueDate;
+        return next;
+      });
+    },
+    updateTaskStatusFailure: (state, action) => {
+      const { taskId, error } = action.payload || {};
+      if (!taskId) return;
+      state.taskStatusUpdatingById[taskId] = false;
+      state.taskStatusErrorById[taskId] = error || "Failed to update task status";
+    },
+    fetchTaskDetailRequest: (state, action) => {
+      const { taskId } = action.payload || {};
+      if (!taskId) return;
+      state.taskDetailLoadingById[taskId] = true;
+      state.taskDetailErrorById[taskId] = null;
+    },
+    fetchTaskDetailSuccess: (state, action) => {
+      const { taskId, task } = action.payload || {};
+      if (!taskId) return;
+      state.taskDetailLoadingById[taskId] = false;
+      state.taskDetailErrorById[taskId] = null;
+      state.taskDetailById[taskId] = task || null;
+    },
+    fetchTaskDetailFailure: (state, action) => {
+      const { taskId, error } = action.payload || {};
+      if (!taskId) return;
+      state.taskDetailLoadingById[taskId] = false;
+      state.taskDetailErrorById[taskId] = error || "Failed to load task detail";
+    },
+    saveAnnotationRequest: (state) => {
+      state.saveAnnotationLoading = true;
+      state.saveAnnotationError = null;
+    },
+    saveAnnotationSuccess: (state) => {
+      state.saveAnnotationLoading = false;
+      state.saveAnnotationError = null;
+    },
+    saveAnnotationFailure: (state, action) => {
+      state.saveAnnotationLoading = false;
+      state.saveAnnotationError =
+        action.payload || "Failed to save annotation";
+    },
 
     // My annotations (read-only view)
     fetchMyAnnotationsRequest: (state) => {
@@ -149,6 +216,15 @@ export const {
   fetchTasksRequest,
   fetchTasksSuccess,
   fetchTasksFailure,
+  updateTaskStatusRequest,
+  updateTaskStatusSuccess,
+  updateTaskStatusFailure,
+  fetchTaskDetailRequest,
+  fetchTaskDetailSuccess,
+  fetchTaskDetailFailure,
+  saveAnnotationRequest,
+  saveAnnotationSuccess,
+  saveAnnotationFailure,
   fetchMyAnnotationsRequest,
   fetchMyAnnotationsSuccess,
   fetchMyAnnotationsFailure,

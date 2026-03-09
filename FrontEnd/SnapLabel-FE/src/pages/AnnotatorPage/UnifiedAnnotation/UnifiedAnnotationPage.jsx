@@ -1,6 +1,6 @@
 ﻿import React, { useState, useEffect, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { useParams, useLocation } from "react-router-dom";
+import { useParams, useLocation, useNavigate } from "react-router-dom";
 import {
   setAnnotationType,
   nextItem,
@@ -12,11 +12,13 @@ import {
   removeSelectedLabel,
   clearSelectedLabels,
   setCurrentItemIndex,
-  addAnnotation,
   setAnnotations,
   resetAnnotator,
   fetchMyAnnotationsRequest,
+  fetchTaskDetailRequest,
   clearMyAnnotations,
+  saveAnnotationRequest,
+  updateTaskStatusRequest,
 } from "../../../feature/annotator/annotatorSlice";
 import {
   fetchDatasetFilesRequest,
@@ -41,16 +43,133 @@ const loadFromStorage = (key, fallback = null) => {
 const saveToStorage = (key, value) => {
   try {
     localStorage.setItem(key, JSON.stringify(value));
-  } catch {}
+  } catch {
+    // Ignore storage write errors (quota/private mode).
+  }
+};
+
+const loadTaskMetaFromSession = (taskId) => {
+  try {
+    const raw = sessionStorage.getItem(`snaplabel_task_meta_${taskId}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+const saveTaskMetaToSession = (taskId, value) => {
+  try {
+    sessionStorage.setItem(`snaplabel_task_meta_${taskId}`, JSON.stringify(value));
+  } catch {
+    // Ignore sessionStorage write errors.
+  }
+};
+
+const loadTaskStartedAt = (taskId) => {
+  try {
+    const raw = localStorage.getItem(`snaplabel_task_started_at_${taskId}`);
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed <= 0) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+};
+
+const saveTaskStartedAt = (taskId, value) => {
+  try {
+    localStorage.setItem(`snaplabel_task_started_at_${taskId}`, String(value));
+  } catch {
+    // Ignore localStorage write errors.
+  }
+};
+
+const clearTaskStartedAt = (taskId) => {
+  try {
+    localStorage.removeItem(`snaplabel_task_started_at_${taskId}`);
+  } catch {
+    // Ignore localStorage remove errors.
+  }
+};
+
+const buildClassificationResult = (item, labelSchema) => {
+  const labelsById = new Map(
+    labelSchema.flatMap((schema) =>
+      (schema.labels || []).map((label) => [String(label.id), label]),
+    ),
+  );
+
+  const labels = (item.selectedLabels || [])
+    .map((selected) => {
+      const foundLabel = labelsById.get(String(selected.labelId));
+      if (!foundLabel) return null;
+      return {
+        labelId: foundLabel.id,
+        labelName: foundLabel.name,
+      };
+    })
+    .filter(Boolean);
+
+  return {
+    type: "classification",
+    labels,
+  };
+};
+
+const buildBoundingBoxResult = (item, boundingBoxes, labelSchema) => {
+  const labelsById = new Map(
+    labelSchema.flatMap((schema) =>
+      (schema.labels || []).map((label) => [String(label.id), label]),
+    ),
+  );
+  const boxes = (boundingBoxes || [])
+    .filter((box) => box.itemId === item.id)
+    .map((box) => {
+      const foundLabel = box.labelId
+        ? labelsById.get(String(box.labelId))
+        : null;
+      return {
+        x: Number(box.x ?? 0),
+        y: Number(box.y ?? 0),
+        width: Number(box.width ?? 0),
+        height: Number(box.height ?? 0),
+        type: "bounding_box",
+        labelId: box.labelId ?? null,
+        label: foundLabel?.name || box.name || "Unknown",
+      };
+    });
+
+  // Keep backward compatibility:
+  // - single box can be read as direct object
+  // - multiple boxes can be read from resultData.boxes
+  if (boxes.length === 1) {
+    return boxes[0];
+  }
+  return { type: "bounding_box", boxes };
+};
+
+const isBoundingBoxResultData = (resultData) => {
+  if (!resultData || typeof resultData !== "object") return false;
+  if (resultData.type === "bounding_box") return true;
+  const hasBoxesArray =
+    Array.isArray(resultData.boxes) && resultData.boxes.length > 0;
+  const hasDirectCoords =
+    resultData.x !== undefined &&
+    resultData.y !== undefined &&
+    resultData.width !== undefined &&
+    resultData.height !== undefined;
+  return hasBoxesArray || hasDirectCoords;
 };
 
 const UnifiedAnnotationPage = () => {
   const dispatch = useDispatch();
+  const navigate = useNavigate();
   const { taskId } = useParams();
   const location = useLocation();
-  const readOnly = location.state?.readOnly || false;
-  const projectId = location.state?.projectId || null;
-  const datasetId = location.state?.datasetId || null;
+  const routeState = location.state || {};
+  const [persistedTaskMeta, setPersistedTaskMeta] = useState(() =>
+    loadTaskMetaFromSession(taskId),
+  );
 
   // localStorage keys scoped per task
   const STORAGE_KEYS = {
@@ -61,9 +180,13 @@ const UnifiedAnnotationPage = () => {
 
   const imgRef = useRef(null);
   const hasInitialized = useRef(false);
+  const hasSeenMyAnnotationsLoading = useRef(false);
+  const hasRequestedInProgressSync = useRef(false);
+  const requestedDatasetFilesIdRef = useRef(null);
+  const taskStartedAtRef = useRef(loadTaskStartedAt(taskId) || Date.now());
   const [imgSize, setImgSize] = useState({ width: 800, height: 600 });
-  const [apiLoading, setApiLoading] = useState(false);
   const [apiError, setApiError] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const {
     currentItem,
@@ -75,12 +198,173 @@ const UnifiedAnnotationPage = () => {
     annotations,
     myAnnotations,
     myAnnotationsLoading,
+    myAnnotationsError,
+    taskDetailById,
+    taskDetailLoadingById,
+    taskDetailErrorById,
   } = useSelector((state) => state.annotator);
 
   const { projectDetail } = useSelector((state) => state.project);
-  const { fileItems, filesLoading } = useSelector(
+  const { fileItems, filesLoading, filesError } = useSelector(
     (state) => state.project.managerDatasets,
   );
+
+  const taskDetail = taskDetailById?.[taskId] || null;
+  const taskDetailLoading = taskDetailLoadingById?.[taskId] || false;
+  const taskDetailError = taskDetailErrorById?.[taskId] || null;
+
+  const readOnly =
+    routeState.readOnly ??
+    persistedTaskMeta?.readOnly ??
+    (String(taskDetail?.status || "").toUpperCase() === "APPROVED");
+  const projectId =
+    routeState.projectId ||
+    persistedTaskMeta?.projectId ||
+    taskDetail?.projectId ||
+    null;
+  const datasetId =
+    routeState.datasetId ||
+    persistedTaskMeta?.datasetId ||
+    taskDetail?.datasetId ||
+    null;
+  const resolvedDatasetId = datasetId || projectDetail.datasets?.[0]?.id || null;
+  const taskStatusRaw =
+    routeState.taskStatus ||
+    persistedTaskMeta?.taskStatus ||
+    taskDetail?.status ||
+    "";
+  const shouldMarkInProgress =
+    routeState.shouldMarkInProgress ??
+    persistedTaskMeta?.shouldMarkInProgress ??
+    (["ASSIGNED", "REJECTED"].includes(String(taskStatusRaw).toUpperCase()));
+  const routeProjectId = routeState.projectId || null;
+  const routeDatasetId = routeState.datasetId || null;
+  const routeTaskStatus = routeState.taskStatus || null;
+  const routeBackTarget = routeState.backTarget || null;
+  const routeHasReadOnly = Object.prototype.hasOwnProperty.call(
+    routeState,
+    "readOnly",
+  );
+  const backTarget =
+    routeBackTarget || persistedTaskMeta?.backTarget || (readOnly ? "history" : "tasks");
+
+  const projectEndDate = projectDetail.project?.endDate || null;
+
+  useEffect(() => {
+    if (readOnly) return;
+    const currentStartedAt = loadTaskStartedAt(taskId);
+    if (currentStartedAt) {
+      taskStartedAtRef.current = currentStartedAt;
+      return;
+    }
+
+    const now = Date.now();
+    taskStartedAtRef.current = now;
+    saveTaskStartedAt(taskId, now);
+  }, [readOnly, taskId]);
+
+  useEffect(() => {
+    if (
+      !routeProjectId &&
+      !routeDatasetId &&
+      !routeTaskStatus &&
+      !routeHasReadOnly &&
+      !routeBackTarget
+    ) {
+      return;
+    }
+
+    const nextMeta = {
+      projectId: routeProjectId ?? persistedTaskMeta?.projectId ?? null,
+      datasetId: routeDatasetId ?? persistedTaskMeta?.datasetId ?? null,
+      taskStatus: routeTaskStatus ?? persistedTaskMeta?.taskStatus ?? null,
+      backTarget: routeBackTarget ?? persistedTaskMeta?.backTarget ?? null,
+      readOnly: routeHasReadOnly
+        ? Boolean(routeState.readOnly)
+        : persistedTaskMeta?.readOnly ?? false,
+      shouldMarkInProgress:
+        routeState.shouldMarkInProgress ??
+        persistedTaskMeta?.shouldMarkInProgress ??
+        false,
+    };
+
+    setPersistedTaskMeta(nextMeta);
+    saveTaskMetaToSession(taskId, nextMeta);
+  }, [
+    persistedTaskMeta?.backTarget,
+    persistedTaskMeta?.datasetId,
+    persistedTaskMeta?.projectId,
+    persistedTaskMeta?.readOnly,
+    persistedTaskMeta?.shouldMarkInProgress,
+    persistedTaskMeta?.taskStatus,
+    routeDatasetId,
+    routeBackTarget,
+    routeHasReadOnly,
+    routeProjectId,
+    routeState.readOnly,
+    routeState.shouldMarkInProgress,
+    routeTaskStatus,
+    taskId,
+  ]);
+
+  useEffect(() => {
+    if (taskDetail || taskDetailLoading) return;
+    if (projectId && taskStatusRaw) return;
+
+    dispatch(fetchTaskDetailRequest({ taskId }));
+  }, [dispatch, projectId, taskDetail, taskDetailLoading, taskId, taskStatusRaw]);
+
+  useEffect(() => {
+    if (readOnly && myAnnotationsLoading) {
+      hasSeenMyAnnotationsLoading.current = true;
+    }
+  }, [readOnly, myAnnotationsLoading]);
+
+  useEffect(() => {
+    if (readOnly) return;
+    if (hasRequestedInProgressSync.current) return;
+    if (!projectId) return;
+    if (taskDetailLoading) return;
+    if (projectDetail.loading) return;
+
+    if (!shouldMarkInProgress) return;
+
+    hasRequestedInProgressSync.current = true;
+    dispatch(
+      updateTaskStatusRequest({
+        taskId,
+        status: "IN_PROGRESS",
+        dueDate: projectEndDate,
+      }),
+    );
+  }, [
+    dispatch,
+    projectId,
+    projectDetail.loading,
+    projectEndDate,
+    readOnly,
+    shouldMarkInProgress,
+    taskId,
+    taskDetailLoading,
+  ]);
+
+  useEffect(() => {
+    if (readOnly && myAnnotationsError) {
+      setApiError(myAnnotationsError);
+    }
+  }, [readOnly, myAnnotationsError]);
+
+  useEffect(() => {
+    if (taskDetailError) {
+      setApiError(taskDetailError);
+    }
+  }, [taskDetailError]);
+
+  useEffect(() => {
+    if (filesError) {
+      setApiError(filesError);
+    }
+  }, [filesError]);
 
   // boundingBoxes và selectedBoxId chỉ lưu local + localStorage, không dùng Redux
   const [boundingBoxes, setBoundingBoxesLocal] = useState([]);
@@ -138,7 +422,12 @@ const UnifiedAnnotationPage = () => {
     if (projectId) {
       dispatch(fetchProjectDetailRequest({ projectId }));
       if (readOnly) {
-        dispatch(fetchMyAnnotationsRequest({ projectId }));
+        dispatch(
+          fetchMyAnnotationsRequest({
+            projectId,
+            pageSize: 200,
+          }),
+        );
       }
     }
     // Cleanup khi rời trang: clear data để lần sau vào project khác load lại đúng
@@ -147,38 +436,68 @@ const UnifiedAnnotationPage = () => {
       dispatch(clearDatasetFiles());
       dispatch(clearMyAnnotations());
     };
-  }, []); // eslint-disable-line
+  }, [dispatch, projectId, readOnly, taskId]);
 
-  // Khi projectDetail đã load xong, fetch dataset files (chỉ ở chế độ chỉnh sửa)
+  // Khi projectDetail đã load xong, fetch dataset files theo dataset hiện tại
   useEffect(() => {
-    if (readOnly) return;
-    if (fileItems.length > 0 || filesLoading) return;
+    if (!projectId) return;
     if (projectDetail.loading) return;
-    const dsId = datasetId || projectDetail.datasets?.[0]?.id;
+    if (filesLoading) return;
+    const dsId = resolvedDatasetId;
     if (dsId) {
+      if (String(requestedDatasetFilesIdRef.current) === String(dsId)) return;
+      requestedDatasetFilesIdRef.current = String(dsId);
       dispatch(fetchDatasetFilesRequest({ datasetId: dsId }));
     }
-  }, [projectDetail.loading, projectDetail.datasets]); // eslint-disable-line
+  }, [
+    dispatch,
+    filesLoading,
+    projectDetail.loading,
+    projectId,
+    resolvedDatasetId,
+  ]);
 
   // Khởi tạo dataItems từ fileItems (Redux) và labelSchemas từ project
   useEffect(() => {
     if (dataItems.length > 0) return;
+    if (!projectId) return;
+    if (projectDetail.loading) return;
+    if (!projectDetail.project) return;
     if (readOnly) {
+      if (resolvedDatasetId) {
+        if (
+          String(requestedDatasetFilesIdRef.current) !==
+          String(resolvedDatasetId)
+        ) {
+          return;
+        }
+        if (filesLoading) return;
+      }
       // Chế độ xem lại: chờ myAnnotations + projectDetail load xong
-      if (myAnnotationsLoading || projectDetail.loading) return;
-      if (myAnnotations.length === 0) return;
+      if (myAnnotationsLoading) return;
+      // Tránh show "No annotations" sớm trước khi request đầu tiên hoàn tất
+      if (!hasSeenMyAnnotationsLoading.current && myAnnotations.length === 0) return;
     } else {
       // Chế độ chỉnh sửa: chờ fileItems từ dataset
       if (fileItems.length === 0) return;
     }
 
     const loadData = async () => {
-      setApiLoading(true);
       setApiError(null);
       try {
+        const datasetItemIdSet = new Set(
+          (fileItems || []).map((file) => String(file.id)),
+        );
+        const scopedMyAnnotations =
+          readOnly && resolvedDatasetId
+            ? myAnnotations.filter((annot) =>
+                datasetItemIdSet.has(String(annot.dataItemId)),
+              )
+            : myAnnotations;
+
         // Dùng fileItems từ Redux (chỉ chế độ chỉnh sửa) hoặc myAnnotations (chế độ xem lại)
         const items = readOnly
-          ? myAnnotations.map((annot) => ({
+          ? scopedMyAnnotations.map((annot) => ({
               id: annot.dataItemId,
               imageUrl: annot.dataItemFileUrl,
               filename: annot.dataItemFileName || `file-${annot.dataItemId}`,
@@ -214,7 +533,7 @@ const UnifiedAnnotationPage = () => {
 
         // --- Read-only: load from Redux state ---
         if (readOnly && projectId) {
-          const apiAnnotations = myAnnotations;
+          const apiAnnotations = scopedMyAnnotations;
 
           const allLabels = schemasWithLabels.flatMap((s) =>
             s.labels.map((l) => ({ ...l, schemaId: s.id })),
@@ -225,10 +544,18 @@ const UnifiedAnnotationPage = () => {
             if (!annot) return item;
             const rd = annot.resultData || {};
             const type = rd.type;
+            const isBoundingData = isBoundingBoxResultData(rd);
+            if (isBoundingData) {
+              return {
+                ...item,
+                annotationType: "bounding_box",
+                selectedLabels: [],
+              };
+            }
             if (
               type === "classification" ||
-              rd.labels ||
-              (rd.label && type !== "bounding_box")
+              Array.isArray(rd.labels) ||
+              (rd.label && !isBoundingData)
             ) {
               let selectedLabels = [];
               if (Array.isArray(rd.labels)) {
@@ -263,30 +590,30 @@ const UnifiedAnnotationPage = () => {
             const item = items.find((i) => i.id === annot.dataItemId);
             if (!item) return;
             const rd = annot.resultData || {};
-            if (rd.type === "bounding_box") {
-              const mapBox = (box, idx) => {
-                const found = allLabels.find(
-                  (al) => al.id === box.labelId || al.name === box.label,
-                );
-                return {
-                  id: `api-${annot.id}-${idx}`,
-                  itemId: item.id,
-                  x: box.x ?? 0,
-                  y: box.y ?? 0,
-                  width: box.width ?? 0,
-                  height: box.height ?? 0,
-                  labelId: found?.id,
-                  name: found?.name || box.label || `Box ${idx + 1}`,
-                  color: found?.color || box.color || "#ef4444",
-                };
+            if (!isBoundingBoxResultData(rd)) return;
+
+            const mapBox = (box, idx) => {
+              const found = allLabels.find(
+                (al) => al.id === box.labelId || al.name === box.label,
+              );
+              return {
+                id: `api-${annot.id}-${idx}`,
+                itemId: item.id,
+                x: box.x ?? 0,
+                y: box.y ?? 0,
+                width: box.width ?? 0,
+                height: box.height ?? 0,
+                labelId: found?.id,
+                name: found?.name || box.label || `Box ${idx + 1}`,
+                color: found?.color || box.color || "#ef4444",
               };
-              if (Array.isArray(rd.boxes)) {
-                rd.boxes.forEach((box, idx) =>
-                  hydratedBoxes.push(mapBox(box, idx)),
-                );
-              } else if (rd.x !== undefined) {
-                hydratedBoxes.push(mapBox(rd, 0));
-              }
+            };
+            if (Array.isArray(rd.boxes)) {
+              rd.boxes.forEach((box, idx) =>
+                hydratedBoxes.push(mapBox(box, idx)),
+              );
+            } else {
+              hydratedBoxes.push(mapBox(rd, 0));
             }
           });
 
@@ -314,11 +641,12 @@ const UnifiedAnnotationPage = () => {
           [],
         );
 
-        const itemsWithSaved = items.map((item, _idx) => {
+        const itemsWithSaved = items.map((item) => {
           const saved = savedLabeledItems.find((s) => s.id === item.id);
+          const hasSavedBoxes = savedBoxes.some((box) => box.itemId === item.id);
           return {
             ...item,
-            annotationType: saved?.annotationType || "",
+            annotationType: saved?.annotationType || (hasSavedBoxes ? "bounding_box" : ""),
             selectedLabels: saved?.selectedLabels || [],
           };
         });
@@ -344,13 +672,21 @@ const UnifiedAnnotationPage = () => {
             err.message ||
             "Failed to load annotation data",
         );
-      } finally {
-        setApiLoading(false);
       }
     };
 
     loadData();
-  }, [fileItems, myAnnotations, myAnnotationsLoading, projectDetail.loading]); // eslint-disable-line
+  }, [
+    fileItems,
+    filesLoading,
+    myAnnotations,
+    myAnnotationsLoading,
+    projectDetail.loading,
+    projectDetail.project,
+    projectId,
+    readOnly,
+    resolvedDatasetId,
+  ]);
 
   // Lưu annotations vào localStorage (chỉ sau khi init xong)
   useEffect(() => {
@@ -368,7 +704,17 @@ const UnifiedAnnotationPage = () => {
     if (readOnly) return;
     if (!hasInitialized.current) return;
     const labeled = dataItems
-      .filter((item) => item.annotationType || item.selectedLabels?.length > 0)
+      .map((item) => {
+        const hasBoxes = boundingBoxes.some((box) => box.itemId === item.id);
+        const resolvedType = item.annotationType || (hasBoxes ? "bounding_box" : "");
+        return {
+          id: item.id,
+          annotationType: resolvedType,
+          selectedLabels: item.selectedLabels || [],
+          hasData: Boolean(resolvedType) || (item.selectedLabels?.length || 0) > 0 || hasBoxes,
+        };
+      })
+      .filter((item) => item.hasData)
       .map(({ id, annotationType, selectedLabels }) => ({
         id,
         annotationType,
@@ -379,7 +725,7 @@ const UnifiedAnnotationPage = () => {
     } else {
       saveToStorage(STORAGE_KEYS.labeledItems, labeled);
     }
-  }, [dataItems]); // eslint-disable-line
+  }, [boundingBoxes, dataItems]); // eslint-disable-line
 
   // Sync annotationType + selectedLabels khi chuyển ảnh
   useEffect(() => {
@@ -388,7 +734,14 @@ const UnifiedAnnotationPage = () => {
 
     // Type cố định từ schema (nếu có), fallback về item đã lưu
     const schemaType = labelSchema[0]?.type || "";
-    const typeToSet = targetItem.annotationType || schemaType;
+    const hasBoxesInItem = boundingBoxes.some((box) => box.itemId === targetItem.id);
+    const inferredType =
+      targetItem.selectedLabels?.length > 0
+        ? "classification"
+        : hasBoxesInItem
+          ? "bounding_box"
+          : "";
+    const typeToSet = targetItem.annotationType || inferredType || schemaType;
     dispatch(setCurrentItem(targetItem));
     dispatch(setAnnotationType(typeToSet));
     dispatch(clearSelectedLabels());
@@ -400,7 +753,7 @@ const UnifiedAnnotationPage = () => {
         dispatch(addSelectedLabel(label)),
       );
     }
-  }, [currentItemIndex, dataItems.length]); // eslint-disable-line
+  }, [boundingBoxes, currentItemIndex, dataItems]); // eslint-disable-line
 
   // --- Handlers ---
   const handleAnnotationTypeChange = (type) => {
@@ -423,12 +776,12 @@ const UnifiedAnnotationPage = () => {
     const schema = labelSchema.find((s) => s.id === schemaId);
     if (!schema) return;
     let newSelected;
-    if (schema.type === "single_select") {
-      const filtered = selectedLabels.filter((i) => i.schemaId !== schemaId);
+
+    // Classification mode: force single selection.
+    if (annotationType === "classification") {
       dispatch(clearSelectedLabels());
-      filtered.forEach((i) => dispatch(addSelectedLabel(i)));
       dispatch(addSelectedLabel({ schemaId, labelId }));
-      newSelected = [...filtered, { schemaId, labelId }];
+      newSelected = [{ schemaId, labelId }];
     } else {
       const exists = selectedLabels.find((i) => i.labelId === labelId);
       if (exists) {
@@ -509,30 +862,96 @@ const UnifiedAnnotationPage = () => {
     dispatch(nextItem());
   };
 
-  const handleSubmitAnnotation = () => {
-    if (!annotationType) return alert("Please choose an annotation type");
-    if (annotationType === "classification" && selectedLabels.length === 0)
-      return alert("Please select at least one label");
-    const currentItemBoxes = boundingBoxes.filter(
-      (box) => box.itemId === currentItem.id,
-    );
-    if (annotationType === "bounding_box" && currentItemBoxes.length === 0)
-      return alert("Please draw at least one bounding box");
+  const handleSubmitAnnotation = async () => {
+    if (readOnly || submitting) return;
 
-    dispatch(
-      addAnnotation({
-        id: Date.now(),
-        itemId: currentItem.id,
-        annotationType,
-        labels: annotationType === "classification" ? selectedLabels : [],
-        boundingBoxes:
-          annotationType === "bounding_box" ? currentItemBoxes : [],
-        timestamp: new Date().toISOString(),
-      }),
+    const resolvedProjectId = projectId || projectDetail.project?.id;
+    if (!resolvedProjectId) {
+      alert("Missing project information. Please go back and open task again.");
+      return;
+    }
+
+    const normalizedItems = dataItems.map((item) =>
+      item.id === currentItem?.id
+        ? { ...item, annotationType, selectedLabels }
+        : item,
     );
 
-    if (currentItemIndex < dataItems.length - 1) handleNextItem();
-    else alert("All images are completed!");
+    const allItemsHaveAnnotation = normalizedItems.every((item) => {
+      const itemType = (item.annotationType || "").toLowerCase();
+      const hasLabels = (item.selectedLabels || []).length > 0;
+      const hasBoxes = boundingBoxes.some((box) => box.itemId === item.id);
+
+      if (itemType === "bounding_box") return hasBoxes;
+      return hasLabels;
+    });
+
+    if (!allItemsHaveAnnotation) {
+      alert("Please complete all images before submitting.");
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      dispatch(setDataItems(normalizedItems));
+
+      await Promise.all(
+        normalizedItems.map((item) => {
+          const itemType = (item.annotationType || "").toLowerCase();
+          const elapsedSeconds = Math.max(
+            1,
+            Math.floor((Date.now() - taskStartedAtRef.current) / 1000),
+          );
+          const resultData =
+            itemType === "bounding_box"
+              ? buildBoundingBoxResult(item, boundingBoxes, labelSchema)
+              : buildClassificationResult(item, labelSchema);
+
+          return new Promise((resolve, reject) => {
+            dispatch(
+              saveAnnotationRequest({
+                projectId: resolvedProjectId,
+                dataItemId: item.id,
+                resultData,
+                timeSpentSeconds: elapsedSeconds,
+                onSuccess: () => resolve(),
+                onFailure: (errorMessage) =>
+                  reject(new Error(errorMessage || "Failed to save annotation")),
+              }),
+            );
+          });
+        }),
+      );
+
+      await new Promise((resolve, reject) => {
+        dispatch(
+          updateTaskStatusRequest({
+            taskId,
+            status: "SUBMITTED",
+            dueDate: projectEndDate,
+            onSuccess: () => resolve(),
+            onFailure: (errorMessage) =>
+              reject(new Error(errorMessage || "Failed to submit task")),
+          }),
+        );
+      });
+
+      localStorage.removeItem(STORAGE_KEYS.boxes);
+      localStorage.removeItem(STORAGE_KEYS.annotations);
+      localStorage.removeItem(STORAGE_KEYS.labeledItems);
+      localStorage.removeItem(`snaplabel_progress_${taskId}`);
+      clearTaskStartedAt(taskId);
+
+      navigate("/annotator/tasks", { replace: true });
+    } catch (error) {
+      alert(
+        error.response?.data?.message ||
+          error.message ||
+          "Failed to submit task",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   // --- Derived ---
@@ -551,7 +970,9 @@ const UnifiedAnnotationPage = () => {
       .map((item) => item.id),
   ]).size;
 
-  if (apiLoading || filesLoading) {
+  const isInitialLoading = !hasInitialized.current && !apiError;
+
+  if (isInitialLoading) {
     return (
       <div className="flex items-center justify-center h-screen">
         <div className="text-center">
@@ -575,12 +996,55 @@ const UnifiedAnnotationPage = () => {
     );
   }
 
+  if (
+    readOnly &&
+    hasInitialized.current &&
+    !currentItem
+  ) {
+    return (
+      <div className="h-screen bg-gray-50 flex flex-col">
+        <AnnotationPageHeader
+          taskId={taskId}
+          annotatedCount={0}
+          totalCount={0}
+          progress={0}
+          readOnly
+          backTarget={backTarget}
+        />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center">
+            <p className="text-slate-700 text-lg font-medium">
+              No annotations found for this task view
+            </p>
+            <p className="text-slate-500 mt-2">
+              Please check another task in {backTarget === "history" ? "history" : "task list"}.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!currentItem) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-500 mx-auto" />
-          <p className="mt-4 text-gray-600">Loading annotation task...</p>
+      <div className="h-screen bg-gray-50 flex flex-col">
+        <AnnotationPageHeader
+          taskId={taskId}
+          annotatedCount={0}
+          totalCount={0}
+          progress={0}
+          readOnly={readOnly}
+          backTarget={backTarget}
+        />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center">
+            <p className="text-slate-700 text-lg font-medium">
+              No data items available for this task
+            </p>
+            <p className="text-slate-500 mt-2">
+              Please go back to task list and try again.
+            </p>
+          </div>
         </div>
       </div>
     );
@@ -593,6 +1057,8 @@ const UnifiedAnnotationPage = () => {
         annotatedCount={annotatedCount}
         totalCount={dataItems.length}
         progress={progress}
+        readOnly={readOnly}
+        backTarget={backTarget}
       />
 
       <div className="flex-1 flex overflow-hidden">
@@ -635,6 +1101,7 @@ const UnifiedAnnotationPage = () => {
             onClear={handleClearSelection}
             onSubmit={handleSubmitAnnotation}
             readOnly={readOnly}
+            submitting={submitting}
           />
         </div>
 
@@ -650,6 +1117,7 @@ const UnifiedAnnotationPage = () => {
           selectedBoxId={selectedBoxId}
           onTypeChange={handleAnnotationTypeChange}
           onLabelSelect={handleLabelSelect}
+          onBoxSelect={setSelectedBoxIdLocal}
           onDeleteBox={handleBoundingBoxDelete}
           onBoxesChange={updateBoundingBoxes}
           onBoxLabelAssign={handleBoxLabelAssign}
