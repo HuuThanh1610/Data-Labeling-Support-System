@@ -732,28 +732,34 @@ public class DatasetService {
         List<LabelSchema> labelSchemas = labelSchemaRepository.findByProjectId(project.getId());
 
         if (!labelSchemas.isEmpty()) {
-            // Use the first label schema (or latest one)
-            LabelSchema labelSchema = labelSchemas.get(labelSchemas.size() - 1);
+            // Create tasks for ALL label schemas (not just one)
+            int createdCount = 0;
+            for (LabelSchema labelSchema : labelSchemas) {
+                // Check if task already exists for this dataset and label schema combination
+                List<AnnotationTask> existingTasks = annotationTaskRepository
+                        .findByDatasetIdAndLabelSchemaId(dataset.getId(), labelSchema.getId());
 
-            // Check if task already exists for this dataset and label schema combination
-            List<AnnotationTask> existingTasks = annotationTaskRepository
-                    .findByDatasetIdAndLabelSchemaId(dataset.getId(), labelSchema.getId());
+                if (existingTasks.isEmpty()) {
+                    // Create new task
+                    AnnotationTask task = new AnnotationTask();
+                    task.setProject(project);
+                    task.setDataset(dataset);
+                    task.setLabelSchema(labelSchema);
+                    task.setStatus(TaskStatus.ASSIGNED);
+                    task.setDueDate(null); // Can be set later via update
 
-            if (existingTasks.isEmpty()) {
-                // Create new task
-                AnnotationTask task = new AnnotationTask();
-                task.setProject(project);
-                task.setDataset(dataset);
-                task.setLabelSchema(labelSchema);
-                task.setStatus(TaskStatus.ASSIGNED);
-                task.setDueDate(null); // Can be set later via update
-
-                annotationTaskRepository.save(task);
-                log.info("Auto-created annotation task for dataset {} with label schema {}",
-                        dataset.getId(), labelSchema.getId());
-            } else {
-                log.debug("Task already exists for dataset {} and label schema {}",
-                        dataset.getId(), labelSchema.getId());
+                    annotationTaskRepository.save(task);
+                    createdCount++;
+                    log.debug("Auto-created annotation task for dataset {} with label schema {}",
+                            dataset.getId(), labelSchema.getId());
+                } else {
+                    log.debug("Task already exists for dataset {} and label schema {}",
+                            dataset.getId(), labelSchema.getId());
+                }
+            }
+            if (createdCount > 0) {
+                log.info("Auto-created {} annotation task(s) for dataset {} with {} label schema(s)",
+                        createdCount, dataset.getId(), labelSchemas.size());
             }
         } else {
             log.debug("No label schema found for project {}, skipping auto-create task", project.getId());
