@@ -208,6 +208,30 @@ public class AnnotationTaskService {
     }
 
     /**
+     * Get deleted tasks by annotator ID
+     */
+    @Transactional(readOnly = true)
+    public List<TaskResponse> getDeletedTasksByAnnotatorId(Long annotatorId) {
+        List<AnnotationTask> tasks = annotationTaskRepository.findDeletedByAnnotatorId(annotatorId);
+
+        return tasks.stream()
+                .map(this::mapToTaskResponse)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Get deleted tasks by reviewer ID
+     */
+    @Transactional(readOnly = true)
+    public List<TaskResponse> getDeletedTasksByReviewerId(Long reviewerId) {
+        List<AnnotationTask> tasks = annotationTaskRepository.findDeletedByReviewerId(reviewerId);
+
+        return tasks.stream()
+                .map(this::mapToTaskResponse)
+                .collect(Collectors.toList());
+    }
+
+    /**
      * Update task
      */
     @Transactional

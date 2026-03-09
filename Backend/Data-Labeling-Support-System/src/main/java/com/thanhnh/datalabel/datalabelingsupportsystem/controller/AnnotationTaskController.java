@@ -128,6 +128,26 @@ public class AnnotationTaskController {
         return ResponseEntity.ok(ApiResponse.success("Tasks retrieved successfully", tasks));
     }
 
+    @GetMapping("/annotator/{annotatorId}/deleted")
+    @Operation(summary = "Get deleted tasks by annotator", description = "Get all deleted annotation tasks for a specific annotator")
+    public ResponseEntity<ApiResponse<List<TaskResponse>>> getDeletedTasksByAnnotator(
+            @PathVariable Long annotatorId) {
+
+        List<TaskResponse> tasks = annotationTaskService.getDeletedTasksByAnnotatorId(annotatorId);
+
+        return ResponseEntity.ok(ApiResponse.success("Deleted tasks retrieved successfully", tasks));
+    }
+
+    @GetMapping("/reviewer/{reviewerId}/deleted")
+    @Operation(summary = "Get deleted tasks by reviewer", description = "Get all deleted annotation tasks for a specific reviewer")
+    public ResponseEntity<ApiResponse<List<TaskResponse>>> getDeletedTasksByReviewer(
+            @PathVariable Long reviewerId) {
+
+        List<TaskResponse> tasks = annotationTaskService.getDeletedTasksByReviewerId(reviewerId);
+
+        return ResponseEntity.ok(ApiResponse.success("Deleted tasks retrieved successfully", tasks));
+    }
+
     @DeleteMapping("/{taskId}")
     @Operation(summary = "Delete task", description = "Delete an annotation task (only if it has no annotations)")
     public ResponseEntity<ApiResponse<Void>> deleteTask(
