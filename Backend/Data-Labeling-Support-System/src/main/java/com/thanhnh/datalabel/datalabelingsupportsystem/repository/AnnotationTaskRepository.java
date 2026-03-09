@@ -37,9 +37,24 @@ public interface AnnotationTaskRepository extends JpaRepository<AnnotationTask, 
               AND pm.projectRole = com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectRole.ANNOTATOR
               AND pm.isActive = true
               AND t.project.isDeleted = false
+              AND t.status != com.thanhnh.datalabel.datalabelingsupportsystem.model.TaskStatus.DELETED
             """)
     List<AnnotationTask> findByAnnotatorId(@Param("annotatorId") Long annotatorId);
 
-    @Query("SELECT DISTINCT t FROM AnnotationTask t JOIN Annotation a ON a.task.id = t.id JOIN Review r ON r.annotation.id = a.id WHERE r.reviewer.id = :reviewerId")
+    @Query("SELECT DISTINCT t FROM AnnotationTask t JOIN Annotation a ON a.task.id = t.id JOIN Review r ON r.annotation.id = a.id WHERE r.reviewer.id = :reviewerId AND t.status IN (com.thanhnh.datalabel.datalabelingsupportsystem.model.TaskStatus.SUBMITTED, com.thanhnh.datalabel.datalabelingsupportsystem.model.TaskStatus.APPROVED, com.thanhnh.datalabel.datalabelingsupportsystem.model.TaskStatus.REJECTED)")
     List<AnnotationTask> findByReviewerId(@Param("reviewerId") Long reviewerId);
+
+    @Query("""
+            SELECT DISTINCT t
+            FROM AnnotationTask t
+            JOIN ProjectMember pm ON pm.project.id = t.project.id
+            WHERE pm.user.id = :annotatorId
+              AND pm.projectRole = com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectRole.ANNOTATOR
+              AND pm.isActive = true
+              AND t.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.TaskStatus.DELETED
+            """)
+    List<AnnotationTask> findDeletedByAnnotatorId(@Param("annotatorId") Long annotatorId);
+
+    @Query("SELECT DISTINCT t FROM AnnotationTask t JOIN Annotation a ON a.task.id = t.id JOIN Review r ON r.annotation.id = a.id WHERE r.reviewer.id = :reviewerId AND t.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.TaskStatus.DELETED")
+    List<AnnotationTask> findDeletedByReviewerId(@Param("reviewerId") Long reviewerId);
 }
