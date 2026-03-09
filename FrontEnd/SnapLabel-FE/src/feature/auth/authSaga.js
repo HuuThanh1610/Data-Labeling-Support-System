@@ -41,7 +41,7 @@ function* loginSaga(action) {
         } else if (user.role === "MANAGER") {
           navigate("/manager/dashboard", { replace: true });
         } else if (user.role === "REVIEWER") {
-          navigate("/reviewer/dashboard", { replace: true });
+          navigate("/reviewer/queue", { replace: true });
         } else if (user.role === "ANNOTATOR") {
           navigate("/annotator/tasks", { replace: true });
         }

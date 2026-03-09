@@ -12,6 +12,9 @@ import {
   fetchProjectDatasetFilesFailure,
   fetchProjectDatasetFilesRequest,
   fetchProjectDatasetFilesSuccess,
+  fetchProjectGuidelinesFailure,
+  fetchProjectGuidelinesRequest,
+  fetchProjectGuidelinesSuccess,
   fetchProjectDetailFailure,
   fetchProjectDetailRequest,
   fetchProjectDetailSuccess,
@@ -326,6 +329,43 @@ function* fetchProjectDatasetFilesSaga(action) {
   }
 }
 
+function* fetchProjectGuidelinesSaga(action) {
+  const { projectId, onSuccess, onError } = action.payload || {};
+  if (!projectId) {
+    const message = "Missing projectId";
+    yield put(
+      fetchProjectGuidelinesFailure({
+        projectId: null,
+        error: message,
+      })
+    );
+    if (onError) onError(message);
+    return;
+  }
+
+  try {
+    const guidelines = yield call(fetchGuidelinesByProject, projectId);
+    const payload = {
+      projectId,
+      guidelines: guidelines || [],
+    };
+    yield put(fetchProjectGuidelinesSuccess(payload));
+    if (onSuccess) onSuccess(payload.guidelines);
+  } catch (error) {
+    const message =
+      error.response?.data?.message ||
+      error.message ||
+      "Failed to load guidelines";
+    yield put(
+      fetchProjectGuidelinesFailure({
+        projectId,
+        error: message,
+      })
+    );
+    if (onError) onError(message);
+  }
+}
+
 function* fetchWizardBootstrapSaga(action) {
   try {
     const [assignableUsers, availableDatasets] = yield call(() =>
@@ -415,6 +455,10 @@ export function* watchProject() {
   yield takeLatest(
     fetchProjectDatasetFilesRequest.type,
     fetchProjectDatasetFilesSaga
+  );
+  yield takeLatest(
+    fetchProjectGuidelinesRequest.type,
+    fetchProjectGuidelinesSaga
   );
   yield takeLatest(fetchWizardBootstrapRequest.type, fetchWizardBootstrapSaga);
   yield takeLatest(submitProjectWizardRequest.type, submitProjectWizardSaga);

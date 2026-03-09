@@ -59,6 +59,7 @@ const TaskCard = ({
   task,
   onStart = () => {},
   onDetail = () => {},
+  onViewGuideline = () => {},
   isLoading = false,
   mode = "active",
 }) => {
@@ -108,65 +109,76 @@ const TaskCard = ({
         </div>
       </div>
 
-      <div className="flex gap-3 flex-wrap">
-        {canOpenAnnotation && (
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex gap-3 flex-wrap items-center">
+          {canOpenAnnotation && (
+            <button
+              onClick={() => onStart(task)}
+              disabled={isLoading}
+              className={`text-white py-2 px-4 rounded-lg transition-colors font-medium disabled:opacity-50 ${
+                task.status === "rejected"
+                  ? "bg-rose-500 hover:bg-rose-600"
+                  : task.status === "in_progress"
+                    ? "bg-emerald-500 hover:bg-emerald-600"
+                    : "bg-blue-500 hover:bg-blue-600"
+              }`}
+            >
+              {isLoading
+                ? "Opening..."
+                : task.status === "rejected"
+                  ? "Re-annotate"
+                  : task.status === "in_progress"
+                    ? "Continue annotation"
+                    : "Start annotation"}
+            </button>
+          )}
+
+          {canReviewHistory && (
+            <button
+              onClick={() => onStart(task)}
+              disabled={isLoading}
+              className="text-white py-2 px-4 rounded-lg transition-colors font-medium disabled:opacity-50 bg-emerald-500 hover:bg-emerald-600"
+            >
+              {isLoading ? "Opening..." : "Review annotation"}
+            </button>
+          )}
+
+          {canViewSubmittedDetail && (
+            <button
+              onClick={() => onDetail(task)}
+              disabled={isLoading}
+              className="text-white py-2 px-4 rounded-lg transition-colors font-medium disabled:opacity-50 bg-emerald-500 hover:bg-emerald-600"
+            >
+              {isLoading ? "Opening..." : "View detail"}
+            </button>
+          )}
+
+          {task.status === "submitted" && (
+            <span className="py-2 px-4 rounded-lg border border-purple-200 bg-purple-50 text-purple-700 text-sm font-medium">
+              Waiting for review
+            </span>
+          )}
+
+          {mode === "history" && task.status === "approved" && (
+            <span className="py-2 px-4 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-sm font-medium">
+              Reviewed and approved
+            </span>
+          )}
+
+          {mode === "history" && task.status === "expired" && (
+            <span className="py-2 px-4 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 text-sm font-medium">
+              Task expired
+            </span>
+          )}
+        </div>
+
+        {task.projectId && (
           <button
-            onClick={() => onStart(task)}
-            disabled={isLoading}
-            className={`text-white py-2 px-4 rounded-lg transition-colors font-medium disabled:opacity-50 ${
-              task.status === "rejected"
-                ? "bg-rose-500 hover:bg-rose-600"
-                : task.status === "in_progress"
-                  ? "bg-emerald-500 hover:bg-emerald-600"
-                  : "bg-blue-500 hover:bg-blue-600"
-            }`}
+            onClick={() => onViewGuideline(task)}
+            className="py-2 px-4 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-sm font-medium transition-colors shrink-0 self-start sm:self-auto"
           >
-            {isLoading
-              ? "Opening..."
-              : task.status === "rejected"
-                ? "Re-annotate"
-                : task.status === "in_progress"
-                  ? "Continue annotation"
-                  : "Start annotation"}
+            View guideline
           </button>
-        )}
-
-        {canReviewHistory && (
-          <button
-            onClick={() => onStart(task)}
-            disabled={isLoading}
-            className="text-white py-2 px-4 rounded-lg transition-colors font-medium disabled:opacity-50 bg-emerald-500 hover:bg-emerald-600"
-          >
-            {isLoading ? "Opening..." : "Review annotation"}
-          </button>
-        )}
-
-        {canViewSubmittedDetail && (
-          <button
-            onClick={() => onDetail(task)}
-            disabled={isLoading}
-            className="text-white py-2 px-4 rounded-lg transition-colors font-medium disabled:opacity-50 bg-emerald-500 hover:bg-emerald-600"
-          >
-            {isLoading ? "Opening..." : "View detail"}
-          </button>
-        )}
-
-        {task.status === "submitted" && (
-          <span className="py-2 px-4 rounded-lg border border-purple-200 bg-purple-50 text-purple-700 text-sm font-medium">
-            Waiting for review
-          </span>
-        )}
-
-        {mode === "history" && task.status === "approved" && (
-          <span className="py-2 px-4 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-sm font-medium">
-            Reviewed and approved
-          </span>
-        )}
-
-        {mode === "history" && task.status === "expired" && (
-          <span className="py-2 px-4 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 text-sm font-medium">
-            Task expired
-          </span>
         )}
       </div>
     </div>

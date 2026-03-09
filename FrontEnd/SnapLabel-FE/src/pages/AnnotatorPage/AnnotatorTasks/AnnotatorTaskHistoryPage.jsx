@@ -102,6 +102,15 @@ const AnnotatorTaskHistoryPage = () => {
     setOpeningTaskId(null);
   };
 
+  const handleViewGuideline = (task) => {
+    if (!task.projectId) return;
+    navigate(`/annotator/guidelines/${task.projectId}`, {
+      state: {
+        projectName: task.projectName,
+      },
+    });
+  };
+
   if (tasksLoading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -136,6 +145,7 @@ const AnnotatorTaskHistoryPage = () => {
             task={task}
             mode="history"
             onStart={handleReviewTask}
+            onViewGuideline={handleViewGuideline}
             isLoading={openingTaskId === task.id}
           />
         ))}

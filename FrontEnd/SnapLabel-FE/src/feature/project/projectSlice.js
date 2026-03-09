@@ -32,6 +32,12 @@ const initialState = {
     loading: false,
     error: null,
   },
+  projectGuidelines: {
+    projectId: null,
+    items: [],
+    loading: false,
+    error: null,
+  },
   wizard: {
     assignableUsers: [],
     availableDatasets: [],
@@ -149,6 +155,34 @@ const projectSlice = createSlice({
       state.projectDatasetFiles = initialState.projectDatasetFiles;
     },
 
+    fetchProjectGuidelinesRequest: (state, action) => {
+      const nextProjectId = action.payload?.projectId ?? null;
+      const prevProjectId = state.projectGuidelines.projectId;
+      state.projectGuidelines.loading = true;
+      state.projectGuidelines.error = null;
+      state.projectGuidelines.projectId = nextProjectId;
+      if (String(prevProjectId) !== String(nextProjectId)) {
+        state.projectGuidelines.items = [];
+      }
+    },
+    fetchProjectGuidelinesSuccess: (state, action) => {
+      const payload = action.payload || {};
+      state.projectGuidelines.loading = false;
+      state.projectGuidelines.error = null;
+      state.projectGuidelines.projectId = payload.projectId ?? null;
+      state.projectGuidelines.items = payload.guidelines || [];
+    },
+    fetchProjectGuidelinesFailure: (state, action) => {
+      const payload = action.payload || {};
+      state.projectGuidelines.loading = false;
+      state.projectGuidelines.error = payload.error || "Failed to load guidelines";
+      state.projectGuidelines.projectId = payload.projectId ?? null;
+      state.projectGuidelines.items = [];
+    },
+    clearProjectGuidelines: (state) => {
+      state.projectGuidelines = initialState.projectGuidelines;
+    },
+
     fetchWizardBootstrapRequest: (state) => {
       state.wizard.loading = true;
       state.wizard.error = null;
@@ -194,6 +228,10 @@ export const {
   fetchProjectDatasetFilesSuccess,
   fetchProjectDatasetFilesFailure,
   clearProjectDatasetFiles,
+  fetchProjectGuidelinesRequest,
+  fetchProjectGuidelinesSuccess,
+  fetchProjectGuidelinesFailure,
+  clearProjectGuidelines,
   fetchWizardBootstrapRequest,
   fetchWizardBootstrapSuccess,
   fetchWizardBootstrapFailure,
