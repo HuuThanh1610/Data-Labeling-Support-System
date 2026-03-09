@@ -11,13 +11,16 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectMember
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectMemberResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.UpdateProjectRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotationTask;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Dataset;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Label;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.LabelSchema;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.LabelingGuideline;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Project;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectMember;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.TaskStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.User;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotationTaskRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DatasetRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.LabelRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.LabelSchemaRepository;
@@ -26,15 +29,20 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectMemberR
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class ProjectService {
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository projectMemberRepository;
@@ -43,6 +51,8 @@ public class ProjectService {
     private final LabelSchemaRepository labelSchemaRepository;
     private final LabelingGuidelineRepository guidelineRepository;
     private final DatasetRepository datasetRepository;
+    private final AnnotationTaskRepository annotationTaskRepository;
+    private final DatasetService datasetService;
 
     @Transactional
     public ProjectResponse createProject(CreateProjectRequest request) {
@@ -135,6 +145,19 @@ public class ProjectService {
     public void deleteProject(Long id) {
         Project project = projectRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new RuntimeException("Project not found with id: " + id));
+        
+        // Mark all tasks as DELETED when project is deleted
+        List<AnnotationTask> tasks = annotationTaskRepository.findByProjectId(id);
+        LocalDateTime now = LocalDateTime.now();
+        for (AnnotationTask task : tasks) {
+            if (task.getArchivedAt() == null) {
+                task.setStatus(TaskStatus.DELETED);
+                task.setArchivedAt(now);
+                task.setArchiveReason("Project deleted");
+                annotationTaskRepository.save(task);
+            }
+        }
+        
         project.setIsDeleted(true);
         projectRepository.save(project);
     }
@@ -163,17 +186,49 @@ public class ProjectService {
         
         // Cập nhật datasets nếu có
         if (request.getDatasetIds() != null) {
+            // Get existing dataset IDs before update
+            List<Long> existingDatasetIds = project.getDatasets().stream()
+                    .map(Dataset::getId)
+                    .collect(Collectors.toList());
+            
             // Clear existing datasets
             project.getDatasets().clear();
             
-            // Add new datasets
+            // Add new datasets and identify newly added ones
+            List<Long> newlyAddedDatasetIds = new ArrayList<>();
             for (Long datasetId : request.getDatasetIds()) {
                 Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(datasetId)
                         .orElseThrow(() -> new RuntimeException("Dataset not found with id: " + datasetId));
                 project.getDatasets().add(dataset);
+                
+                if (!existingDatasetIds.contains(datasetId)) {
+                    newlyAddedDatasetIds.add(datasetId);
+                }
             }
             
             updatedProject = projectRepository.save(project);
+            
+            // Auto-create annotation tasks for newly added datasets
+            if (!newlyAddedDatasetIds.isEmpty()) {
+                // Get active label schemas for this project
+                List<LabelSchema> labelSchemas = labelSchemaRepository.findByProjectIdAndIsActiveTrue(project.getId());
+                
+                if (!labelSchemas.isEmpty()) {
+                    // Use the first active label schema (or you can modify logic to handle multiple schemas)
+                    LabelSchema labelSchema = labelSchemas.get(0);
+                    
+                    for (Long datasetId : newlyAddedDatasetIds) {
+                        // Check if task already exists
+                        Optional<AnnotationTask> existingTask = annotationTaskRepository
+                                .findByProjectIdAndDatasetIdAndLabelSchemaId(
+                                        project.getId(), datasetId, labelSchema.getId());
+                        
+                        if (existingTask.isEmpty()) {
+                            createAnnotationTaskForUpdate(project.getId(), datasetId, labelSchema.getId(), request.getEndDate());
+                        }
+                    }
+                }
+            }
         }
         
         // Cập nhật thành viên nếu có
@@ -366,5 +421,39 @@ public class ProjectService {
                 guideline.getContentMarkdown(),
                 guideline.getAttachmentUrl()
         );
+    }
+    
+    /**
+     * Auto-create annotation task when updating project with new datasets
+     */
+    private void createAnnotationTaskForUpdate(Long projectId, Long datasetId, Long labelSchemaId, LocalDateTime endDate) {
+        try {
+            Project project = projectRepository.findById(projectId)
+                    .orElseThrow(() -> new IllegalArgumentException("Project not found: " + projectId));
+
+            Dataset dataset = datasetRepository.findById(datasetId)
+                    .orElseThrow(() -> new IllegalArgumentException("Dataset not found: " + datasetId));
+
+            LabelSchema labelSchema = labelSchemaRepository.findById(labelSchemaId)
+                    .orElseThrow(() -> new IllegalArgumentException("Label schema not found: " + labelSchemaId));
+
+            // Initialize DataItems from files if not already created
+            datasetService.initializeDataItemsFromFiles(datasetId);
+
+            // Create task
+            AnnotationTask task = new AnnotationTask();
+            task.setProject(project);
+            task.setDataset(dataset);
+            task.setLabelSchema(labelSchema);
+            task.setStatus(TaskStatus.ASSIGNED);
+            task.setDueDate(endDate);
+
+            annotationTaskRepository.save(task);
+            log.info("Auto-created annotation task for updated project {}, dataset {}, label schema {}",
+                    projectId, datasetId, labelSchemaId);
+        } catch (Exception e) {
+            log.error("Failed to create annotation task for project {}, dataset {}: {}", 
+                    projectId, datasetId, e.getMessage());
+        }
     }
 }

@@ -14,6 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -60,7 +61,7 @@ public class ProjectWizardService {
         }
 
         // Step 4: Link existing datasets selected in wizard (attach-only flow)
-        List<DatasetResponse> datasets = attachSelectedDatasets(project.getId(), request.getSelectedDatasetIds());
+        List<DatasetResponse> datasets = attachSelectedDatasets(project.getId(), request.getSelectedDatasetIds(), request.getProjectPayload().getEndDate());
         log.info("Processed {} dataset(s) for project {}", datasets.size(), project.getId());
 
         // Step 5: Create guidelines (if provided)
@@ -107,7 +108,7 @@ public class ProjectWizardService {
         return legacyProject;
     }
 
-    private List<DatasetResponse> attachSelectedDatasets(Long projectId, List<Long> selectedDatasetIds) {
+    private List<DatasetResponse> attachSelectedDatasets(Long projectId, List<Long> selectedDatasetIds, LocalDateTime endDate) {
         if (selectedDatasetIds == null || selectedDatasetIds.isEmpty()) {
             throw new BadRequestException("At least one selected dataset is required.");
         }
@@ -125,7 +126,7 @@ public class ProjectWizardService {
 
         List<DatasetResponse> datasets = new ArrayList<>();
         for (Long datasetId : uniqueIds) {
-            datasetService.linkDatasetToProject(projectId, datasetId);
+            datasetService.linkDatasetToProject(projectId, datasetId, endDate);
             datasets.add(datasetService.getDatasetById(datasetId));
         }
 

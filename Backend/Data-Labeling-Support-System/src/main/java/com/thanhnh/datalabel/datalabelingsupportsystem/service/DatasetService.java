@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -776,7 +777,7 @@ public class DatasetService {
      * Link an existing dataset to a project and auto-create annotation tasks
      */
     @Transactional
-    public LinkDatasetResponse linkDatasetToProject(Long projectId, Long datasetId) {
+    public LinkDatasetResponse linkDatasetToProject(Long projectId, Long datasetId, LocalDateTime endDate) {
         Project project = projectRepository.findByIdAndIsDeletedFalse(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Project not found with id: " + projectId));
 
@@ -813,6 +814,7 @@ public class DatasetService {
                 task.setDataset(dataset);
                 task.setLabelSchema(labelSchema);
                 task.setStatus(TaskStatus.ASSIGNED);
+                task.setDueDate(endDate);
 
                 AnnotationTask savedTask = annotationTaskRepository.save(task);
                 createdTaskIds.add(savedTask.getId());
@@ -893,6 +895,7 @@ public class DatasetService {
                 newTask.setDataset(newDataset);
                 newTask.setLabelSchema(oldTask.getLabelSchema());
                 newTask.setStatus(TaskStatus.ASSIGNED);
+                newTask.setDueDate(oldTask.getDueDate());
 
                 AnnotationTask savedNewTask = annotationTaskRepository.save(newTask);
                 createdTaskIds.add(savedNewTask.getId());
@@ -957,9 +960,15 @@ public class DatasetService {
 
             if (annotationCount == 0) {
                 // No annotations - DELETE task
-                annotationTaskRepository.delete(task);
-                deletedTaskIds.add(task.getId());
-                log.info("Deleted task {} (no annotations)", task.getId());
+                LocalDateTime now = LocalDateTime.now();
+                if (task.getArchivedAt() == null) {
+                    task.setStatus(TaskStatus.DELETED);
+                    task.setArchivedAt(now);
+                    task.setArchiveReason("Project deleted");
+                    annotationTaskRepository.save(task);
+                    deletedTaskIds.add(task.getId());
+                    log.info("Deleted task {} (no annotations)", task.getId());
+                }
             } else {
                 // Has annotations - ARCHIVE task
                 task.setStatus(TaskStatus.ARCHIVED);
