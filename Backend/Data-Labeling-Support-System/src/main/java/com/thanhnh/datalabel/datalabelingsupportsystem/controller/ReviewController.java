@@ -169,4 +169,29 @@ public class ReviewController {
                 return ResponseEntity
                                 .ok(ApiResponse.success("Annotator error statistics retrieved successfully", stats));
         }
+
+        @GetMapping("/resubmitted")
+        @Operation(summary = "Get resubmitted annotations", description = "Get all annotations that were rejected/need fix by current reviewer and may have been resubmitted")
+        public ResponseEntity<ApiResponse<List<ResubmittedAnnotationResponse>>> getResubmittedAnnotations(
+                        @AuthenticationPrincipal User currentUser) {
+
+                List<ResubmittedAnnotationResponse> annotations = reviewService.getResubmittedAnnotations(
+                                currentUser.getId());
+
+                return ResponseEntity
+                                .ok(ApiResponse.success("Resubmitted annotations retrieved successfully", annotations));
+        }
+
+        @GetMapping("/projects/{projectId}/resubmitted")
+        @Operation(summary = "Get resubmitted annotations by project", description = "Get annotations that were rejected/need fix by current reviewer in a specific project")
+        public ResponseEntity<ApiResponse<List<ResubmittedAnnotationResponse>>> getResubmittedAnnotationsByProject(
+                        @PathVariable Long projectId,
+                        @AuthenticationPrincipal User currentUser) {
+
+                List<ResubmittedAnnotationResponse> annotations = reviewService.getResubmittedAnnotationsByProject(
+                                currentUser.getId(), projectId);
+
+                return ResponseEntity.ok(
+                                ApiResponse.success("Resubmitted annotations retrieved successfully", annotations));
+        }
 }

@@ -418,4 +418,71 @@ public class ReviewService {
             reviewErrorRepository.save(reviewError);
         }
     }
+
+    /**
+     * Get annotations that were rejected/need fix by current reviewer and may have
+     * been resubmitted
+     */
+    @Transactional(readOnly = true)
+    public List<ResubmittedAnnotationResponse> getResubmittedAnnotations(Long reviewerId) {
+        List<Review> rejectedReviews = reviewRepository.findRejectedOrNeedFixByReviewerId(reviewerId);
+
+        return rejectedReviews.stream()
+                .map(this::mapToResubmittedAnnotationResponse)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Get annotations that were rejected/need fix by current reviewer in a specific
+     * project
+     */
+    @Transactional(readOnly = true)
+    public List<ResubmittedAnnotationResponse> getResubmittedAnnotationsByProject(Long reviewerId, Long projectId) {
+        // Verify user is a reviewer in the project
+        verifyProjectMember(projectId, reviewerId, ProjectRole.REVIEWER);
+
+        List<Review> rejectedReviews = reviewRepository.findRejectedOrNeedFixByReviewerIdAndProjectId(reviewerId,
+                projectId);
+
+        return rejectedReviews.stream()
+                .map(this::mapToResubmittedAnnotationResponse)
+                .collect(Collectors.toList());
+    }
+
+    private ResubmittedAnnotationResponse mapToResubmittedAnnotationResponse(Review previousReview) {
+        Annotation annotation = previousReview.getAnnotation();
+        AnnotationTask task = annotation.getTask();
+        Project project = task.getProject();
+
+        // Get all reviews for this annotation to check if there's a newer review
+        List<Review> allReviews = reviewRepository.findByAnnotationId(annotation.getId());
+
+        // Sort by reviewedAt to find the latest review
+        allReviews.sort((r1, r2) -> r2.getReviewedAt().compareTo(r1.getReviewedAt()));
+
+        Review latestReview = allReviews.isEmpty() ? null : allReviews.get(0);
+        boolean hasNewReview = latestReview != null && !latestReview.getId().equals(previousReview.getId());
+
+        return ResubmittedAnnotationResponse.builder()
+                .annotationId(annotation.getId())
+                .dataItemId(annotation.getDataItem().getId())
+                .dataItemFileName(annotation.getDataItem().getFileName())
+                .dataItemFileUrl(annotation.getDataItem().getFileUrl())
+                .resultData(annotation.getResultData())
+                .timeSpentSeconds(annotation.getTimeSpentSeconds())
+                .annotatorId(annotation.getAnnotator().getId())
+                .annotatorName(annotation.getAnnotator().getFullName())
+                .annotatedAt(annotation.getCreatedAt())
+                .taskId(task.getId())
+                .taskStatus(task.getStatus().toString())
+                .projectId(project.getId())
+                .projectName(project.getName())
+                .previousReviewId(previousReview.getId())
+                .previousReviewStatus(previousReview.getStatus().toString())
+                .previousReviewComment(previousReview.getComment())
+                .previousReviewedAt(previousReview.getReviewedAt())
+                .hasNewReview(hasNewReview)
+                .latestReviewStatus(latestReview != null ? latestReview.getStatus().toString() : null)
+                .build();
+    }
 }

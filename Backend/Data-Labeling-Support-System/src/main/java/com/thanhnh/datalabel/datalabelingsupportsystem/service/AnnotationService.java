@@ -410,4 +410,71 @@ public class AnnotationService {
 
         return annotationTaskRepository.save(newTask);
     }
+
+    /**
+     * Get all annotations from tasks with SUBMITTED status
+     */
+    @Transactional(readOnly = true)
+    public List<AnnotationResponse> getAnnotationsFromSubmittedTasks() {
+        List<Annotation> annotations = annotationRepository.findBySubmittedTaskStatus();
+
+        return annotations.stream()
+                .map(this::mapToAnnotationResponse)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Get all annotations that need to be fixed (REJECTED or NEED_FIX) for current
+     * annotator
+     */
+    @Transactional(readOnly = true)
+    public List<AnnotationToFixResponse> getAnnotationsToFix(Long annotatorId) {
+        List<Review> reviews = reviewRepository.findRejectedOrNeedFixByAnnotatorId(annotatorId);
+
+        return reviews.stream()
+                .map(this::mapToAnnotationToFixResponse)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Get annotations that need to be fixed (REJECTED or NEED_FIX) for a specific
+     * project
+     */
+    @Transactional(readOnly = true)
+    public List<AnnotationToFixResponse> getAnnotationsToFixByProject(Long annotatorId, Long projectId) {
+        // Verify user is a member of the project
+        verifyProjectAccess(projectId, annotatorId);
+
+        List<Review> reviews = reviewRepository.findRejectedOrNeedFixByAnnotatorIdAndProjectId(annotatorId, projectId);
+
+        return reviews.stream()
+                .map(this::mapToAnnotationToFixResponse)
+                .collect(Collectors.toList());
+    }
+
+    private AnnotationToFixResponse mapToAnnotationToFixResponse(Review review) {
+        Annotation annotation = review.getAnnotation();
+        AnnotationTask task = annotation.getTask();
+        Project project = task.getProject();
+
+        return AnnotationToFixResponse.builder()
+                .annotationId(annotation.getId())
+                .dataItemId(annotation.getDataItem().getId())
+                .dataItemFileName(annotation.getDataItem().getFileName())
+                .dataItemFileUrl(annotation.getDataItem().getFileUrl())
+                .resultData(annotation.getResultData())
+                .timeSpentSeconds(annotation.getTimeSpentSeconds())
+                .annotatedAt(annotation.getCreatedAt())
+                .taskId(task.getId())
+                .taskStatus(task.getStatus().toString())
+                .projectId(project.getId())
+                .projectName(project.getName())
+                .reviewId(review.getId())
+                .reviewStatus(review.getStatus().toString())
+                .reviewComment(review.getComment())
+                .reviewerId(review.getReviewer().getId())
+                .reviewerName(review.getReviewer().getFullName())
+                .reviewedAt(review.getReviewedAt())
+                .build();
+    }
 }
