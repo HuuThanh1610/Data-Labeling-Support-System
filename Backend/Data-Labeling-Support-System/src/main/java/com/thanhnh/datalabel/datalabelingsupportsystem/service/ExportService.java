@@ -28,7 +28,7 @@ public class ExportService {
     private final LabelSchemaRepository labelSchemaRepository;
     private final LabelRepository labelRepository;
     private final AnnotationConsensusRepository consensusRepository;
-    private final AnnotationTaskRepository annotationTaskRepository;
+    private final AnnotatorTaskRepository annotatorTaskRepository;
     private final CloudinaryService cloudinaryService;
     private final ObjectMapper objectMapper;
 
@@ -416,7 +416,7 @@ public class ExportService {
                 consensusItem.put("id", consensus.getId());
                 consensusItem.put("dataItemId", consensus.getDataItem().getId());
                 consensusItem.put("dataItemFileName", consensus.getDataItem().getFileName());
-                consensusItem.put("taskId", consensus.getTask().getId());
+                consensusItem.put("taskId", consensus.getAnnotatorTask().getId());
                 consensusItem.put("finalResult", consensus.getFinalResult());
                 consensusItem.put("approveRate", consensus.getApproveRate());
                 consensusItem.put("isAccepted", consensus.getIsAccepted());
@@ -517,12 +517,12 @@ public class ExportService {
      * Get consensus data for a project
      */
     private List<AnnotationConsensus> getConsensusForProject(Long projectId) {
-        // Get all annotation tasks in project
-        List<AnnotationTask> tasks = annotationTaskRepository.findByProjectId(projectId);
+        // Get all annotator tasks in project
+        List<AnnotatorTask> tasks = annotatorTaskRepository.findByProjectId(projectId);
         
         // Get consensus for all tasks
         return tasks.stream()
-                .flatMap(task -> consensusRepository.findByTaskId(task.getId()).stream())
+                .flatMap(task -> consensusRepository.findByAnnotatorTaskId(task.getId()).stream())
                 .collect(Collectors.toList());
     }
 
