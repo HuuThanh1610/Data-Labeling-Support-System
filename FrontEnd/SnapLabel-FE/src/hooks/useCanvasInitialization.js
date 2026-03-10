@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+﻿import { useState, useEffect, useCallback } from "react";
 import { fabric } from "fabric";
 
 export const useCanvasInitialization = (
@@ -16,7 +16,6 @@ export const useCanvasInitialization = (
   const [lastPosX, setLastPosX] = useState(0);
   const [lastPosY, setLastPosY] = useState(0);
 
-  // Initialize canvas
   useEffect(() => {
     if (!canvasRef?.current) return;
 
@@ -34,61 +33,64 @@ export const useCanvasInitialization = (
     };
   }, [canvasRef]);
 
-  // Load image when URL changes
   useEffect(() => {
     if (!fabricCanvas || !imageUrl) return;
-
-    setIsReady(false);
 
     fabric.Image.fromURL(imageUrl, (img) => {
       try {
         fabricCanvas.clear();
-        // Calculate scaling and positioning
+
         const canvasWidth = maxWidth;
         const canvasHeight = maxHeight;
-
         const imgWidth = img.width;
         const imgHeight = img.height;
 
-        // Fill container exactly (khít khung), dùng scale riêng cho X và Y
-        const scaleX = canvasWidth / imgWidth;
-        const scaleY = canvasHeight / imgHeight;
+        const uniformScale = Math.min(
+          canvasWidth / imgWidth,
+          canvasHeight / imgHeight,
+        );
+        const renderedWidth = imgWidth * uniformScale;
+        const renderedHeight = imgHeight * uniformScale;
+        const offsetX = (canvasWidth - renderedWidth) / 2;
+        const offsetY = (canvasHeight - renderedHeight) / 2;
 
-        // Set canvas size = container size
         fabricCanvas.setDimensions({
           width: canvasWidth,
           height: canvasHeight,
         });
 
-        // Configure image - stretch to fill
         img.set({
-          left: 0,
-          top: 0,
-          scaleX: scaleX,
-          scaleY: scaleY,
+          left: offsetX,
+          top: offsetY,
+          scaleX: uniformScale,
+          scaleY: uniformScale,
           selectable: false,
           evented: false,
+          objectCaching: false,
+          noScaleCache: true,
         });
 
         fabricCanvas.add(img);
         fabricCanvas.sendToBack(img);
         fabricCanvas.renderAll();
 
-        // Store image reference for coordinate calculations (scaleX/scaleY riêng)
         setImageRef({
           width: imgWidth,
           height: imgHeight,
-          scaleX: scaleX,
-          scaleY: scaleY,
-          scale: scaleX, // backward compat
+          scaleX: uniformScale,
+          scaleY: uniformScale,
+          scale: uniformScale,
+          offsetX,
+          offsetY,
         });
 
         setIsReady(true);
-      } catch (error) {}
+      } catch {
+        // Ignore image initialization failures and keep previous state.
+      }
     });
   }, [fabricCanvas, imageUrl, maxWidth, maxHeight]);
 
-  // Zoom handlers
   const handleZoom = useCallback(
     (delta) => {
       if (!fabricCanvas) return;
@@ -98,12 +100,9 @@ export const useCanvasInitialization = (
 
       if (newZoom !== zoom) {
         fabricCanvas.setZoom(newZoom);
-
-        // If zoomed out to original size (1.0), reset viewport position too
         if (newZoom === 1) {
           fabricCanvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
         }
-
         fabricCanvas.renderAll();
       }
     },
@@ -114,11 +113,10 @@ export const useCanvasInitialization = (
     if (!fabricCanvas) return;
 
     fabricCanvas.setZoom(1);
-    fabricCanvas.setViewportTransform([1, 0, 0, 1, 0, 0]); // Reset viewport position
+    fabricCanvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
     fabricCanvas.renderAll();
   }, [fabricCanvas]);
 
-  // Enable panning when holding Space key + left mouse button
   useEffect(() => {
     if (!fabricCanvas) return;
 
@@ -132,15 +130,17 @@ export const useCanvasInitialization = (
       ) {
         return true;
       }
-      return Boolean(target.isContentEditable || target.closest?.("[contenteditable='true']"));
+      return Boolean(
+        target.isContentEditable ||
+          target.closest?.("[contenteditable='true']"),
+      );
     };
 
     const handleKeyDown = (e) => {
-      // Track when Space is pressed (enable panning by holding + drag)
       if (e.code === "Space") {
         if (isEditableTarget(e.target)) return;
         setIsSpacePressed(true);
-        e.preventDefault(); // Prevent page scroll
+        e.preventDefault();
         if (isMouseOverCanvas && !isPanning) {
           fabricCanvas.defaultCursor = "grab";
         }
@@ -150,7 +150,6 @@ export const useCanvasInitialization = (
     const handleKeyUp = (e) => {
       if (e.code === "Space") {
         setIsSpacePressed(false);
-        // If was panning, stop it
         if (isPanning) {
           setIsPanning(false);
           fabricCanvas.selection = true;
@@ -163,7 +162,6 @@ export const useCanvasInitialization = (
 
     const handleMouseDown = (opt) => {
       const evt = opt.e;
-      // Enable panning with middle mouse button OR when Space + left button
       if (evt.button === 1 || (isSpacePressed && evt.button === 0)) {
         setIsPanning(true);
         fabricCanvas.selection = false;
@@ -195,6 +193,24 @@ export const useCanvasInitialization = (
       }
     };
 
+    const handleMouseWheel = (opt) => {
+      const evt = opt.e;
+      if (!evt) return;
+      evt.preventDefault();
+      evt.stopPropagation();
+
+      let zoom = fabricCanvas.getZoom();
+      zoom *= 0.999 ** evt.deltaY;
+      zoom = Math.min(Math.max(zoom, 1), 5);
+
+      const point = new fabric.Point(evt.offsetX, evt.offsetY);
+      fabricCanvas.zoomToPoint(point, zoom);
+      if (zoom === 1) {
+        fabricCanvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
+      }
+      fabricCanvas.requestRenderAll();
+    };
+
     const handleMouseOver = () => {
       setIsMouseOverCanvas(true);
     };
@@ -211,6 +227,7 @@ export const useCanvasInitialization = (
     fabricCanvas.on("mouse:down", handleMouseDown);
     fabricCanvas.on("mouse:move", handleMouseMove);
     fabricCanvas.on("mouse:up", handleMouseUp);
+    fabricCanvas.on("mouse:wheel", handleMouseWheel);
     fabricCanvas.on("mouse:over", handleMouseOver);
     fabricCanvas.on("mouse:out", handleMouseOut);
 
@@ -220,6 +237,7 @@ export const useCanvasInitialization = (
       fabricCanvas.off("mouse:down", handleMouseDown);
       fabricCanvas.off("mouse:move", handleMouseMove);
       fabricCanvas.off("mouse:up", handleMouseUp);
+      fabricCanvas.off("mouse:wheel", handleMouseWheel);
       fabricCanvas.off("mouse:over", handleMouseOver);
       fabricCanvas.off("mouse:out", handleMouseOut);
     };

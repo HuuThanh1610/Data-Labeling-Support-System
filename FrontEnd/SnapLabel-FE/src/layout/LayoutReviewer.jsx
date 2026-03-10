@@ -1,5 +1,5 @@
 import React from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { logoutRequest } from "../feature/auth/authSlice";
 
@@ -9,6 +9,12 @@ const navItems = [
 
 function LayoutReviewer() {
   const dispatch = useDispatch();
+  const location = useLocation();
+  const isReviewDetailPage = location.pathname.startsWith("/reviewer/review");
+  const containerClass = isReviewDetailPage ? "max-w-[95vw]" : "max-w-6xl";
+  const mainClass = `${containerClass} mx-auto p-4 w-full ${
+    isReviewDetailPage ? "flex-1 min-h-0 flex flex-col overflow-hidden" : "flex-1"
+  }`;
 
   const handleLogout = (e) => {
     e.preventDefault();
@@ -16,9 +22,9 @@ function LayoutReviewer() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 flex flex-col">
       <header className="bg-white border-b border-slate-100 shadow-sm">
-        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+        <div className={`${containerClass} mx-auto px-4 py-4 flex items-center justify-between`}>
           <div className="text-lg font-semibold text-violet-600">
             SnapLabel Reviewer
           </div>
@@ -47,7 +53,7 @@ function LayoutReviewer() {
           </button>
         </div>
       </header>
-      <main className="max-w-6xl mx-auto p-4">
+      <main className={mainClass}>
         <Outlet />
       </main>
     </div>

@@ -202,7 +202,7 @@ function* saveAnnotationSaga(action) {
     onFailure,
   } = action.payload || {};
 
-  if (!projectId || !dataItemId || !resultData) {
+  if (!projectId || dataItemId === null || dataItemId === undefined || resultData === null || resultData === undefined) {
     const errorMessage = "Missing annotation payload";
     yield put(saveAnnotationFailure(errorMessage));
     if (typeof onFailure === "function") {

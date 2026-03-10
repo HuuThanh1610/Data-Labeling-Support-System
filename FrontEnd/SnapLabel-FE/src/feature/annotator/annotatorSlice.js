@@ -7,7 +7,7 @@ const initialState = {
   labelSchema: [],
   selectedLabels: [],
   annotations: [],
-  annotationType: "", // '' | 'classification' | 'bounding_box'
+  annotationType: "", // '' | 'classification' | 'bounding_box' | 'polygon'
   tasks: [],
   tasksLoading: false,
   tasksError: null,

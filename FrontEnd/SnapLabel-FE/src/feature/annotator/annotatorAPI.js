@@ -24,11 +24,18 @@ export const saveAnnotationToProject = async (
   resultData,
   timeSpentSeconds = 0,
 ) => {
-  const response = await apiClient().post(`/api/annotations/projects/${projectId}`, {
+  const payload = {
     dataItemId,
-    resultData,
-    timeSpentSeconds,
-  });
+    resultData: resultData ?? {},
+    timeSpentSeconds:
+      Number.isFinite(Number(timeSpentSeconds)) && Number(timeSpentSeconds) >= 0
+        ? Number(timeSpentSeconds)
+        : 0,
+  };
+  const response = await apiClient().post(
+    `/api/annotations/projects/${projectId}`,
+    payload,
+  );
   return response.data?.data || null;
 };
 

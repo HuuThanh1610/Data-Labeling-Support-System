@@ -30,6 +30,13 @@ import ImageNavBar from "./components/ImageNavBar";
 import ImageContainer from "./components/ImageContainer/ImageContainer";
 import AnnotationActionBar from "./components/AnnotationActionBar";
 import AnnotationSidebar from "./components/AnnotationSidebar/AnnotationSidebar";
+import {
+  buildCocoBoundingBoxResult,
+  buildCocoClassificationResult,
+  buildCocoPolygonResult,
+  isCocoResultData,
+  parseCocoResultData,
+} from "../../../helper/cocoAnnotationHelper";
 
 // localStorage helpers
 const loadFromStorage = (key, fallback = null) => {
@@ -92,64 +99,134 @@ const clearTaskStartedAt = (taskId) => {
   }
 };
 
-const buildClassificationResult = (item, labelSchema) => {
-  const labelsById = new Map(
-    labelSchema.flatMap((schema) =>
-      (schema.labels || []).map((label) => [String(label.id), label]),
-    ),
+const buildClassificationResult = (item, labelSchema) =>
+  buildCocoClassificationResult(item, item.selectedLabels || [], labelSchema);
+
+const buildBoundingBoxResult = (item, boundingBoxes, labelSchema) =>
+  buildCocoBoundingBoxResult(item, boundingBoxes, labelSchema);
+
+const buildPolygonResult = (item, polygons, labelSchema) =>
+  buildCocoPolygonResult(item, polygons, labelSchema);
+
+const toIdKey = (value) => String(value ?? "");
+const hasAssignedLabel = (shape) =>
+  shape?.labelId !== null && shape?.labelId !== undefined;
+
+const collectItemAnnotationStats = (item, boundingBoxes, polygons) => {
+  const itemKey = toIdKey(item?.id);
+  const hasLabels = (item?.selectedLabels || []).length > 0;
+  const itemBoxes = (boundingBoxes || []).filter(
+    (box) => toIdKey(box?.itemId) === itemKey,
+  );
+  const itemPolygons = (polygons || []).filter(
+    (polygon) => toIdKey(polygon?.itemId) === itemKey,
+  );
+  const hasLabeledBoxes = itemBoxes.some((box) => hasAssignedLabel(box));
+  const hasLabeledPolygons = itemPolygons.some(
+    (polygon) =>
+      hasAssignedLabel(polygon) &&
+      Array.isArray(polygon.points) &&
+      polygon.points.length >= 3,
   );
 
-  const labels = (item.selectedLabels || [])
-    .map((selected) => {
-      const foundLabel = labelsById.get(String(selected.labelId));
-      if (!foundLabel) return null;
-      return {
-        labelId: foundLabel.id,
-        labelName: foundLabel.name,
-      };
-    })
-    .filter(Boolean);
-
   return {
-    type: "classification",
-    labels,
+    hasLabels,
+    hasLabeledBoxes,
+    hasLabeledPolygons,
+    hasAnyBoxes: itemBoxes.length > 0,
+    hasAnyPolygons: itemPolygons.length > 0,
   };
 };
 
-const buildBoundingBoxResult = (item, boundingBoxes, labelSchema) => {
-  const labelsById = new Map(
-    labelSchema.flatMap((schema) =>
-      (schema.labels || []).map((label) => [String(label.id), label]),
-    ),
-  );
-  const boxes = (boundingBoxes || [])
-    .filter((box) => box.itemId === item.id)
-    .map((box) => {
-      const foundLabel = box.labelId
-        ? labelsById.get(String(box.labelId))
-        : null;
-      return {
-        x: Number(box.x ?? 0),
-        y: Number(box.y ?? 0),
-        width: Number(box.width ?? 0),
-        height: Number(box.height ?? 0),
-        type: "bounding_box",
-        labelId: box.labelId ?? null,
-        label: foundLabel?.name || box.name || "Unknown",
-      };
-    });
-
-  // Keep backward compatibility:
-  // - single box can be read as direct object
-  // - multiple boxes can be read from resultData.boxes
-  if (boxes.length === 1) {
-    return boxes[0];
+const resolveItemAnnotationType = (item, boundingBoxes, polygons) => {
+  const explicitType = String(item?.annotationType || "").toLowerCase();
+  if (
+    explicitType === "classification" ||
+    explicitType === "bounding_box" ||
+    explicitType === "polygon"
+  ) {
+    return explicitType;
   }
-  return { type: "bounding_box", boxes };
+
+  const stats = collectItemAnnotationStats(item, boundingBoxes, polygons);
+  if (stats.hasLabeledPolygons || stats.hasAnyPolygons) return "polygon";
+  if (stats.hasLabeledBoxes || stats.hasAnyBoxes) return "bounding_box";
+  if (stats.hasLabels) return "classification";
+  return "";
+};
+
+const hasItemAnnotation = (item, boundingBoxes, polygons) => {
+  const itemType = resolveItemAnnotationType(item, boundingBoxes, polygons);
+  const stats = collectItemAnnotationStats(item, boundingBoxes, polygons);
+
+  if (itemType === "bounding_box") return stats.hasLabeledBoxes;
+  if (itemType === "polygon") return stats.hasLabeledPolygons;
+  if (itemType === "classification") return stats.hasLabels;
+  return stats.hasLabels || stats.hasLabeledBoxes || stats.hasLabeledPolygons;
+};
+
+const collectUnlabeledShapeStats = (item, boundingBoxes, polygons) => {
+  const itemKey = toIdKey(item?.id);
+  const unlabeledBoxes = (boundingBoxes || []).filter(
+    (box) => toIdKey(box?.itemId) === itemKey && !hasAssignedLabel(box),
+  ).length;
+  const unlabeledPolygons = (polygons || []).filter(
+    (polygon) =>
+      toIdKey(polygon?.itemId) === itemKey &&
+      Array.isArray(polygon?.points) &&
+      polygon.points.length >= 3 &&
+      !hasAssignedLabel(polygon),
+  ).length;
+
+  return {
+    unlabeledBoxes,
+    unlabeledPolygons,
+    hasUnlabeledShapes: unlabeledBoxes > 0 || unlabeledPolygons > 0,
+  };
+};
+
+const resolveLatestShapeIdForItem = (shapes, itemId) => {
+  const itemKey = toIdKey(itemId);
+  const currentItemShapes = (shapes || []).filter(
+    (shape) => toIdKey(shape?.itemId) === itemKey,
+  );
+  if (currentItemShapes.length === 0) return null;
+  return currentItemShapes[currentItemShapes.length - 1]?.id ?? null;
+};
+
+const buildItemResultData = (item, boundingBoxes, polygons, labelSchema) => {
+  const itemType = resolveItemAnnotationType(item, boundingBoxes, polygons);
+
+  if (itemType === "bounding_box") {
+    const result = buildBoundingBoxResult(item, boundingBoxes, labelSchema);
+    return Array.isArray(result?.annotations) && result.annotations.length > 0
+      ? result
+      : {};
+  }
+
+  if (itemType === "polygon") {
+    const result = buildPolygonResult(item, polygons, labelSchema);
+    return Array.isArray(result?.annotations) && result.annotations.length > 0
+      ? result
+      : {};
+  }
+
+  if (itemType === "classification") {
+    const result = buildClassificationResult(item, labelSchema);
+    return Array.isArray(result?.labelIds) && result.labelIds.length > 0
+      ? result
+      : {};
+  }
+
+  return {};
 };
 
 const isBoundingBoxResultData = (resultData) => {
   if (!resultData || typeof resultData !== "object") return false;
+  if (isCocoResultData(resultData)) {
+    const parsed = parseCocoResultData(resultData);
+    return parsed?.annotationType === "bounding_box";
+  }
   if (resultData.type === "bounding_box") return true;
   const hasBoxesArray =
     Array.isArray(resultData.boxes) && resultData.boxes.length > 0;
@@ -159,6 +236,17 @@ const isBoundingBoxResultData = (resultData) => {
     resultData.width !== undefined &&
     resultData.height !== undefined;
   return hasBoxesArray || hasDirectCoords;
+};
+
+const isPolygonResultData = (resultData) => {
+  if (!resultData || typeof resultData !== "object") return false;
+  if (isCocoResultData(resultData)) {
+    const parsed = parseCocoResultData(resultData);
+    return parsed?.annotationType === "polygon";
+  }
+  if (String(resultData.type || "").toLowerCase() === "polygon") return true;
+  if (Array.isArray(resultData.polygons) && resultData.polygons.length > 0) return true;
+  return Array.isArray(resultData.points) && resultData.points.length > 0;
 };
 
 const UnifiedAnnotationPage = () => {
@@ -174,12 +262,14 @@ const UnifiedAnnotationPage = () => {
   // localStorage keys scoped per task
   const STORAGE_KEYS = {
     boxes: `snaplabel_boxes_${taskId}`,
+    polygons: `snaplabel_polygons_${taskId}`,
     annotations: `snaplabel_annotations_${taskId}`,
     labeledItems: `snaplabel_labeled_items_${taskId}`,
   };
 
   const imgRef = useRef(null);
   const hasInitialized = useRef(false);
+  const syncedItemIdRef = useRef(null);
   const hasSeenMyAnnotationsLoading = useRef(false);
   const hasRequestedInProgressSync = useRef(false);
   const requestedDatasetFilesIdRef = useRef(null);
@@ -366,9 +456,13 @@ const UnifiedAnnotationPage = () => {
     }
   }, [filesError]);
 
-  // boundingBoxes và selectedBoxId chỉ lưu local + localStorage, không dùng Redux
+  // shape annotations chỉ lưu local + localStorage, không dùng Redux
   const [boundingBoxes, setBoundingBoxesLocal] = useState([]);
+  const [polygons, setPolygonsLocal] = useState([]);
   const [selectedBoxId, setSelectedBoxIdLocal] = useState(null);
+  const [selectedPolygonId, setSelectedPolygonIdLocal] = useState(null);
+  const [activeBoxLabelId, setActiveBoxLabelId] = useState(null);
+  const [activePolygonLabelId, setActivePolygonLabelId] = useState(null);
 
   const progress =
     dataItems.length === 0
@@ -377,35 +471,27 @@ const UnifiedAnnotationPage = () => {
           const annotatedIds = new Set([
             ...annotations.map((a) => a.itemId),
             ...dataItems
-              .filter(
-                (item) =>
-                  (item.selectedLabels && item.selectedLabels.length > 0) ||
-                  boundingBoxes.some((box) => box.itemId === item.id),
-              )
+              .filter((item) => hasItemAnnotation(item, boundingBoxes, polygons))
               .map((item) => item.id),
           ]);
           return Math.round((annotatedIds.size / dataItems.length) * 100);
         })();
 
-  // Lưu progress vào localStorage mỗi khi annotations / dataItems / boundingBoxes thay đổi
+  // Lưu progress vào localStorage mỗi khi annotations / dataItems / shapes thay đổi
   useEffect(() => {
     if (readOnly) return;
     if (dataItems.length === 0) return;
     const annotatedCount = new Set([
       ...annotations.map((a) => a.itemId),
       ...dataItems
-        .filter(
-          (item) =>
-            (item.selectedLabels && item.selectedLabels.length > 0) ||
-            boundingBoxes.some((box) => box.itemId === item.id),
-        )
+        .filter((item) => hasItemAnnotation(item, boundingBoxes, polygons))
         .map((item) => item.id),
     ]).size;
     saveToStorage(`snaplabel_progress_${taskId}`, {
       completedItems: annotatedCount,
       itemsCount: dataItems.length,
     });
-  }, [annotations, dataItems, boundingBoxes]); // eslint-disable-line
+  }, [annotations, dataItems, boundingBoxes, polygons]); // eslint-disable-line
 
   const updateBoundingBoxes = (newBoxes) => {
     setBoundingBoxesLocal(newBoxes);
@@ -414,6 +500,16 @@ const UnifiedAnnotationPage = () => {
       localStorage.removeItem(`snaplabel_boxes_${taskId}`);
     } else {
       saveToStorage(`snaplabel_boxes_${taskId}`, newBoxes);
+    }
+  };
+
+  const updatePolygons = (newPolygons) => {
+    setPolygonsLocal(newPolygons);
+    if (readOnly) return;
+    if (newPolygons.length === 0) {
+      localStorage.removeItem(`snaplabel_polygons_${taskId}`);
+    } else {
+      saveToStorage(`snaplabel_polygons_${taskId}`, newPolygons);
     }
   };
 
@@ -538,13 +634,62 @@ const UnifiedAnnotationPage = () => {
           const allLabels = schemasWithLabels.flatMap((s) =>
             s.labels.map((l) => ({ ...l, schemaId: s.id })),
           );
+          const externalLabelById = new Map(
+            allLabels.map((label) => [
+              String(label.id),
+              {
+                id: label.id,
+                name: label.name,
+                color: label.color,
+              },
+            ]),
+          );
+          const resolveToSelectedLabel = (category) => {
+            const found = allLabels.find(
+              (label) =>
+                String(label.id) === String(category?.id) ||
+                String(label.name).toLowerCase() ===
+                  String(category?.name || "").toLowerCase(),
+            );
+            if (!found) return null;
+            return {
+              schemaId: found.schemaId,
+              labelId: found.id,
+            };
+          };
 
           const hydratedItems = items.map((item) => {
             const annot = apiAnnotations.find((a) => a.dataItemId === item.id);
             if (!annot) return item;
             const rd = annot.resultData || {};
+            const parsedCoco = parseCocoResultData(rd, { externalLabelById });
+            if (parsedCoco) {
+              if (parsedCoco.annotationType === "classification") {
+                return {
+                  ...item,
+                  annotationType: "classification",
+                  selectedLabels: (parsedCoco.selectedCategories || [])
+                    .map(resolveToSelectedLabel)
+                    .filter(Boolean),
+                };
+              }
+              return {
+                ...item,
+                annotationType: parsedCoco.annotationType,
+                selectedLabels: [],
+              };
+            }
+
             const type = rd.type;
             const isBoundingData = isBoundingBoxResultData(rd);
+            const isPolygonData = isPolygonResultData(rd);
+            if (isPolygonData) {
+              return {
+                ...item,
+                annotationType: "polygon",
+                selectedLabels: [],
+              };
+            }
             if (isBoundingData) {
               return {
                 ...item,
@@ -586,10 +731,104 @@ const UnifiedAnnotationPage = () => {
           });
 
           const hydratedBoxes = [];
+          const hydratedPolygons = [];
           apiAnnotations.forEach((annot) => {
             const item = items.find((i) => i.id === annot.dataItemId);
             if (!item) return;
             const rd = annot.resultData || {};
+            const parsedCoco = parseCocoResultData(rd, { externalLabelById });
+
+            if (parsedCoco?.annotationType === "polygon") {
+              parsedCoco.polygons.forEach((polygon, index) => {
+                const found = allLabels.find(
+                  (label) =>
+                    String(label.id) === String(polygon.labelId) ||
+                    String(label.name).toLowerCase() ===
+                      String(polygon.label || "").toLowerCase(),
+                );
+                hydratedPolygons.push({
+                  id: `api-poly-${annot.id}-${index}`,
+                  itemId: item.id,
+                  points: polygon.points || [],
+                  labelId: found?.id ?? polygon.labelId ?? null,
+                  name:
+                    found?.name ||
+                    polygon.name ||
+                    polygon.label ||
+                    `Polygon ${index + 1}`,
+                  color: polygon.color || found?.color || "#10b981",
+                });
+              });
+              return;
+            }
+
+            if (parsedCoco?.annotationType === "bounding_box") {
+              parsedCoco.boundingBoxes.forEach((box, index) => {
+                const found = allLabels.find(
+                  (label) =>
+                    String(label.id) === String(box.labelId) ||
+                    String(label.name).toLowerCase() ===
+                      String(box.label || "").toLowerCase(),
+                );
+                hydratedBoxes.push({
+                  id: `api-${annot.id}-${index}`,
+                  itemId: item.id,
+                  x: box.x ?? 0,
+                  y: box.y ?? 0,
+                  width: box.width ?? 0,
+                  height: box.height ?? 0,
+                  labelId: found?.id ?? box.labelId ?? null,
+                  name:
+                    found?.name ||
+                    box.name ||
+                    box.label ||
+                    `Box ${index + 1}`,
+                  color: box.color || found?.color || "#ef4444",
+                });
+              });
+              return;
+            }
+
+            if (isPolygonResultData(rd)) {
+              const polygonSource = Array.isArray(rd.polygons) ? rd.polygons : [rd];
+              polygonSource.forEach((polygon, index) => {
+                const points = (Array.isArray(polygon.points) ? polygon.points : [])
+                  .map((point) => {
+                    if (Array.isArray(point) && point.length >= 2) {
+                      return {
+                        x: Number(point[0] ?? 0),
+                        y: Number(point[1] ?? 0),
+                      };
+                    }
+                    if (point && typeof point === "object") {
+                      return {
+                        x: Number(point.x ?? 0),
+                        y: Number(point.y ?? 0),
+                      };
+                    }
+                    return null;
+                  })
+                  .filter(Boolean);
+                if (points.length < 3) return;
+                const found = allLabels.find(
+                  (label) =>
+                    label.id === polygon.labelId ||
+                    label.name === polygon.label,
+                );
+                hydratedPolygons.push({
+                  id: `api-poly-${annot.id}-${index}`,
+                  itemId: item.id,
+                  points,
+                  labelId: found?.id ?? polygon.labelId ?? null,
+                  name:
+                    found?.name ||
+                    polygon.label ||
+                    `Polygon ${index + 1}`,
+                  color: polygon.color || found?.color || "#10b981",
+                });
+              });
+              return;
+            }
             if (!isBoundingBoxResultData(rd)) return;
 
             const mapBox = (box, idx) => {
@@ -605,7 +844,7 @@ const UnifiedAnnotationPage = () => {
                 height: box.height ?? 0,
                 labelId: found?.id,
                 name: found?.name || box.label || `Box ${idx + 1}`,
-                color: found?.color || box.color || "#ef4444",
+                color: box.color || found?.color || "#ef4444",
               };
             };
             if (Array.isArray(rd.boxes)) {
@@ -628,13 +867,15 @@ const UnifiedAnnotationPage = () => {
               ),
             );
           }
-          if (hydratedBoxes.length > 0) setBoundingBoxesLocal(hydratedBoxes);
+          setBoundingBoxesLocal(hydratedBoxes);
+          setPolygonsLocal(hydratedPolygons);
           hasInitialized.current = true;
           return;
         }
 
         // --- Normal mode: load from localStorage ---
         const savedBoxes = loadFromStorage(STORAGE_KEYS.boxes, []);
+        const savedPolygons = loadFromStorage(STORAGE_KEYS.polygons, []);
         const savedAnnotations = loadFromStorage(STORAGE_KEYS.annotations, []);
         const savedLabeledItems = loadFromStorage(
           STORAGE_KEYS.labeledItems,
@@ -644,9 +885,18 @@ const UnifiedAnnotationPage = () => {
         const itemsWithSaved = items.map((item) => {
           const saved = savedLabeledItems.find((s) => s.id === item.id);
           const hasSavedBoxes = savedBoxes.some((box) => box.itemId === item.id);
+          const hasSavedPolygons = savedPolygons.some(
+            (polygon) => polygon.itemId === item.id,
+          );
           return {
             ...item,
-            annotationType: saved?.annotationType || (hasSavedBoxes ? "bounding_box" : ""),
+            annotationType:
+              saved?.annotationType ||
+              (hasSavedPolygons
+                ? "polygon"
+                : hasSavedBoxes
+                  ? "bounding_box"
+                  : ""),
             selectedLabels: saved?.selectedLabels || [],
           };
         });
@@ -662,7 +912,8 @@ const UnifiedAnnotationPage = () => {
             ),
           );
         }
-        if (savedBoxes.length > 0) setBoundingBoxesLocal(savedBoxes);
+        setBoundingBoxesLocal(savedBoxes);
+        setPolygonsLocal(savedPolygons);
         if (savedAnnotations.length > 0)
           dispatch(setAnnotations(savedAnnotations));
         hasInitialized.current = true;
@@ -676,6 +927,8 @@ const UnifiedAnnotationPage = () => {
     };
 
     loadData();
+    // Intentional dependency scope: avoid rehydrating from API/storage on every derived change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     fileItems,
     filesLoading,
@@ -706,12 +959,25 @@ const UnifiedAnnotationPage = () => {
     const labeled = dataItems
       .map((item) => {
         const hasBoxes = boundingBoxes.some((box) => box.itemId === item.id);
-        const resolvedType = item.annotationType || (hasBoxes ? "bounding_box" : "");
+        const hasPolygons = polygons.some(
+          (polygon) => polygon.itemId === item.id,
+        );
+        const resolvedType =
+          item.annotationType ||
+          (hasPolygons
+            ? "polygon"
+            : hasBoxes
+              ? "bounding_box"
+              : "");
         return {
           id: item.id,
           annotationType: resolvedType,
           selectedLabels: item.selectedLabels || [],
-          hasData: Boolean(resolvedType) || (item.selectedLabels?.length || 0) > 0 || hasBoxes,
+          hasData:
+            Boolean(resolvedType) ||
+            (item.selectedLabels?.length || 0) > 0 ||
+            hasBoxes ||
+            hasPolygons,
         };
       })
       .filter((item) => item.hasData)
@@ -725,19 +991,33 @@ const UnifiedAnnotationPage = () => {
     } else {
       saveToStorage(STORAGE_KEYS.labeledItems, labeled);
     }
-  }, [boundingBoxes, dataItems]); // eslint-disable-line
+  }, [boundingBoxes, polygons, dataItems]); // eslint-disable-line
 
   // Sync annotationType + selectedLabels khi chuyển ảnh
   useEffect(() => {
     if (dataItems.length === 0) return;
     const targetItem = dataItems[currentItemIndex] || dataItems[0];
+    const nextItemId = targetItem?.id ?? null;
+    const prevItemId = syncedItemIdRef.current;
+    const itemChanged =
+      String(prevItemId ?? "") !== String(nextItemId ?? "");
+    if (itemChanged) {
+      setSelectedBoxIdLocal(null);
+      setSelectedPolygonIdLocal(null);
+      syncedItemIdRef.current = nextItemId;
+    }
 
     // Type cố định từ schema (nếu có), fallback về item đã lưu
     const schemaType = labelSchema[0]?.type || "";
     const hasBoxesInItem = boundingBoxes.some((box) => box.itemId === targetItem.id);
+    const hasPolygonsInItem = polygons.some(
+      (polygon) => polygon.itemId === targetItem.id,
+    );
     const inferredType =
       targetItem.selectedLabels?.length > 0
         ? "classification"
+        : hasPolygonsInItem
+          ? "polygon"
         : hasBoxesInItem
           ? "bounding_box"
           : "";
@@ -753,12 +1033,14 @@ const UnifiedAnnotationPage = () => {
         dispatch(addSelectedLabel(label)),
       );
     }
-  }, [boundingBoxes, currentItemIndex, dataItems]); // eslint-disable-line
+  }, [boundingBoxes, polygons, currentItemIndex, dataItems]); // eslint-disable-line
 
   // --- Handlers ---
   const handleAnnotationTypeChange = (type) => {
     dispatch(setAnnotationType(type));
     dispatch(clearSelectedLabels());
+    setSelectedBoxIdLocal(null);
+    setSelectedPolygonIdLocal(null);
     if (currentItem) {
       dispatch(
         setDataItems(
@@ -806,21 +1088,61 @@ const UnifiedAnnotationPage = () => {
   };
 
   const handleBoundingBoxDelete = (boxId) => {
-    updateBoundingBoxes(boundingBoxes.filter((b) => b.id !== boxId));
+    updateBoundingBoxes(
+      boundingBoxes.filter((b) => String(b.id) !== String(boxId)),
+    );
+  };
+
+  const handlePolygonDelete = (polygonId) => {
+    updatePolygons(
+      polygons.filter((polygon) => String(polygon.id) !== String(polygonId)),
+    );
   };
 
   const handleBoxLabelAssign = (boxId, labelId) => {
     const allLabels = labelSchema.flatMap((s) => s.labels);
-    const label = allLabels.find((l) => l.id === labelId);
+    const label = allLabels.find((l) => String(l.id) === String(labelId));
+    setActiveBoxLabelId(label?.id ?? null);
+
+    const targetBoxId =
+      boxId ??
+      resolveLatestShapeIdForItem(boundingBoxes, currentItem?.id);
+    if (targetBoxId === null || targetBoxId === undefined) return;
+    setSelectedBoxIdLocal(targetBoxId);
+
     updateBoundingBoxes(
       boundingBoxes.map((b) =>
-        b.id === boxId
+        String(b.id) === String(targetBoxId)
           ? {
               ...b,
-              labelId,
+              labelId: label?.id ?? labelId,
               name: label?.name || b.name,
             }
           : b,
+      ),
+    );
+  };
+
+  const handlePolygonLabelAssign = (polygonId, labelId) => {
+    const allLabels = labelSchema.flatMap((schema) => schema.labels);
+    const label = allLabels.find((item) => String(item.id) === String(labelId));
+    setActivePolygonLabelId(label?.id ?? null);
+
+    const targetPolygonId =
+      polygonId ??
+      resolveLatestShapeIdForItem(polygons, currentItem?.id);
+    if (targetPolygonId === null || targetPolygonId === undefined) return;
+    setSelectedPolygonIdLocal(targetPolygonId);
+
+    updatePolygons(
+      polygons.map((polygon) =>
+        String(polygon.id) === String(targetPolygonId)
+          ? {
+              ...polygon,
+              labelId: label?.id ?? labelId,
+              name: label?.name || polygon.name,
+            }
+          : polygon,
       ),
     );
   };
@@ -871,23 +1193,63 @@ const UnifiedAnnotationPage = () => {
       return;
     }
 
-    const normalizedItems = dataItems.map((item) =>
-      item.id === currentItem?.id
+    const normalizedItems = dataItems.map((item) => {
+      const isCurrentItem = toIdKey(item.id) === toIdKey(currentItem?.id);
+      const mergedItem = isCurrentItem
         ? { ...item, annotationType, selectedLabels }
-        : item,
-    );
+        : item;
+      const resolvedType = resolveItemAnnotationType(
+        mergedItem,
+        boundingBoxes,
+        polygons,
+      );
 
-    const allItemsHaveAnnotation = normalizedItems.every((item) => {
-      const itemType = (item.annotationType || "").toLowerCase();
-      const hasLabels = (item.selectedLabels || []).length > 0;
-      const hasBoxes = boundingBoxes.some((box) => box.itemId === item.id);
-
-      if (itemType === "bounding_box") return hasBoxes;
-      return hasLabels;
+      return resolvedType
+        ? { ...mergedItem, annotationType: resolvedType }
+        : mergedItem;
     });
 
-    if (!allItemsHaveAnnotation) {
-      alert("Please complete all images before submitting.");
+    const unlabeledItems = normalizedItems
+      .map((item) => ({
+        item,
+        ...collectUnlabeledShapeStats(item, boundingBoxes, polygons),
+      }))
+      .filter((entry) => entry.hasUnlabeledShapes);
+
+    if (unlabeledItems.length > 0) {
+      const previewItems = unlabeledItems.slice(0, 5);
+      const detailLines = previewItems.map(
+        ({ item, unlabeledBoxes, unlabeledPolygons }) => {
+          const parts = [];
+          if (unlabeledBoxes > 0) {
+            parts.push(
+              `${unlabeledBoxes} unlabeled box${unlabeledBoxes > 1 ? "es" : ""}`,
+            );
+          }
+          if (unlabeledPolygons > 0) {
+            parts.push(
+              `${unlabeledPolygons} unlabeled polygon${
+                unlabeledPolygons > 1 ? "s" : ""
+              }`,
+            );
+          }
+
+          return `- ${item.filename || `item-${item.id}`}: ${parts.join(", ")}`;
+        },
+      );
+      const remainingCount = unlabeledItems.length - previewItems.length;
+      const remainingText =
+        remainingCount > 0
+          ? `\n- and ${remainingCount} more item${
+              remainingCount > 1 ? "s" : ""
+            }`
+          : "";
+
+      alert(
+        `Some annotations do not have labels.\nAssign labels before submitting.\n\n${detailLines.join(
+          "\n",
+        )}${remainingText}`,
+      );
       return;
     }
 
@@ -897,15 +1259,16 @@ const UnifiedAnnotationPage = () => {
 
       await Promise.all(
         normalizedItems.map((item) => {
-          const itemType = (item.annotationType || "").toLowerCase();
           const elapsedSeconds = Math.max(
             1,
             Math.floor((Date.now() - taskStartedAtRef.current) / 1000),
           );
-          const resultData =
-            itemType === "bounding_box"
-              ? buildBoundingBoxResult(item, boundingBoxes, labelSchema)
-              : buildClassificationResult(item, labelSchema);
+          const resultData = buildItemResultData(
+            item,
+            boundingBoxes,
+            polygons,
+            labelSchema,
+          );
 
           return new Promise((resolve, reject) => {
             dispatch(
@@ -937,6 +1300,7 @@ const UnifiedAnnotationPage = () => {
       });
 
       localStorage.removeItem(STORAGE_KEYS.boxes);
+      localStorage.removeItem(STORAGE_KEYS.polygons);
       localStorage.removeItem(STORAGE_KEYS.annotations);
       localStorage.removeItem(STORAGE_KEYS.labeledItems);
       localStorage.removeItem(`snaplabel_progress_${taskId}`);
@@ -956,17 +1320,32 @@ const UnifiedAnnotationPage = () => {
 
   // --- Derived ---
   const currentItemBoxes = currentItem
-    ? boundingBoxes.filter((box) => box.itemId === currentItem.id)
+    ? boundingBoxes.filter(
+        (box) => toIdKey(box.itemId) === toIdKey(currentItem.id),
+      )
     : [];
-  const isTypeLocked = currentItemBoxes.length > 0 || selectedLabels.length > 0;
+  const currentItemPolygons = currentItem
+    ? polygons.filter(
+        (polygon) => toIdKey(polygon.itemId) === toIdKey(currentItem.id),
+      )
+    : [];
+  const activeBoxLabel =
+    labelSchema
+      .flatMap((schema) => schema.labels || [])
+      .find((label) => String(label.id) === String(activeBoxLabelId)) || null;
+  const activePolygonLabel =
+    labelSchema
+      .flatMap((schema) => schema.labels || [])
+      .find((label) => String(label.id) === String(activePolygonLabelId)) ||
+    null;
+  const isTypeLocked =
+    currentItemBoxes.length > 0 ||
+    currentItemPolygons.length > 0 ||
+    selectedLabels.length > 0;
   const annotatedCount = new Set([
     ...annotations.map((a) => a.itemId),
     ...dataItems
-      .filter(
-        (item) =>
-          item.selectedLabels?.length > 0 ||
-          boundingBoxes.some((box) => box.itemId === item.id),
-      )
+      .filter((item) => hasItemAnnotation(item, boundingBoxes, polygons))
       .map((item) => item.id),
   ]).size;
 
@@ -1086,18 +1465,25 @@ const UnifiedAnnotationPage = () => {
               }
             }}
             boundingBoxes={boundingBoxes}
+            polygons={polygons}
             selectedBoxId={selectedBoxId}
+            selectedPolygonId={selectedPolygonId}
             labelSchema={labelSchema}
             onBoxesChange={updateBoundingBoxes}
+            onPolygonsChange={updatePolygons}
             onBoxSelect={setSelectedBoxIdLocal}
+            onPolygonSelect={setSelectedPolygonIdLocal}
             readOnly={readOnly}
+            defaultBoxLabelId={activeBoxLabel?.id ?? null}
+            defaultBoxLabelName={activeBoxLabel?.name || ""}
+            defaultPolygonLabelId={activePolygonLabel?.id ?? null}
+            defaultPolygonLabelName={activePolygonLabel?.name || ""}
           />
 
           <AnnotationActionBar
             currentIndex={currentItemIndex}
             totalCount={dataItems.length}
             annotationType={annotationType}
-            isAllDone={annotatedCount >= dataItems.length}
             onClear={handleClearSelection}
             onSubmit={handleSubmitAnnotation}
             readOnly={readOnly}
@@ -1114,13 +1500,21 @@ const UnifiedAnnotationPage = () => {
           selectedLabels={selectedLabels}
           currentItem={currentItem}
           boundingBoxes={boundingBoxes}
+          polygons={polygons}
           selectedBoxId={selectedBoxId}
+          selectedPolygonId={selectedPolygonId}
           onTypeChange={handleAnnotationTypeChange}
           onLabelSelect={handleLabelSelect}
           onBoxSelect={setSelectedBoxIdLocal}
+          onPolygonSelect={setSelectedPolygonIdLocal}
           onDeleteBox={handleBoundingBoxDelete}
+          onDeletePolygon={handlePolygonDelete}
           onBoxesChange={updateBoundingBoxes}
+          onPolygonsChange={updatePolygons}
           onBoxLabelAssign={handleBoxLabelAssign}
+          onPolygonLabelAssign={handlePolygonLabelAssign}
+          activeBoxLabelId={activeBoxLabel?.id ?? null}
+          activePolygonLabelId={activePolygonLabel?.id ?? null}
           readOnly={readOnly}
         />
       </div>

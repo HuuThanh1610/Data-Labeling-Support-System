@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { toast } from "react-toastify";
-import { useBoundingBoxSync } from "../../../../../../hooks/useBoundingBoxSync";
+import { getBoxColor } from "../../../../../../helper/boundingBoxHelper";
 
 const BoundingBoxPanel = ({
   currentItem,
@@ -16,17 +16,8 @@ const BoundingBoxPanel = ({
   const colorInputRefs = useRef({});
   const previousNamesRef = useRef({});
 
-  const { getBoxColor } = useBoundingBoxSync(
-    null,
-    null,
-    boundingBoxes,
-    currentItem?.id,
-    labelSchema,
-    false,
-  );
-
   const currentItemBoxes = boundingBoxes.filter(
-    (box) => box.itemId === currentItem.id,
+    (box) => String(box.itemId) === String(currentItem.id),
   );
 
   const handleBoxRename = (boxId, newName) => {
@@ -36,6 +27,24 @@ const BoundingBoxPanel = ({
   };
 
   const handleColorChange = (boxId, newColor) => {
+    const normalizedNewColor = String(newColor || "").trim().toLowerCase();
+    if (!normalizedNewColor) return;
+
+      const hasDuplicateColor = currentItemBoxes.some((box) => {
+        if (String(box.id) === String(boxId)) return false;
+        const boxColor = String(
+        box.color || getBoxColor(box, labelSchema) || "",
+      )
+        .trim()
+        .toLowerCase();
+      return boxColor === normalizedNewColor;
+    });
+
+    if (hasDuplicateColor) {
+      toast.warning("Moi box phai co ma mau khac nhau.");
+      return;
+    }
+
     onBoxesChange(
       boundingBoxes.map((b) =>
         b.id === boxId ? { ...b, color: newColor } : b,
@@ -71,7 +80,8 @@ const BoundingBoxPanel = ({
         event.target?.classList?.contains?.("upper-canvas") ||
         event.target?.classList?.contains?.("lower-canvas");
 
-      if (isCanvasArea) return;
+      const isSidebarArea = event.target?.closest?.("[data-annotation-sidebar='true']");
+      if (isCanvasArea || isSidebarArea) return;
       onSelectBox(null);
     };
 
@@ -88,8 +98,7 @@ const BoundingBoxPanel = ({
       </h4>
       <div className="space-y-2">
         {currentItemBoxes.map((box, index) => {
-          const boxColor =
-            box.color || (getBoxColor ? getBoxColor(box) : "#ef4444");
+          const boxColor = box.color || getBoxColor(box, labelSchema) || "#ef4444";
 
           return (
             <div
@@ -110,18 +119,23 @@ const BoundingBoxPanel = ({
                 <div className="flex items-center flex-1 gap-2">
                   {/* Color picker trigger */}
                   <div className="relative shrink-0">
-                    <div
-                      className={`w-4 h-4 rounded border transition-transform ${readOnly ? "cursor-not-allowed" : "cursor-pointer hover:scale-110"}`}
+                    <button
+                      type="button"
+                      className={`w-4 h-4 rounded border transition-transform ${
+                        readOnly ? "cursor-not-allowed" : "cursor-pointer hover:scale-110"
+                      }`}
                       style={{ backgroundColor: boxColor }}
                       title={readOnly ? "" : "Click to change color"}
-                      onClick={() =>
-                        !readOnly && colorInputRefs.current[box.id]?.click()
-                      }
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        if (!readOnly) colorInputRefs.current[box.id]?.click();
+                      }}
                     />
                     <input
                       ref={(el) => (colorInputRefs.current[box.id] = el)}
                       type="color"
                       value={boxColor}
+                      onClick={(event) => event.stopPropagation()}
                       onChange={(e) =>
                         !readOnly && handleColorChange(box.id, e.target.value)
                       }

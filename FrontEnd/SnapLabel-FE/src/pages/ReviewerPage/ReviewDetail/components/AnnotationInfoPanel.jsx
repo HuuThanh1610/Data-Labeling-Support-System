@@ -1,6 +1,6 @@
 import React from "react";
 
-function AnnotationInfoPanel({ item, boxColors }) {
+function AnnotationInfoPanel({ item }) {
   return (
     <div className="bg-white rounded-xl p-5 shadow-sm border border-slate-100">
       <h3 className="text-sm font-semibold text-slate-700 mb-3">Annotator Labels</h3>
@@ -25,20 +25,37 @@ function AnnotationInfoPanel({ item, boxColors }) {
       {item.annotationType === "bounding_box" && (
         <div className="space-y-2">
           {item.boundingBoxes.length > 0 ? (
-            item.boundingBoxes.map((box, i) => (
+            item.boundingBoxes.map((box) => (
               <div key={box.id} className="flex items-center gap-2 text-sm">
                 <span
                   className="w-3 h-3 rounded-sm shrink-0"
-                  style={{ backgroundColor: boxColors[i % boxColors.length] }}
+                  style={{ backgroundColor: box.color || "#3b82f6" }}
                 />
                 <span className="text-slate-700 font-medium">{box.label}</span>
-                <span className="text-slate-400 text-xs ml-auto">
-                  {box.width}x{box.height}
-                </span>
               </div>
             ))
           ) : (
             <p className="text-slate-400 text-sm">No bounding boxes</p>
+          )}
+        </div>
+      )}
+
+      {item.annotationType === "polygon" && (
+        <div className="space-y-2">
+          {item.polygons?.length > 0 ? (
+            item.polygons.map((polygon) => (
+              <div key={polygon.id} className="flex items-center gap-2 text-sm">
+                <span
+                  className="w-3 h-3 rounded-sm shrink-0"
+                  style={{ backgroundColor: polygon.color || "#10b981" }}
+                />
+                <span className="text-slate-700 font-medium">
+                  {polygon.label || polygon.name}
+                </span>
+              </div>
+            ))
+          ) : (
+            <p className="text-slate-400 text-sm">No labels</p>
           )}
         </div>
       )}
