@@ -27,6 +27,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -372,6 +373,80 @@ public class DatasetService {
         dataItemRepository.saveAll(dataItems);
 
         log.info("Deleted dataset: {} and removed files from Cloudinary", id);
+    }
+    
+    /**
+     * Delete one or more data items from a dataset
+     * - Soft delete data items
+     * - Remove files from Cloudinary
+     * - Validate all items belong to the dataset
+     */
+    @Transactional
+    public com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DeleteDataItemsResponse deleteDataItems(
+            Long datasetId, 
+            List<Long> dataItemIds) {
+        
+        // Validate dataset exists
+        Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(datasetId)
+                .orElseThrow(() -> new ResourceNotFoundException("Dataset not found with id: " + datasetId));
+        
+        if (dataItemIds == null || dataItemIds.isEmpty()) {
+            throw new BadRequestException("Data item IDs list cannot be empty");
+        }
+        
+        List<Long> deletedItemIds = new ArrayList<>();
+        int successCount = 0;
+        
+        for (Long itemId : dataItemIds) {
+            try {
+                // Find data item
+                DataItem dataItem = dataItemRepository.findByIdAndIsDeletedFalse(itemId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Data item not found with id: " + itemId));
+                
+                // Validate item belongs to this dataset
+                if (!dataItem.getDataset().getId().equals(datasetId)) {
+                    throw new BadRequestException("Data item " + itemId + " does not belong to dataset " + datasetId);
+                }
+                
+                // Delete file from Cloudinary
+                if (dataItem.getCloudinaryPublicId() != null) {
+                    try {
+                        cloudinaryService.deleteFile(dataItem.getCloudinaryPublicId());
+                        log.info("Deleted file from Cloudinary: {}", dataItem.getCloudinaryPublicId());
+                    } catch (Exception e) {
+                        log.error("Error deleting file from Cloudinary: {}", dataItem.getCloudinaryPublicId(), e);
+                        // Continue with soft delete even if Cloudinary deletion fails
+                    }
+                }
+                
+                // Soft delete data item
+                dataItem.setIsDeleted(true);
+                dataItemRepository.save(dataItem);
+                
+                deletedItemIds.add(itemId);
+                successCount++;
+                
+            } catch (ResourceNotFoundException | BadRequestException e) {
+                log.error("Failed to delete data item {}: {}", itemId, e.getMessage());
+                throw e; // Re-throw validation errors
+            } catch (Exception e) {
+                log.error("Unexpected error deleting data item {}: {}", itemId, e.getMessage());
+                throw new RuntimeException("Failed to delete data item " + itemId + ": " + e.getMessage());
+            }
+        }
+        
+        String message = String.format("Successfully deleted %d data item(s) from dataset '%s'", 
+                successCount, dataset.getName());
+        
+        log.info("Deleted {} data item(s) from dataset {}", successCount, datasetId);
+        
+        return new com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DeleteDataItemsResponse(
+                datasetId,
+                dataset.getName(),
+                successCount,
+                deletedItemIds,
+                message
+        );
     }
 
     private DatasetResponse mapToResponse(Dataset dataset) {
