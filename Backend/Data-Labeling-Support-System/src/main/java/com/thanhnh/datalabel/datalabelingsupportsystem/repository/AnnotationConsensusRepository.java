@@ -12,21 +12,21 @@ import java.util.Optional;
 @Repository
 public interface AnnotationConsensusRepository extends JpaRepository<AnnotationConsensus, Long> {
 
-    List<AnnotationConsensus> findByTaskId(Long taskId);
+    List<AnnotationConsensus> findByAnnotatorTaskId(Long annotatorTaskId);
 
-    Page<AnnotationConsensus> findByTaskId(Long taskId, Pageable pageable);
+    Page<AnnotationConsensus> findByAnnotatorTaskId(Long annotatorTaskId, Pageable pageable);
 
     List<AnnotationConsensus> findByDataItemId(Long dataItemId);
 
     Page<AnnotationConsensus> findByDataItemId(Long dataItemId, Pageable pageable);
 
-    Optional<AnnotationConsensus> findByTaskIdAndDataItemId(Long taskId, Long dataItemId);
+    Optional<AnnotationConsensus> findByAnnotatorTaskIdAndDataItemId(Long annotatorTaskId, Long dataItemId);
 
     List<AnnotationConsensus> findByIsAccepted(Boolean isAccepted);
 
     Page<AnnotationConsensus> findByIsAccepted(Boolean isAccepted, Pageable pageable);
 
-    long countByTaskId(Long taskId);
+    long countByAnnotatorTaskId(Long annotatorTaskId);
 
-    long countByTaskIdAndIsAccepted(Long taskId, Boolean isAccepted);
+    long countByAnnotatorTaskIdAndIsAccepted(Long annotatorTaskId, Boolean isAccepted);
 }

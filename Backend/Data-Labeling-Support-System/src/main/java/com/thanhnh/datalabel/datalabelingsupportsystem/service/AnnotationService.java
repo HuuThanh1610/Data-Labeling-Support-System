@@ -25,7 +25,9 @@ public class AnnotationService {
     private final ReviewRepository reviewRepository;
     private final ProjectRepository projectRepository;
     private final DatasetRepository datasetRepository;
-    private final AnnotationTaskRepository annotationTaskRepository;
+    // TODO: Replace with AnnotatorTaskRepository when implementing task assignment
+    // flow
+    // private final AnnotatorTaskRepository annotatorTaskRepository;
     private final LabelSchemaRepository labelSchemaRepository;
 
     /**
@@ -168,9 +170,10 @@ public class AnnotationService {
             annotator.setId(userId);
             annotation.setAnnotator(annotator);
 
+            // TODO: Require AnnotatorTask to exist before creating annotation
             // Find or create task for this project/dataset
-            AnnotationTask task = findOrCreateTask(projectId, dataItem.getDataset());
-            annotation.setTask(task);
+            // AnnotatorTask task = findOrCreateTask(projectId, dataItem.getDataset());
+            // annotation.setAnnotatorTask(task);
         }
 
         annotation = annotationRepository.save(annotation);
@@ -187,7 +190,7 @@ public class AnnotationService {
                 .orElseThrow(() -> new IllegalArgumentException("Annotation not found: " + annotationId));
 
         // Verify user has access to this annotation
-        Long projectId = annotation.getTask().getProject().getId();
+        Long projectId = annotation.getAnnotatorTask().getProject().getId();
         verifyProjectAccess(projectId, userId);
 
         return mapToAnnotationResponse(annotation);
@@ -204,7 +207,7 @@ public class AnnotationService {
         // Get all annotations by this user for this project
         List<Annotation> allAnnotations = annotationRepository.findByAnnotatorId(userId)
                 .stream()
-                .filter(a -> a.getTask().getProject().getId().equals(projectId))
+                .filter(a -> a.getAnnotatorTask().getProject().getId().equals(projectId))
                 .collect(Collectors.toList());
 
         // Apply pagination manually
@@ -229,7 +232,7 @@ public class AnnotationService {
         // Get all annotations by this user for this project
         List<Annotation> annotations = annotationRepository.findByAnnotatorId(userId)
                 .stream()
-                .filter(a -> a.getTask().getProject().getId().equals(projectId))
+                .filter(a -> a.getAnnotatorTask().getProject().getId().equals(projectId))
                 .collect(Collectors.toList());
 
         return annotations.stream()
@@ -266,13 +269,12 @@ public class AnnotationService {
         // Count by review status
         long approvedItems = 0;
         long rejectedItems = 0;
-        long needFixItems = 0;
-        long pendingItems = 0;
+        long pendingItems = 0; // Annotations chưa được review
 
         for (Annotation annotation : annotations) {
             List<Review> reviews = reviewRepository.findByAnnotationId(annotation.getId());
             if (reviews.isEmpty()) {
-                pendingItems++;
+                pendingItems++; // Chưa có review nào
             } else {
                 Review latestReview = reviews.get(reviews.size() - 1);
                 switch (latestReview.getStatus()) {
@@ -281,12 +283,6 @@ public class AnnotationService {
                         break;
                     case REJECTED:
                         rejectedItems++;
-                        break;
-                    case NEED_FIX:
-                        needFixItems++;
-                        break;
-                    case PENDING:
-                        pendingItems++;
                         break;
                 }
             }
@@ -300,7 +296,7 @@ public class AnnotationService {
                 .pendingItems(pendingItems)
                 .approvedItems(approvedItems)
                 .rejectedItems(rejectedItems)
-                .needFixItems(needFixItems)
+                .needFixItems(0) // Không còn NEED_FIX status
                 .completionPercentage(Math.round(completionPercentage * 100.0) / 100.0)
                 .build();
     }
@@ -371,45 +367,49 @@ public class AnnotationService {
                 .build();
     }
 
-    /**
-     * Find existing task or create a new one for the project/dataset
+    // TODO: Remove this method - no longer auto-creating tasks with new
+    // AnnotatorTask model
+    /*
+     * private AnnotatorTask findOrCreateTask(Long projectId, Dataset dataset) {
+     * // Try to find existing task for this project and dataset
+     * Optional<AnnotatorTask> existingTask = annotatorTaskRepository
+     * .findFirstByProjectIdAndDatasetIdOrderByIdDesc(projectId, dataset.getId());
+     * 
+     * if (existingTask.isPresent()) {
+     * return existingTask.get();
+     * }
+     * 
+     * // Create new task
+     * AnnotatorTask newTask = new AnnotatorTask();
+     * 
+     * Project project = new Project();
+     * project.setId(projectId);
+     * newTask.setProject(project);
+     * 
+     * newTask.setDataset(dataset);
+     * 
+     * // Try to find an active label schema for the project
+     * List<LabelSchema> labelSchemas =
+     * labelSchemaRepository.findByProjectIdAndIsActiveTrue(projectId);
+     * if (!labelSchemas.isEmpty()) {
+     * newTask.setLabelSchema(labelSchemas.get(0));
+     * } else {
+     * // If no active schema, try to find any schema
+     * List<LabelSchema> allSchemas =
+     * labelSchemaRepository.findByProjectId(projectId);
+     * if (!allSchemas.isEmpty()) {
+     * newTask.setLabelSchema(allSchemas.get(0));
+     * } else {
+     * throw new IllegalArgumentException("No label schema found for project: " +
+     * projectId);
+     * }
+     * }
+     * 
+     * newTask.setStatus(TaskStatus.IN_PROGRESS);
+     * 
+     * return annotatorTaskRepository.save(newTask);
+     * }
      */
-    private AnnotationTask findOrCreateTask(Long projectId, Dataset dataset) {
-        // Try to find existing task for this project and dataset
-        Optional<AnnotationTask> existingTask = annotationTaskRepository
-                .findFirstByProjectIdAndDatasetIdOrderByIdDesc(projectId, dataset.getId());
-
-        if (existingTask.isPresent()) {
-            return existingTask.get();
-        }
-
-        // Create new task
-        AnnotationTask newTask = new AnnotationTask();
-
-        Project project = new Project();
-        project.setId(projectId);
-        newTask.setProject(project);
-
-        newTask.setDataset(dataset);
-
-        // Try to find an active label schema for the project
-        List<LabelSchema> labelSchemas = labelSchemaRepository.findByProjectIdAndIsActiveTrue(projectId);
-        if (!labelSchemas.isEmpty()) {
-            newTask.setLabelSchema(labelSchemas.get(0));
-        } else {
-            // If no active schema, try to find any schema
-            List<LabelSchema> allSchemas = labelSchemaRepository.findByProjectId(projectId);
-            if (!allSchemas.isEmpty()) {
-                newTask.setLabelSchema(allSchemas.get(0));
-            } else {
-                throw new IllegalArgumentException("No label schema found for project: " + projectId);
-            }
-        }
-
-        newTask.setStatus(TaskStatus.IN_PROGRESS);
-
-        return annotationTaskRepository.save(newTask);
-    }
 
     /**
      * Get all annotations from tasks with SUBMITTED status
@@ -424,7 +424,7 @@ public class AnnotationService {
     }
 
     /**
-     * Get all annotations that need to be fixed (REJECTED or NEED_FIX) for current
+     * Get all annotations that need to be fixed (REJECTED) for current user
      * annotator
      */
     @Transactional(readOnly = true)
@@ -437,7 +437,7 @@ public class AnnotationService {
     }
 
     /**
-     * Get annotations that need to be fixed (REJECTED or NEED_FIX) for a specific
+     * Get annotations that need to be fixed (REJECTED) for a specific
      * project
      */
     @Transactional(readOnly = true)
@@ -454,7 +454,7 @@ public class AnnotationService {
 
     private AnnotationToFixResponse mapToAnnotationToFixResponse(Review review) {
         Annotation annotation = review.getAnnotation();
-        AnnotationTask task = annotation.getTask();
+        AnnotatorTask task = annotation.getAnnotatorTask();
         Project project = task.getProject();
 
         return AnnotationToFixResponse.builder()

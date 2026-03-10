@@ -27,8 +27,8 @@ public class AnnotationConsensus {
     private DataItem dataItem;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "task_id", nullable = false)
-    private AnnotationTask task;
+    @JoinColumn(name = "annotator_task_id", nullable = false)
+    private AnnotatorTask annotatorTask;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "final_result", columnDefinition = "jsonb")

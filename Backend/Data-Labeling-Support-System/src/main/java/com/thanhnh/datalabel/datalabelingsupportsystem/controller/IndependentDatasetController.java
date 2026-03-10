@@ -126,4 +126,20 @@ public class IndependentDatasetController {
         datasetService.deleteDataset(id);
         return ResponseEntity.noContent().build();
     }
+    
+    @DeleteMapping("/{id}/items")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(
+        summary = "Delete data items", 
+        description = "Delete one or more images/items from dataset. Removes files from Cloudinary and soft deletes items in database."
+    )
+    public ResponseEntity<com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DeleteDataItemsResponse> deleteDataItems(
+            @PathVariable Long id,
+            @Valid @RequestBody com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DeleteDataItemsRequest request) {
+        
+        com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DeleteDataItemsResponse response = 
+                datasetService.deleteDataItems(id, request.getDataItemIds());
+        
+        return ResponseEntity.ok(response);
+    }
 }

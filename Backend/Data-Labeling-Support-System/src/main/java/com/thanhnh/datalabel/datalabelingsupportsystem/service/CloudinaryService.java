@@ -115,4 +115,30 @@ public class CloudinaryService {
         
         return resources;
     }
+
+    /**
+     * Upload export file (JSON, TXT, etc.) to Cloudinary
+     * @param content File content as string
+     * @param fileName File name with extension (e.g., "export_123.json")
+     * @param projectId Project ID for folder organization
+     * @return Cloudinary upload result containing public_id, secure_url, etc.
+     */
+    public Map<String, Object> uploadExportFile(String content, String fileName, String projectId) throws IOException {
+        String folder = String.format("exports/project_%s", projectId);
+        
+        Map<String, Object> uploadResult = cloudinary.uploader().upload(
+            content.getBytes(),
+            ObjectUtils.asMap(
+                "folder", folder,
+                "resource_type", "raw", // For non-image files
+                "public_id", fileName.replaceAll("\\.[^.]+$", ""), // Remove extension from public_id
+                "use_filename", true,
+                "unique_filename", true,
+                "invalidate", true // Clear CDN cache
+            )
+        );
+        
+        log.info("Uploaded export file to Cloudinary: {}", uploadResult.get("secure_url"));
+        return uploadResult;
+    }
 }
