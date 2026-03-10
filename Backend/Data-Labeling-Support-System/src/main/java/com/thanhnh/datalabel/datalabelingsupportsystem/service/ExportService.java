@@ -29,6 +29,7 @@ public class ExportService {
     private final LabelRepository labelRepository;
     private final AnnotationConsensusRepository consensusRepository;
     private final AnnotationTaskRepository annotationTaskRepository;
+    private final CloudinaryService cloudinaryService;
     private final ObjectMapper objectMapper;
 
     /**
@@ -61,14 +62,27 @@ public class ExportService {
 
             String exportData = generateExportData(projectId, request);
 
-            // In production: upload to Cloudinary/S3
-            // For now: return inline data or save to temp location
-            job.setFileUrl("data:application/json;base64," + 
-                Base64.getEncoder().encodeToString(exportData.getBytes()));
+            // Upload to Cloudinary
+            String fileName = String.format("export_%d_%s_%d.%s", 
+                projectId, 
+                request.getFormat().name().toLowerCase(),
+                System.currentTimeMillis(),
+                getFileExtension(request.getFormat())
+            );
+            
+            Map<String, Object> uploadResult = cloudinaryService.uploadExportFile(
+                exportData, 
+                fileName, 
+                projectId.toString()
+            );
+            
+            String fileUrl = (String) uploadResult.get("secure_url");
+            job.setFileUrl(fileUrl);
             job.setStatus(ExportJobStatus.SUCCESS);
             job.setCompletedAt(LocalDateTime.now());
 
-            log.info("Export job {} completed successfully for project {}", job.getId(), projectId);
+            log.info("Export job {} completed successfully for project {}, file URL: {}", 
+                job.getId(), projectId, fileUrl);
 
         } catch (Exception e) {
             job.setStatus(ExportJobStatus.FAILED);
@@ -548,6 +562,23 @@ public class ExportService {
             return ((Number) dataItem.getMetadata().get("height")).intValue();
         }
         return 1080; // Default
+    }
+
+    /**
+     * Get file extension based on export format
+     */
+    private String getFileExtension(ExportFormat format) {
+        switch (format) {
+            case COCO:
+            case JSON:
+                return "json";
+            case YOLO:
+                return "zip"; // YOLO needs multiple files (images + txt)
+            case VOC:
+                return "xml";
+            default:
+                return "json";
+        }
     }
 
     /**
