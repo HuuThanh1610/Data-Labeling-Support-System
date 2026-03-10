@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -358,6 +359,11 @@ public class AnnotationService {
 
         return AnnotationResponse.builder()
                 .id(annotation.getId())
+                .taskId(annotation.getTask().getId())
+                .projectId(annotation.getTask().getProject().getId())
+                .projectName(annotation.getTask().getProject().getName())
+                .datasetId(annotation.getTask().getDataset().getId())
+                .datasetName(annotation.getTask().getDataset().getName())
                 .dataItemId(annotation.getDataItem().getId())
                 .dataItemFileName(annotation.getDataItem().getFileName())
                 .dataItemFileUrl(annotation.getDataItem().getFileUrl())
@@ -412,11 +418,22 @@ public class AnnotationService {
     }
 
     /**
-     * Get all annotations from tasks with SUBMITTED status
+     * Get submitted annotations in projects where the user is an active reviewer
      */
     @Transactional(readOnly = true)
-    public List<AnnotationResponse> getAnnotationsFromSubmittedTasks() {
-        List<Annotation> annotations = annotationRepository.findBySubmittedTaskStatus();
+    public List<AnnotationResponse> getAnnotationsFromSubmittedTasks(Long reviewerId) {
+        Set<Long> reviewerProjectIds = projectMemberRepository.findByUserIdAndIsActiveTrue(reviewerId).stream()
+                .filter(member -> member.getProjectRole() == ProjectRole.REVIEWER)
+                .map(member -> member.getProject().getId())
+                .collect(Collectors.toSet());
+
+        if (reviewerProjectIds.isEmpty()) {
+            return List.of();
+        }
+
+        List<Annotation> annotations = annotationRepository.findBySubmittedTaskStatus().stream()
+                .filter(annotation -> reviewerProjectIds.contains(annotation.getTask().getProject().getId()))
+                .collect(Collectors.toList());
 
         return annotations.stream()
                 .map(this::mapToAnnotationResponse)

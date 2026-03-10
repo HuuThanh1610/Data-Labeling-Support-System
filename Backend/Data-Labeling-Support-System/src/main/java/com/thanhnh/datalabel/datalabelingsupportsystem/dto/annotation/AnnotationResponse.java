@@ -14,6 +14,11 @@ import java.util.Map;
 @Builder
 public class AnnotationResponse {
     private Long id;
+    private Long taskId;
+    private Long projectId;
+    private String projectName;
+    private Long datasetId;
+    private String datasetName;
     private Long dataItemId;
     private String dataItemFileName;
     private String dataItemFileUrl;

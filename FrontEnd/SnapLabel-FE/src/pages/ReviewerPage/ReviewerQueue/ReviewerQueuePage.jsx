@@ -12,40 +12,93 @@ const normalizeReviewStatus = (apiStatus) => {
   return "submitted";
 };
 
-const mapAnnotationType = (labelSchemaName = "") => {
-  const schema = labelSchemaName.toLowerCase();
-  if (schema.includes("bounding") || schema.includes("bbox")) {
-    return "bounding_box";
-  }
-  return "classification";
-};
-
 const formatDate = (dateString) => {
   if (!dateString) return "-";
   return dateString.split("T")[0];
 };
 
-const mapTaskToQueueTask = (task) => ({
-  id: task.id,
-  projectId: task.projectId,
-  datasetId: task.datasetId,
-  labelSchemaId: task.labelSchemaId,
-  labelSchemaName: task.labelSchemaName || "",
-  projectName: task.projectName || `Task #${task.id}`,
-  datasetName: task.datasetName || "N/A",
-  annotatorName: "N/A",
-  submittedAt: formatDate(task.dueDate),
-  itemsCount: task.totalDataItems ?? 0,
-  annotationType: mapAnnotationType(task.labelSchemaName),
-  status: normalizeReviewStatus(task.status),
-  rawStatus: String(task.status || "").toUpperCase(),
-  approvedCount: task.annotatedItems ?? 0,
-  rejectedCount: 0,
+const formatNames = (values = []) => {
+  const unique = Array.from(new Set(values.filter(Boolean)));
+  if (unique.length === 0) return "N/A";
+  if (unique.length <= 2) return unique.join(", ");
+  return `${unique.slice(0, 2).join(", ")} +${unique.length - 2}`;
+};
+
+const mapAnnotation = (annotation) => ({
+  id: annotation.id,
+  taskId: annotation.taskId ?? annotation.task?.id ?? null,
+  projectId:
+    annotation.projectId ??
+    annotation.project?.id ??
+    annotation.task?.projectId ??
+    annotation.task?.project?.id ??
+    null,
+  projectName:
+    annotation.projectName ||
+    annotation.project?.name ||
+    annotation.task?.projectName ||
+    annotation.task?.project?.name ||
+    "N/A",
+  datasetName:
+    annotation.datasetName ||
+    annotation.dataset?.name ||
+    annotation.task?.datasetName ||
+    annotation.task?.dataset?.name ||
+    "N/A",
+  annotatorName: annotation.annotatorName || annotation.annotator?.fullName || "N/A",
+  dataItemId: annotation.dataItemId ?? annotation.dataItem?.id ?? null,
+  dataItemFileName:
+    annotation.dataItemFileName || annotation.dataItem?.fileName || "N/A",
+  dataItemFileUrl: annotation.dataItemFileUrl || annotation.dataItem?.fileUrl || "",
+  resultData: annotation.resultData || {},
+  reviewStatus:
+    annotation.reviewStatus ??
+    annotation.status ??
+    annotation.review?.status ??
+    "NOT_REVIEWED",
+  reviewComment:
+    annotation.reviewComment ??
+    annotation.review?.comment ??
+    "",
+  createdAt: annotation.createdAt || null,
+  status: normalizeReviewStatus(
+    annotation.reviewStatus ?? annotation.status ?? annotation.review?.status,
+  ),
 });
+
+const mapProjectGroup = (projectId, items, groupKey) => {
+  const first = items[0] || {};
+  const needReviewCount = items.filter((item) => item.status === "submitted").length;
+  const approvedCount = items.filter((item) => item.status === "approved").length;
+  const rejectedCount = items.filter((item) => item.status === "rejected").length;
+
+  const latest = [...items]
+    .filter((item) => item.createdAt)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
+
+  const projectStatus =
+    needReviewCount > 0 ? "submitted" : rejectedCount > 0 ? "rejected" : "approved";
+
+  return {
+    id: groupKey || `project-${projectId || "unknown"}`,
+    projectId,
+    fallbackTaskId: first.taskId || null,
+    annotationItems: items,
+    projectName: first.projectName || "N/A",
+    datasetNamesText: formatNames(items.map((item) => item.datasetName)),
+    annotatorNamesText: formatNames(items.map((item) => item.annotatorName)),
+    totalCount: items.length,
+    needReviewCount,
+    approvedCount,
+    rejectedCount,
+    status: projectStatus,
+    submittedAt: formatDate(latest?.createdAt),
+    latestTimestamp: latest?.createdAt ? new Date(latest.createdAt).getTime() : 0,
+  };
+};
 
 function ReviewerQueuePage() {
   const dispatch = useDispatch();
-  const { user } = useSelector((state) => state.auth);
   const { reviewerTasks, reviewerTasksLoading, reviewerTasksError } =
     useSelector((state) => state.reviewer);
 
@@ -53,48 +106,81 @@ function ReviewerQueuePage() {
   const [search, setSearch] = useState("");
 
   useEffect(() => {
-    if (user?.id) {
-      dispatch(fetchReviewerTasksRequest({ reviewerId: user.id }));
-    }
-  }, [dispatch, user?.id]);
+    dispatch(fetchReviewerTasksRequest());
+  }, [dispatch]);
 
-  const tasks = useMemo(
-    () => (reviewerTasks || []).map(mapTaskToQueueTask),
+  const annotations = useMemo(
+    () => (reviewerTasks || []).map(mapAnnotation),
     [reviewerTasks],
   );
+
+  const groupedProjects = useMemo(() => {
+    const byProject = new Map();
+    annotations.forEach((item) => {
+      const key =
+        item.projectId !== null && item.projectId !== undefined
+          ? `project:${item.projectId}`
+          : item.taskId !== null && item.taskId !== undefined
+            ? `task:${item.taskId}`
+            : "unknown";
+      if (!byProject.has(key)) byProject.set(key, []);
+      byProject.get(key).push(item);
+    });
+
+    return Array.from(byProject.entries())
+      .map(([key, items]) => {
+        const [kind, rawId] = String(key).split(":");
+        const parsedId = Number(rawId);
+        const projectId =
+          kind === "project" && Number.isFinite(parsedId) ? parsedId : null;
+        return mapProjectGroup(projectId, items, key);
+      })
+      .sort((a, b) => {
+        if (b.needReviewCount !== a.needReviewCount) {
+          return b.needReviewCount - a.needReviewCount;
+        }
+        return b.latestTimestamp - a.latestTimestamp;
+      });
+  }, [annotations]);
+
   const headerStats = useMemo(
     () => ({
-      total: tasks.length,
-      submitted: tasks.filter((task) => task.status === "submitted").length,
-      approved: tasks.filter((task) => task.status === "approved").length,
-      rejected: tasks.filter((task) => task.status === "rejected").length,
+      total: annotations.length,
+      submitted: annotations.filter((item) => item.status === "submitted").length,
+      approved: annotations.filter((item) => item.status === "approved").length,
+      rejected: annotations.filter((item) => item.status === "rejected").length,
     }),
-    [tasks],
+    [annotations],
   );
 
-  const filtered = tasks.filter((task) => {
-    const matchStatus = filterStatus === "all" || task.status === filterStatus;
+  const filtered = useMemo(() => {
     const query = search.toLowerCase();
-    const matchSearch =
-      task.projectName.toLowerCase().includes(query) ||
-      task.datasetName.toLowerCase().includes(query) ||
-      task.annotatorName.toLowerCase().includes(query);
-    return matchStatus && matchSearch;
-  });
+    return groupedProjects.filter((project) => {
+      const matchStatus =
+        filterStatus === "all" || String(project.status) === String(filterStatus);
+      const matchSearch =
+        project.projectName.toLowerCase().includes(query) ||
+        project.datasetNamesText.toLowerCase().includes(query) ||
+        project.annotatorNamesText.toLowerCase().includes(query);
+      return matchStatus && matchSearch;
+    });
+  }, [filterStatus, groupedProjects, search]);
 
-  if (reviewerTasksLoading)
+  if (reviewerTasksLoading) {
     return (
       <div className="flex items-center justify-center py-24">
         <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-violet-500" />
       </div>
     );
+  }
 
-  if (reviewerTasksError)
+  if (reviewerTasksError) {
     return (
       <div className="bg-white rounded-xl p-12 shadow-sm border border-slate-100 text-center">
         <p className="text-rose-500">{reviewerTasksError}</p>
       </div>
     );
+  }
 
   return (
     <div className="space-y-6">
@@ -110,11 +196,11 @@ function ReviewerQueuePage() {
         {filtered.length === 0 && (
           <div className="bg-white rounded-xl p-12 text-center shadow-sm border border-slate-100">
             <div className="text-5xl mb-3">No Results</div>
-            <p className="text-slate-500">No tasks found.</p>
+            <p className="text-slate-500">No projects found.</p>
           </div>
         )}
-        {filtered.map((task) => (
-          <QueueTaskCard key={task.id} task={task} />
+        {filtered.map((project) => (
+          <QueueTaskCard key={project.id} task={project} />
         ))}
       </div>
     </div>

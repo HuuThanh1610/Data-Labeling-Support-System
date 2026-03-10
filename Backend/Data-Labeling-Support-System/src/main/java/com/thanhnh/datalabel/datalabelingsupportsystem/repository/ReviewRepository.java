@@ -11,7 +11,13 @@ import java.util.List;
 
 @Repository
 public interface ReviewRepository extends JpaRepository<Review, Long> {
-    List<Review> findByAnnotationId(Long annotationId);
+    @Query("""
+            SELECT r
+            FROM Review r
+            WHERE r.annotation.id = :annotationId
+            ORDER BY r.reviewedAt ASC
+            """)
+    List<Review> findByAnnotationId(@Param("annotationId") Long annotationId);
 
     List<Review> findByReviewerId(Long reviewerId);
 

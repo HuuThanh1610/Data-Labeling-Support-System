@@ -2,12 +2,14 @@ import React from "react";
 
 function BBoxOverlay({ boxes, imgSize, boxColors }) {
   if (!boxes.length || !imgSize.width) return null;
+
+  const viewWidth = imgSize.naturalWidth || imgSize.width;
+  const viewHeight = imgSize.naturalHeight || imgSize.height;
+
   return (
     <svg
-      className="absolute inset-0 pointer-events-none"
-      width={imgSize.width}
-      height={imgSize.height}
-      viewBox={`0 0 ${imgSize.naturalWidth || imgSize.width} ${imgSize.naturalHeight || imgSize.height}`}
+      className="absolute inset-0 w-full h-full pointer-events-none"
+      viewBox={`0 0 ${viewWidth} ${viewHeight}`}
       preserveAspectRatio="none"
     >
       {boxes.map((box, i) => (

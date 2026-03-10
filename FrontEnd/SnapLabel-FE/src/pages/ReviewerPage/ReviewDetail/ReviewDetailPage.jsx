@@ -1,25 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { useParams, useNavigate, useLocation } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
+import { fetchProjectDetailRequest } from "../../../feature/project/projectSlice";
 import {
-  initTaskReview,
-  setItemDecision,
-  setItemComment,
-  setTaskCurrentIndex,
-  clearTaskReview,
-  selectTaskItems,
-  selectTaskDecisions,
-  selectTaskCurrentIndex,
-} from "../../../feature/reviewer/reviewerSlice";
-import {
-  fetchProjectDetailRequest,
-  fetchDatasetFilesRequest,
-  clearDatasetFiles,
-} from "../../../feature/project/projectSlice";
-import {
-  fetchTaskById,
-  fetchPendingAnnotationsByProject,
+  fetchSubmittedAnnotations,
+  submitReviewDecision,
 } from "../../../feature/reviewer/reviewerAPI";
+import { toast } from "react-toastify";
 import ReviewImagePanel from "./components/ReviewImagePanel/ReviewImagePanel";
 import AnnotationInfoPanel from "./components/AnnotationInfoPanel";
 import DecisionPanel from "./components/DecisionPanel";
@@ -42,12 +29,22 @@ const mapSchemaType = (type) => {
   return "classification";
 };
 
-const mapSchemaNameToType = (schemaName = "") => {
-  const value = schemaName.toLowerCase();
-  if (value.includes("bounding") || value.includes("bbox")) {
-    return "bounding_box";
-  }
-  return "classification";
+const normalizeReviewStatus = (apiStatus) => {
+  const status = String(apiStatus || "").toUpperCase();
+  if (status === "APPROVED") return "approved";
+  if (status === "REJECTED") return "rejected";
+  return "submitted";
+};
+
+const extractProjectId = (annotation) => {
+  const value =
+    annotation?.projectId ??
+    annotation?.project?.id ??
+    annotation?.task?.projectId ??
+    annotation?.task?.project?.id ??
+    null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
 };
 
 const toNumber = (value, fallback = 0) => {
@@ -83,6 +80,7 @@ const resolveLabelName = (value, labelById, labelByName) => {
   if (labelId !== undefined && labelId !== null) {
     const found = labelById.get(String(labelId));
     if (found?.labelName) return found.labelName;
+    return `Label #${labelId}`;
   }
 
   const rawName = value.labelName || value.label || value.name;
@@ -109,12 +107,10 @@ const parseAnnotationResult = (
       resultData.height !== undefined);
 
   if (isBoundingBox) {
-    const boxesSource = Array.isArray(resultData.boxes)
-      ? resultData.boxes
-      : [resultData];
+    const boxesSource = Array.isArray(resultData.boxes) ? resultData.boxes : [resultData];
 
     const boundingBoxes = boxesSource.map((box, idx) => ({
-      id: `${annotation.annotationId || annotation.id || "ann"}-${idx}`,
+      id: `${annotation.id || "ann"}-${idx}`,
       label: resolveLabelName(box, labelById, labelByName) || `Box ${idx + 1}`,
       x: toNumber(box?.x),
       y: toNumber(box?.y),
@@ -148,40 +144,130 @@ const parseAnnotationResult = (
 };
 
 function ReviewDetailPage() {
-  const { taskId } = useParams();
-  const location = useLocation();
+  const { projectId: routeProjectId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const dispatch = useDispatch();
 
-  const items = useSelector(selectTaskItems(taskId));
-  const decisions = useSelector(selectTaskDecisions(taskId));
-  const currentIndex = useSelector(selectTaskCurrentIndex(taskId));
-
   const { projectDetail } = useSelector((state) => state.project);
-  const { fileItems, filesLoading, filesError } = useSelector(
-    (state) => state.project.managerDatasets,
+
+  const [annotations, setAnnotations] = useState([]);
+  const [annotationLoading, setAnnotationLoading] = useState(false);
+  const [annotationError, setAnnotationError] = useState(null);
+  const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [decisions, setDecisions] = useState({});
+  const [imgSize, setImgSize] = useState({ width: 0, height: 0 });
+
+  const stateAnnotations = useMemo(
+    () => (Array.isArray(location.state?.annotations) ? location.state.annotations : []),
+    [location.state],
   );
 
-  const [comment, setComment] = useState("");
-  const [selectedReason, setSelectedReason] = useState("");
-  const [imgSize, setImgSize] = useState({ width: 0, height: 0 });
-  const [submitted, setSubmitted] = useState(false);
-  const [submitSummary, setSubmitSummary] = useState({ approved: 0, rejected: 0 });
+  const projectIdFromRoute = Number(routeProjectId);
+  const projectIdFromState = Number(location.state?.projectId);
+  const projectIdFromStateAnnotations = extractProjectId(stateAnnotations[0]);
+  const projectId = Number.isFinite(projectIdFromRoute)
+    ? projectIdFromRoute
+    : Number.isFinite(projectIdFromState)
+      ? projectIdFromState
+      : projectIdFromStateAnnotations;
 
-  const [metaLoading, setMetaLoading] = useState(false);
-  const [pendingLoading, setPendingLoading] = useState(false);
-  const [apiError, setApiError] = useState(null);
-  const [pendingAnnotations, setPendingAnnotations] = useState([]);
+  useEffect(() => {
+    let isMounted = true;
 
-  const [taskMeta, setTaskMeta] = useState({
-    projectId: location.state?.projectId || null,
-    datasetId: location.state?.datasetId || null,
-    labelSchemaId: location.state?.labelSchemaId || null,
-    labelSchemaName: location.state?.labelSchemaName || "",
-    projectName: location.state?.projectName || "",
-    datasetName: location.state?.datasetName || "",
-    taskStatus: location.state?.taskStatus || null,
-  });
+    const loadAnnotationsByProject = async () => {
+      setAnnotationLoading(true);
+      setAnnotationError(null);
+
+      if (stateAnnotations.length > 0) {
+        const sorted = [...stateAnnotations].sort(
+          (a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime(),
+        );
+        if (!isMounted) return;
+        setAnnotations(sorted);
+        setDecisions((previous) => {
+          const next = {};
+          sorted
+            .filter(
+              (annotation) =>
+                normalizeReviewStatus(annotation.reviewStatus || annotation.status) ===
+                "submitted",
+            )
+            .forEach((annotation) => {
+              const key = String(annotation.id);
+              next[key] = previous[key] || {
+                decision: null,
+                selectedReason: "",
+                comment: "",
+              };
+            });
+          return next;
+        });
+        setAnnotationLoading(false);
+        return;
+      }
+
+      if (!projectId) {
+        setAnnotationError("Invalid project ID.");
+        setAnnotationLoading(false);
+        return;
+      }
+
+      try {
+        const data = await fetchSubmittedAnnotations();
+        const filtered = (data || [])
+          .filter((annotation) => extractProjectId(annotation) === Number(projectId))
+          .sort(
+            (a, b) =>
+              new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime(),
+          );
+
+        if (!isMounted) return;
+        setAnnotations(filtered);
+
+        setDecisions((previous) => {
+          const next = {};
+          filtered
+            .filter(
+              (annotation) =>
+                normalizeReviewStatus(annotation.reviewStatus || annotation.status) ===
+                "submitted",
+            )
+            .forEach((annotation) => {
+              const key = String(annotation.id);
+              next[key] = previous[key] || {
+                decision: null,
+                selectedReason: "",
+                comment: "",
+              };
+            });
+          return next;
+        });
+      } catch (error) {
+        if (!isMounted) return;
+        setAnnotationError(
+          error.response?.data?.message ||
+            error.message ||
+            "Failed to load annotation detail",
+        );
+      } finally {
+        if (isMounted) setAnnotationLoading(false);
+      }
+    };
+
+    loadAnnotationsByProject();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [projectId, stateAnnotations]);
+
+  useEffect(() => {
+    if (!projectId) return;
+    dispatch(fetchProjectDetailRequest({ projectId }));
+  }, [dispatch, projectId]);
 
   const { byId: labelById, byName: labelByName } = useMemo(
     () => buildLabelLookup(projectDetail.labelsMap || {}),
@@ -189,326 +275,282 @@ function ReviewDetailPage() {
   );
 
   const defaultAnnotationType = useMemo(() => {
-    const schemaById = (projectDetail.schemas || []).find(
-      (schema) => String(schema.id) === String(taskMeta.labelSchemaId),
-    );
-    if (schemaById) return mapSchemaType(schemaById.annotationType);
-    return mapSchemaNameToType(taskMeta.labelSchemaName);
-  }, [projectDetail.schemas, taskMeta.labelSchemaId, taskMeta.labelSchemaName]);
+    const schema = (projectDetail.schemas || [])[0];
+    if (schema) return mapSchemaType(schema.annotationType);
+    return "classification";
+  }, [projectDetail.schemas]);
 
-  const activeDatasetId = taskMeta.datasetId || projectDetail.datasets?.[0]?.id || null;
-  const displayProjectName =
-    taskMeta.projectName || projectDetail.project?.name || `Task #${taskId}`;
-  const normalizedTaskStatus = String(taskMeta.taskStatus || "").toUpperCase();
-  const isReadOnlyReview =
-    location.state?.readOnly === true ||
-    (normalizedTaskStatus !== "" && normalizedTaskStatus !== "SUBMITTED");
+  const reviewableAnnotations = useMemo(
+    () =>
+      annotations.filter(
+        (annotation) =>
+          normalizeReviewStatus(annotation.reviewStatus || annotation.status) ===
+          "submitted",
+      ),
+    [annotations],
+  );
 
-  useEffect(() => {
-    let isMounted = true;
-
-    const loadTaskMeta = async () => {
-      if (taskMeta.projectId && taskMeta.datasetId) return;
-
-      setMetaLoading(true);
-      setApiError(null);
-      try {
-        const task = await fetchTaskById(taskId);
-        if (!isMounted || !task) return;
-
-        setTaskMeta((prev) => ({
-          projectId: prev.projectId || task.projectId || null,
-          datasetId: prev.datasetId || task.datasetId || null,
-          labelSchemaId: prev.labelSchemaId || task.labelSchemaId || null,
-          labelSchemaName: prev.labelSchemaName || task.labelSchemaName || "",
-          projectName: prev.projectName || task.projectName || "",
-          datasetName: prev.datasetName || task.datasetName || "",
-          taskStatus: prev.taskStatus || task.status || null,
-        }));
-      } catch (error) {
-        if (!isMounted) return;
-        setApiError(
-          error.response?.data?.message || error.message || "Failed to load task detail",
+  const items = useMemo(
+    () =>
+      reviewableAnnotations.map((annotation) => {
+        const parsed = parseAnnotationResult(
+          annotation,
+          labelById,
+          labelByName,
+          defaultAnnotationType,
         );
-      } finally {
-        if (isMounted) setMetaLoading(false);
+
+        return {
+          id: String(annotation.id),
+          annotationId: annotation.id,
+          dataItemId: annotation.dataItemId ?? annotation.dataItem?.id,
+          imageUrl: annotation.dataItemFileUrl || annotation.dataItem?.fileUrl || "",
+          filename:
+            annotation.dataItemFileName ||
+            annotation.dataItem?.fileName ||
+            `item-${annotation.dataItemId}`,
+          annotationType: parsed.annotationType,
+          selectedLabels: parsed.selectedLabels,
+          boundingBoxes: parsed.boundingBoxes,
+          annotatorName: annotation.annotatorName || annotation.annotator?.fullName || "N/A",
+          datasetName:
+            annotation.datasetName ||
+            annotation.dataset?.name ||
+            annotation.task?.datasetName ||
+            annotation.task?.dataset?.name ||
+            "N/A",
+          createdAt: annotation.createdAt || null,
+        };
+      }),
+    [defaultAnnotationType, labelById, labelByName, reviewableAnnotations],
+  );
+
+  useEffect(() => {
+    if (items.length === 0) {
+      setCurrentIndex(0);
+      return;
+    }
+    if (currentIndex >= items.length) {
+      setCurrentIndex(items.length - 1);
+    }
+  }, [currentIndex, items.length]);
+
+  const currentItem = items[currentIndex] || null;
+  useEffect(() => {
+    setImgSize({ width: 0, height: 0 });
+  }, [currentItem?.id]);
+
+  const currentDecision = currentItem
+    ? decisions[currentItem.id] || {
+        decision: null,
+        selectedReason: "",
+        comment: "",
       }
-    };
+    : { decision: null, selectedReason: "", comment: "" };
 
-    loadTaskMeta();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [taskId, taskMeta.projectId, taskMeta.datasetId]);
-
-  useEffect(() => {
-    if (!taskMeta.projectId) return;
-    dispatch(fetchProjectDetailRequest({ projectId: taskMeta.projectId }));
-  }, [dispatch, taskMeta.projectId]);
-
-  useEffect(() => {
-    if (!activeDatasetId) return;
-    dispatch(fetchDatasetFilesRequest({ datasetId: activeDatasetId }));
-  }, [dispatch, activeDatasetId]);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    const loadPendingAnnotations = async () => {
-      if (!taskMeta.projectId) return;
-
-      setPendingLoading(true);
-      setApiError(null);
-      try {
-        const data = await fetchPendingAnnotationsByProject(taskMeta.projectId);
-        if (!isMounted) return;
-        setPendingAnnotations(Array.isArray(data) ? data : []);
-      } catch (error) {
-        if (!isMounted) return;
-        setApiError(
-          error.response?.data?.message ||
-            error.message ||
-            "Failed to load pending annotations",
-        );
-      } finally {
-        if (isMounted) setPendingLoading(false);
-      }
-    };
-
-    loadPendingAnnotations();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [taskMeta.projectId]);
-
-  useEffect(() => {
-    if (metaLoading || pendingLoading || projectDetail.loading || filesLoading) return;
-
-    const files = fileItems || [];
-    const fileMap = new Map(files.map((file) => [String(file.id), file]));
-    const fileIdSet = new Set(fileMap.keys());
-
-    const pendingInDataset = pendingAnnotations.filter((annotation) =>
-      fileIdSet.has(String(annotation.dataItemId)),
-    );
-
-    const sourceAnnotations =
-      pendingInDataset.length > 0 ? pendingInDataset : pendingAnnotations;
-
-    const hydratedFromAnnotations = sourceAnnotations.map((annotation) => {
-      const parsed = parseAnnotationResult(
-        annotation,
-        labelById,
-        labelByName,
-        defaultAnnotationType,
-      );
-      const file = fileMap.get(String(annotation.dataItemId));
-
-      return {
-        id: annotation.annotationId || annotation.dataItemId,
-        dataItemId: annotation.dataItemId,
-        annotationId: annotation.annotationId,
-        imageUrl: file?.fileUrl || annotation.dataItemFileUrl || "",
-        filename:
-          file?.fileName || annotation.dataItemFileName || `item-${annotation.dataItemId}`,
-        annotationType: parsed.annotationType,
-        selectedLabels: parsed.selectedLabels,
-        boundingBoxes: parsed.boundingBoxes,
-      };
+  const approvedCount = useMemo(
+    () =>
+      items.filter((item) => decisions[item.id]?.decision === "approve").length,
+    [decisions, items],
+  );
+  const rejectedCount = useMemo(
+    () =>
+      items.filter((item) => decisions[item.id]?.decision === "reject").length,
+    [decisions, items],
+  );
+  const allReviewed =
+    items.length > 0 &&
+    items.every((item) => {
+      const decision = decisions[item.id]?.decision;
+      return decision === "approve" || decision === "reject";
     });
 
-    const hydratedItems =
-      hydratedFromAnnotations.length > 0
-        ? hydratedFromAnnotations
-        : files.map((file) => ({
-            id: file.id,
-            dataItemId: file.id,
-            annotationId: null,
-            imageUrl: file.fileUrl,
-            filename: file.fileName || `file-${file.id}`,
-            annotationType: defaultAnnotationType,
-            selectedLabels: [],
-            boundingBoxes: [],
-          }));
+  const datasetNames = useMemo(
+    () =>
+      Array.from(new Set(items.map((item) => item.datasetName).filter(Boolean))),
+    [items],
+  );
 
-    dispatch(initTaskReview({ taskId, items: hydratedItems }));
-  }, [
-    dispatch,
-    taskId,
-    fileItems,
-    filesLoading,
-    labelById,
-    labelByName,
-    defaultAnnotationType,
-    pendingAnnotations,
-    pendingLoading,
-    projectDetail.loading,
-    metaLoading,
-  ]);
-
-  useEffect(() => {
-    return () => {
-      dispatch(clearDatasetFiles());
-    };
-  }, [dispatch]);
-
-  const currentItem = items[currentIndex];
-
-  useEffect(() => {
-    if (currentItem && decisions[currentItem.id] !== undefined) {
-      const saved = decisions[currentItem.id]?.comment || "";
-      if (saved === "") {
-        setSelectedReason("");
-        setComment("");
-      } else if (REJECT_REASONS.slice(0, -1).includes(saved)) {
-        setSelectedReason(saved);
-        setComment("");
-      } else {
-        setSelectedReason("Other");
-        setComment(saved);
-      }
-    }
-  }, [currentIndex, currentItem?.id]); // eslint-disable-line
-
-  const handleDecision = (decision) => {
-    if (isReadOnlyReview) return;
+  const handleDecision = (nextDecision) => {
     if (!currentItem) return;
-    dispatch(setItemDecision({ taskId, itemId: currentItem.id, decision }));
+    setDecisions((previous) => ({
+      ...previous,
+      [currentItem.id]: {
+        decision: nextDecision,
+        selectedReason: nextDecision === "approve" ? "" : previous[currentItem.id]?.selectedReason || "",
+        comment:
+          nextDecision === "approve"
+            ? ""
+            : previous[currentItem.id]?.selectedReason &&
+                previous[currentItem.id]?.selectedReason !== "Other"
+              ? previous[currentItem.id].selectedReason
+              : previous[currentItem.id]?.comment || "",
+      },
+    }));
   };
 
   const handleReasonSelect = (reason) => {
-    if (isReadOnlyReview) return;
-    setSelectedReason(reason);
-    setComment("");
-    if (currentItem) {
-      dispatch(
-        setItemComment({
-          taskId,
-          itemId: currentItem.id,
-          comment: reason !== "Other" ? reason : "",
-        }),
-      );
+    if (!currentItem) return;
+    setDecisions((previous) => ({
+      ...previous,
+      [currentItem.id]: {
+        ...previous[currentItem.id],
+        decision: "reject",
+        selectedReason: reason,
+        comment: reason === "Other" ? "" : reason || "",
+      },
+    }));
+  };
+
+  const handleCommentChange = (value) => {
+    if (!currentItem) return;
+    setDecisions((previous) => ({
+      ...previous,
+      [currentItem.id]: {
+        ...previous[currentItem.id],
+        decision: "reject",
+        comment: value,
+      },
+    }));
+  };
+
+  const handleSubmit = async () => {
+    if (submitting) return;
+    if (items.length === 0) return;
+
+    const payloads = [];
+    for (let idx = 0; idx < items.length; idx += 1) {
+      const item = items[idx];
+      const decisionState = decisions[item.id];
+      const decision = decisionState?.decision;
+      const comment = String(decisionState?.comment || "").trim();
+
+      if (!decision) {
+        setCurrentIndex(idx);
+        toast.error("Please review all images before submitting.");
+        return;
+      }
+
+      if (decision === "reject" && !comment) {
+        setCurrentIndex(idx);
+        toast.error("Please provide a rejection reason.");
+        return;
+      }
+
+      payloads.push({
+        annotationId: item.annotationId,
+        status: decision === "reject" ? "NEED_FIX" : "APPROVED",
+        comment: decision === "reject" ? comment : "",
+      });
+    }
+
+    setSubmitting(true);
+    setAnnotationError(null);
+    try {
+      for (const payload of payloads) {
+        // Submit sequentially so first failing image can be shown immediately.
+        // eslint-disable-next-line no-await-in-loop
+        await submitReviewDecision(payload);
+      }
+      setSubmitted(true);
+      setTimeout(() => navigate("/reviewer/queue"), 1000);
+    } catch (error) {
+      const message =
+        error.response?.data?.message || error.message || "Failed to submit review";
+      setAnnotationError(message);
+      toast.error(message);
+    } finally {
+      setSubmitting(false);
     }
   };
-
-  const handleCommentChange = (val) => {
-    if (isReadOnlyReview) return;
-    setComment(val);
-    if (currentItem) {
-      dispatch(setItemComment({ taskId, itemId: currentItem.id, comment: val }));
-    }
-  };
-
-  const handleNavigate = (newIndex) => {
-    dispatch(setTaskCurrentIndex({ taskId, index: newIndex }));
-  };
-
-  const handleSubmitAll = () => {
-    if (isReadOnlyReview) return;
-    const vals = Object.values(decisions);
-    const approved = vals.filter((d) => d.decision === "approve").length;
-    const rejected = vals.filter((d) => d.decision === "reject").length;
-    setSubmitSummary({ approved, rejected });
-    dispatch(clearTaskReview({ taskId }));
-    setSubmitted(true);
-    setTimeout(() => navigate("/reviewer/queue"), 1500);
-  };
-
-  const decisionValues = Object.values(decisions);
-  const reviewedCount = decisionValues.filter((d) => d.decision !== null).length;
-  const approvedCount = decisionValues.filter((d) => d.decision === "approve").length;
-  const rejectedCount = decisionValues.filter((d) => d.decision === "reject").length;
-  const allReviewed = items.length > 0 && reviewedCount === items.length;
-
-  const loading = metaLoading || pendingLoading || projectDetail.loading || filesLoading;
-  const pageError = apiError || projectDetail.error || filesError;
 
   if (submitted) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="bg-white rounded-xl p-10 shadow-sm border border-slate-100 text-center">
           <div className="text-5xl mb-4">OK</div>
-          <h2 className="text-xl font-bold text-slate-800 mb-2">Review results submitted!</h2>
-          <p className="text-slate-500 text-sm">
-            Approved {submitSummary.approved} - Rejected {submitSummary.rejected}
-          </p>
+          <h2 className="text-xl font-bold text-slate-800 mb-2">Review submitted successfully</h2>
           <p className="text-slate-400 text-xs mt-2">Redirecting to queue...</p>
         </div>
       </div>
     );
   }
 
-  if (loading) {
+  if (annotationLoading || (projectId && projectDetail.loading)) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center">
           <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-violet-500 mx-auto" />
-          <p className="text-slate-500 mt-3">Loading review data...</p>
+          <p className="text-slate-500 mt-3">Loading project annotations...</p>
         </div>
       </div>
     );
   }
 
-  if (pageError) {
+  if (annotationError) {
     return (
       <div className="bg-white rounded-xl p-12 shadow-sm border border-slate-100 text-center">
-        <p className="text-rose-500">{pageError}</p>
+        <p className="text-rose-500">{annotationError}</p>
       </div>
     );
   }
+
+  if (!projectId && stateAnnotations.length === 0) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <p className="text-slate-400">Invalid project.</p>
+      </div>
+    );
+  }
+
+  const projectName =
+    projectDetail.project?.name ||
+    location.state?.projectName ||
+    annotations[0]?.projectName ||
+    annotations[0]?.project?.name ||
+    annotations[0]?.task?.projectName ||
+    annotations[0]?.task?.project?.name ||
+    (projectId ? `Project #${projectId}` : "Review Queue");
 
   if (!currentItem) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <p className="text-slate-400">No review items found for this task.</p>
+      <div className="space-y-4">
+        <div className="bg-white rounded-xl p-4 shadow-sm border border-slate-100 flex items-center justify-between gap-4 flex-wrap">
+          <div>
+            <h1 className="text-lg font-bold text-slate-800">
+              Review Project - {projectName}
+            </h1>
+            <p className="text-sm text-slate-500">No image is waiting for review in this project.</p>
+          </div>
+          <button
+            onClick={() => navigate("/reviewer/queue")}
+            className="text-sm text-slate-500 hover:text-slate-700 font-medium"
+          >
+            Back
+          </button>
+        </div>
       </div>
     );
   }
-
-  const currentDecision = decisions[currentItem.id];
 
   return (
     <div className="space-y-4">
       <div className="bg-white rounded-xl p-4 shadow-sm border border-slate-100 flex items-center justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-lg font-bold text-slate-800">Review Task #{taskId} - {displayProjectName}</h1>
+          <h1 className="text-lg font-bold text-slate-800">
+            Review Project - {projectName}
+          </h1>
           <p className="text-sm text-slate-500">
-            Image {currentIndex + 1}/{items.length} -
-            <span className="text-emerald-600"> {approvedCount} approved</span> -
-            <span className="text-rose-600"> {rejectedCount} rejected</span> -
-            <span className="text-amber-600"> {items.length - reviewedCount} not reviewed</span>
+            Image {currentIndex + 1}/{items.length}: {currentItem.filename}
           </p>
           <p className="text-xs text-slate-500 mt-1">
-            Mode: {isReadOnlyReview ? "View only" : "Review"}
+            Dataset: {currentItem.datasetName} | Annotator: {currentItem.annotatorName}
           </p>
-          <p className="text-xs text-slate-400 mt-1">
-            Dataset: {taskMeta.datasetName || projectDetail.datasets?.[0]?.name || "N/A"} - Guidelines: {projectDetail.guidelines?.length || 0}
-          </p>
-        </div>
-
-        <div className="flex-1 min-w-40 max-w-xs">
-          <div className="flex gap-0.5 h-2 rounded-full overflow-hidden bg-slate-100">
-            {items.map((item) => {
-              const d = decisions[item.id]?.decision;
-              return (
-                <div
-                  key={item.id}
-                  className={`flex-1 transition-all ${
-                    d === "approve"
-                      ? "bg-emerald-500"
-                      : d === "reject"
-                        ? "bg-rose-500"
-                        : "bg-slate-200"
-                  }`}
-                />
-              );
-            })}
-          </div>
-          <p className="text-xs text-slate-400 mt-1 text-right">
-            {reviewedCount}/{items.length} reviewed
-          </p>
+          {datasetNames.length > 1 && (
+            <p className="text-xs text-slate-400 mt-1">
+              Project datasets: {datasetNames.join(", ")}
+            </p>
+          )}
         </div>
 
         <button
@@ -532,13 +574,13 @@ function ReviewDetailPage() {
 
           <DecisionPanel
             currentDecision={currentDecision}
-            selectedReason={selectedReason}
-            comment={comment}
+            selectedReason={currentDecision.selectedReason || ""}
+            comment={currentDecision.comment || ""}
             rejectReasons={REJECT_REASONS}
             onDecision={handleDecision}
             onReasonSelect={handleReasonSelect}
             onCommentChange={handleCommentChange}
-            readOnly={isReadOnlyReview}
+            readOnly={false}
           />
 
           <ReviewNavigation
@@ -548,9 +590,10 @@ function ReviewDetailPage() {
             allReviewed={allReviewed}
             approvedCount={approvedCount}
             rejectedCount={rejectedCount}
-            onNavigate={handleNavigate}
-            onSubmit={handleSubmitAll}
-            readOnly={isReadOnlyReview}
+            onNavigate={setCurrentIndex}
+            onSubmit={handleSubmit}
+            readOnly={false}
+            submitting={submitting}
           />
         </div>
       </div>

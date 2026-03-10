@@ -117,9 +117,11 @@ public class AnnotationController {
         }
 
         @GetMapping("/submitted-tasks")
-        @Operation(summary = "Get annotations from submitted tasks", description = "Get all annotations from tasks with SUBMITTED status")
-        public ResponseEntity<ApiResponse<List<AnnotationResponse>>> getAnnotationsFromSubmittedTasks() {
-                List<AnnotationResponse> annotations = annotationService.getAnnotationsFromSubmittedTasks();
+        @Operation(summary = "Get submitted annotations for current reviewer", description = "Get annotations from SUBMITTED tasks in projects where current user is an active reviewer")
+        public ResponseEntity<ApiResponse<List<AnnotationResponse>>> getAnnotationsFromSubmittedTasks(
+                        @AuthenticationPrincipal User currentUser) {
+                List<AnnotationResponse> annotations = annotationService.getAnnotationsFromSubmittedTasks(
+                                currentUser.getId());
 
                 return ResponseEntity.ok(ApiResponse.success("Annotations retrieved successfully", annotations));
         }

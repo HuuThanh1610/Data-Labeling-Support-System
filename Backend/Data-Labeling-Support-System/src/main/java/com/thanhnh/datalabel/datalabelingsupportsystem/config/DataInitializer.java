@@ -300,6 +300,24 @@ public class DataInitializer {
     
     private AnnotationTask createAnnotationTask(Project project, Dataset dataset, LabelSchema schema, 
                                                TaskStatus status, LocalDateTime dueDate) {
+        Optional<AnnotationTask> existingTask = taskRepository.findByProjectIdAndDatasetIdAndLabelSchemaId(
+            project.getId(),
+            dataset.getId(),
+            schema.getId()
+        );
+
+        if (existingTask.isPresent()) {
+            AnnotationTask task = existingTask.get();
+            log.info(
+                "Annotation task already exists for project {}, dataset {}, schema {}. Reusing task id={}",
+                project.getName(),
+                dataset.getName(),
+                schema.getSchemaName(),
+                task.getId()
+            );
+            return task;
+        }
+
         AnnotationTask task = new AnnotationTask();
         task.setProject(project);
         task.setDataset(dataset);
