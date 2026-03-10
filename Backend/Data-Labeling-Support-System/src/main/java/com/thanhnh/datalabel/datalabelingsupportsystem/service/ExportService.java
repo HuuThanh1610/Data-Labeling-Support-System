@@ -1,0 +1,571 @@
+package com.thanhnh.datalabel.datalabelingsupportsystem.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.export.COCOExportData;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.export.ExportJobResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.export.ExportRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.*;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.*;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class ExportService {
+
+    private final ExportJobRepository exportJobRepository;
+    private final ProjectRepository projectRepository;
+    private final AnnotationRepository annotationRepository;
+    private final DataItemRepository dataItemRepository;
+    private final ReviewRepository reviewRepository;
+    private final LabelSchemaRepository labelSchemaRepository;
+    private final LabelRepository labelRepository;
+    private final AnnotationConsensusRepository consensusRepository;
+    private final AnnotationTaskRepository annotationTaskRepository;
+    private final ObjectMapper objectMapper;
+
+    /**
+     * Create export job and generate export data
+     */
+    @Transactional
+    public ExportJobResponse createExportJob(Long projectId, ExportRequest request, User currentUser) {
+        // Validate project exists
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new IllegalArgumentException("Project not found: " + projectId));
+
+        if (project.getIsDeleted()) {
+            throw new IllegalArgumentException("Cannot export deleted project");
+        }
+
+        // Create export job
+        ExportJob job = new ExportJob();
+        job.setProject(project);
+        job.setStatus(ExportJobStatus.PENDING);
+        job.setCreatedBy(currentUser);
+        job.setCreatedAt(LocalDateTime.now());
+
+        // Save job first
+        job = exportJobRepository.save(job);
+
+        // Generate export data asynchronously (for now, synchronous)
+        try {
+            job.setStatus(ExportJobStatus.RUNNING);
+            exportJobRepository.save(job);
+
+            String exportData = generateExportData(projectId, request);
+
+            // In production: upload to Cloudinary/S3
+            // For now: return inline data or save to temp location
+            job.setFileUrl("data:application/json;base64," + 
+                Base64.getEncoder().encodeToString(exportData.getBytes()));
+            job.setStatus(ExportJobStatus.SUCCESS);
+            job.setCompletedAt(LocalDateTime.now());
+
+            log.info("Export job {} completed successfully for project {}", job.getId(), projectId);
+
+        } catch (Exception e) {
+            job.setStatus(ExportJobStatus.FAILED);
+            job.setErrorMessage(e.getMessage());
+            job.setCompletedAt(LocalDateTime.now());
+            log.error("Export job {} failed for project {}: {}", job.getId(), projectId, e.getMessage(), e);
+        }
+
+        job = exportJobRepository.save(job);
+        return mapToExportJobResponse(job);
+    }
+
+    /**
+     * Get export job by ID
+     */
+    @Transactional(readOnly = true)
+    public ExportJobResponse getExportJob(Long jobId, Long userId) {
+        ExportJob job = exportJobRepository.findById(jobId)
+                .orElseThrow(() -> new IllegalArgumentException("Export job not found: " + jobId));
+
+        // Verify user has access to this project
+        if (!job.getCreatedBy().getId().equals(userId) && 
+            !job.getProject().getManager().getId().equals(userId)) {
+            throw new IllegalArgumentException("Not authorized to view this export job");
+        }
+
+        return mapToExportJobResponse(job);
+    }
+
+    /**
+     * Get all export jobs for a project
+     */
+    @Transactional(readOnly = true)
+    public List<ExportJobResponse> getExportJobsByProject(Long projectId, Long userId) {
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new IllegalArgumentException("Project not found: " + projectId));
+
+        // Verify user is project manager or member
+        if (!project.getManager().getId().equals(userId)) {
+            throw new IllegalArgumentException("Not authorized to view export jobs");
+        }
+
+        List<ExportJob> jobs = exportJobRepository.findByProjectIdOrderByCreatedAtDesc(projectId);
+        return jobs.stream()
+                .map(this::mapToExportJobResponse)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Generate export data based on format
+     */
+    private String generateExportData(Long projectId, ExportRequest request) throws Exception {
+        Boolean includeConsensus = request.getIncludeConsensus() != null ? request.getIncludeConsensus() : false;
+        switch (request.getFormat()) {
+            case COCO:
+                return generateCOCOFormat(projectId, request.getOnlyApprovedAnnotations(), includeConsensus);
+            case YOLO:
+                return generateYOLOFormat(projectId, request.getOnlyApprovedAnnotations(), includeConsensus);
+            case VOC:
+                return generateVOCFormat(projectId, request.getOnlyApprovedAnnotations(), includeConsensus);
+            case JSON:
+            default:
+                return generateJSONFormat(projectId, request.getOnlyApprovedAnnotations(), includeConsensus);
+        }
+    }
+
+    /**
+     * Generate COCO format export
+     */
+    private String generateCOCOFormat(Long projectId, Boolean onlyApproved, Boolean includeConsensus) throws Exception {
+        Project project = projectRepository.findById(projectId).orElseThrow();
+
+        // Get all annotations
+        List<Annotation> annotations = getAnnotationsForExport(projectId, onlyApproved);
+
+        // Get consensus data if requested
+        Map<Long, AnnotationConsensus> consensusMap = new HashMap<>();
+        if (includeConsensus != null && includeConsensus) {
+            List<AnnotationConsensus> consensusList = getConsensusForProject(projectId);
+            consensusList.forEach(c -> consensusMap.put(c.getDataItem().getId(), c));
+        }
+
+        // Build categories from label schemas
+        Map<String, Integer> labelToId = new HashMap<>();
+        List<COCOExportData.CategoryData> categories = new ArrayList<>();
+        int categoryId = 1;
+
+        List<LabelSchema> labelSchemas = labelSchemaRepository.findByProjectId(projectId);
+        for (LabelSchema schema : labelSchemas) {
+            List<Label> labels = labelRepository.findByLabelSchemaId(schema.getId());
+            for (Label label : labels) {
+                String labelName = label.getLabelName();
+                if (labelName != null && !labelToId.containsKey(labelName)) {
+                    labelToId.put(labelName, categoryId);
+                    categories.add(COCOExportData.CategoryData.builder()
+                            .id(categoryId)
+                            .name(labelName)
+                            .supercategory("object")
+                            .build());
+                    categoryId++;
+                }
+            }
+        }
+
+        // Build images and annotations
+        Map<Long, COCOExportData.ImageData> imageMap = new HashMap<>();
+        List<COCOExportData.AnnotationData> cocoAnnotations = new ArrayList<>();
+        long annotationId = 1;
+
+        for (Annotation annotation : annotations) {
+            DataItem dataItem = annotation.getDataItem();
+
+            // Add image if not already added
+            if (!imageMap.containsKey(dataItem.getId())) {
+                Map<String, Object> imageMetadata = new HashMap<>();
+                if (dataItem.getMetadata() != null) {
+                    imageMetadata.putAll(dataItem.getMetadata());
+                }
+                
+                // Add consensus info if available
+                if (consensusMap.containsKey(dataItem.getId())) {
+                    AnnotationConsensus consensus = consensusMap.get(dataItem.getId());
+                    imageMetadata.put("consensus", Map.of(
+                            "approveRate", consensus.getApproveRate() != null ? consensus.getApproveRate() : 0,
+                            "isAccepted", consensus.getIsAccepted() != null ? consensus.getIsAccepted() : false,
+                            "decidedAt", consensus.getDecidedAt() != null ? consensus.getDecidedAt().toString() : ""
+                    ));
+                }
+                
+                imageMap.put(dataItem.getId(), COCOExportData.ImageData.builder()
+                        .id(dataItem.getId())
+                        .fileName(dataItem.getFileName())
+                        .url(dataItem.getFileUrl())
+                        .width(getImageWidth(dataItem))
+                        .height(getImageHeight(dataItem))
+                        .metadata(imageMetadata)
+                        .build());
+            }
+
+            // Parse annotation result data
+            Map<String, Object> resultData = annotation.getResultData();
+            if (resultData == null || resultData.isEmpty()) {
+                continue;
+            }
+
+            String type = (String) resultData.get("type");
+            if ("bounding_box".equals(type)) {
+                // Handle single bounding box
+                addCOCOAnnotation(cocoAnnotations, annotationId++, dataItem.getId(), 
+                        resultData, labelToId);
+            } else if (resultData.containsKey("boxes")) {
+                // Handle multiple bounding boxes
+                @SuppressWarnings("unchecked")
+                List<Map<String, Object>> boxes = (List<Map<String, Object>>) resultData.get("boxes");
+                for (Map<String, Object> box : boxes) {
+                    addCOCOAnnotation(cocoAnnotations, annotationId++, dataItem.getId(), 
+                            box, labelToId);
+                }
+            }
+        }
+
+        // Build final COCO structure
+        COCOExportData cocoData = COCOExportData.builder()
+                .info(COCOExportData.InfoData.builder()
+                        .description(project.getName() + " - " + project.getDescription())
+                        .version("1.0")
+                        .year(LocalDateTime.now().getYear())
+                        .contributor(project.getManager().getFullName())
+                        .dateCreated(LocalDateTime.now().toString())
+                        .build())
+                .images(new ArrayList<>(imageMap.values()))
+                .annotations(cocoAnnotations)
+                .categories(categories)
+                .build();
+
+        return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(cocoData);
+    }
+
+    private void addCOCOAnnotation(List<COCOExportData.AnnotationData> cocoAnnotations,
+                                    long annotationId, Long imageId,
+                                    Map<String, Object> boxData,
+                                    Map<String, Integer> labelToId) {
+        String label = (String) boxData.get("label");
+        Integer categoryId = labelToId.get(label);
+        if (categoryId == null) {
+            categoryId = 0; // Unknown category
+        }
+
+        Number xNum = (Number) boxData.get("x");
+        Number yNum = (Number) boxData.get("y");
+        Number widthNum = (Number) boxData.get("width");
+        Number heightNum = (Number) boxData.get("height");
+
+        if (xNum != null && yNum != null && widthNum != null && heightNum != null) {
+            double x = xNum.doubleValue();
+            double y = yNum.doubleValue();
+            double width = widthNum.doubleValue();
+            double height = heightNum.doubleValue();
+
+            cocoAnnotations.add(COCOExportData.AnnotationData.builder()
+                    .id(annotationId)
+                    .imageId(imageId)
+                    .categoryId(categoryId)
+                    .bbox(Arrays.asList(x, y, width, height))
+                    .area(width * height)
+                    .segmentation(new ArrayList<>())
+                    .iscrowd(0)
+                    .build());
+        }
+    }
+
+    /**
+     * Generate YOLO format export
+     */
+    private String generateYOLOFormat(Long projectId, Boolean onlyApproved, Boolean includeConsensus) throws Exception {
+        // YOLO format: class_id center_x center_y width height (all normalized 0-1)
+        List<Annotation> annotations = getAnnotationsForExport(projectId, onlyApproved);
+
+        // Get consensus data if requested
+        Map<Long, AnnotationConsensus> consensusMap = new HashMap<>();
+        if (includeConsensus != null && includeConsensus) {
+            List<AnnotationConsensus> consensusList = getConsensusForProject(projectId);
+            consensusList.forEach(c -> consensusMap.put(c.getDataItem().getId(), c));
+        }
+
+        Map<String, List<String>> yoloData = new HashMap<>();
+        StringBuilder classes = new StringBuilder();
+        Map<String, Integer> labelToId = buildLabelMap(projectId);
+
+        // Write classes.txt
+        labelToId.entrySet().stream()
+                .sorted(Map.Entry.comparingByValue())
+                .forEach(entry -> classes.append(entry.getKey()).append("\n"));
+
+        for (Annotation annotation : annotations) {
+            DataItem dataItem = annotation.getDataItem();
+            Map<String, Object> resultData = annotation.getResultData();
+
+            if (resultData == null) continue;
+
+            int imageWidth = getImageWidth(dataItem);
+            int imageHeight = getImageHeight(dataItem);
+
+            List<String> lines = yoloData.computeIfAbsent(dataItem.getFileName(), k -> new ArrayList<>());
+
+            if ("bounding_box".equals(resultData.get("type"))) {
+                String yoloLine = convertToYOLOLine(resultData, labelToId, imageWidth, imageHeight);
+                if (yoloLine != null) {
+                    lines.add(yoloLine);
+                }
+            }
+        }
+
+        // Build output
+        Map<String, Object> output = new HashMap<>();
+        output.put("format", "YOLO");
+        output.put("classes", classes.toString());
+        output.put("annotations", yoloData);
+        
+        // Add consensus summary if available
+        if (!consensusMap.isEmpty()) {
+            Map<String, Object> consensusSummary = new HashMap<>();
+            long acceptedCount = consensusMap.values().stream()
+                    .filter(c -> c.getIsAccepted() != null && c.getIsAccepted())
+                    .count();
+            consensusSummary.put("totalConsensus", consensusMap.size());
+            consensusSummary.put("acceptedConsensus", acceptedCount);
+            consensusSummary.put("rejectedConsensus", consensusMap.size() - acceptedCount);
+            output.put("consensusSummary", consensusSummary);
+        }
+
+        return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(output);
+    }
+
+    private String convertToYOLOLine(Map<String, Object> boxData, Map<String, Integer> labelToId,
+                                      int imageWidth, int imageHeight) {
+        String label = (String) boxData.get("label");
+        Integer classId = labelToId.get(label);
+        if (classId == null) return null;
+
+        Number xNum = (Number) boxData.get("x");
+        Number yNum = (Number) boxData.get("y");
+        Number widthNum = (Number) boxData.get("width");
+        Number heightNum = (Number) boxData.get("height");
+
+        if (xNum == null || yNum == null || widthNum == null || heightNum == null) return null;
+
+        double x = xNum.doubleValue();
+        double y = yNum.doubleValue();
+        double width = widthNum.doubleValue();
+        double height = heightNum.doubleValue();
+
+        // Convert to YOLO format (normalized center coordinates)
+        double centerX = (x + width / 2.0) / imageWidth;
+        double centerY = (y + height / 2.0) / imageHeight;
+        double normWidth = width / imageWidth;
+        double normHeight = height / imageHeight;
+
+        return String.format("%d %.6f %.6f %.6f %.6f", classId, centerX, centerY, normWidth, normHeight);
+    }
+
+    /**
+     * Generate Pascal VOC XML format export
+     */
+    private String generateVOCFormat(Long projectId, Boolean onlyApproved, Boolean includeConsensus) throws Exception {
+        // Simplified - return as JSON structure for now
+        Map<String, Object> vocData = new HashMap<>();
+        vocData.put("format", "Pascal VOC XML");
+        vocData.put("note", "VOC XML format - implement XML generation as needed");
+        
+        return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(vocData);
+    }
+
+    /**
+     * Generate raw JSON format export
+     */
+    private String generateJSONFormat(Long projectId, Boolean onlyApproved, Boolean includeConsensus) throws Exception {
+        Project project = projectRepository.findById(projectId).orElseThrow();
+        List<Annotation> annotations = getAnnotationsForExport(projectId, onlyApproved);
+
+        // Get consensus data if requested
+        Map<Long, AnnotationConsensus> consensusMap = new HashMap<>();
+        List<Map<String, Object>> consensusList = new ArrayList<>();
+        if (includeConsensus != null && includeConsensus) {
+            List<AnnotationConsensus> consensusData = getConsensusForProject(projectId);
+            consensusData.forEach(c -> consensusMap.put(c.getDataItem().getId(), c));
+            
+            // Build consensus list for export
+            for (AnnotationConsensus consensus : consensusData) {
+                Map<String, Object> consensusItem = new HashMap<>();
+                consensusItem.put("id", consensus.getId());
+                consensusItem.put("dataItemId", consensus.getDataItem().getId());
+                consensusItem.put("dataItemFileName", consensus.getDataItem().getFileName());
+                consensusItem.put("taskId", consensus.getTask().getId());
+                consensusItem.put("finalResult", consensus.getFinalResult());
+                consensusItem.put("approveRate", consensus.getApproveRate());
+                consensusItem.put("isAccepted", consensus.getIsAccepted());
+                consensusItem.put("decidedAt", consensus.getDecidedAt());
+                consensusList.add(consensusItem);
+            }
+        }
+
+        Map<String, Object> exportData = new HashMap<>();
+        exportData.put("project", Map.of(
+                "id", project.getId(),
+                "name", project.getName(),
+                "description", project.getDescription(),
+                "status", project.getStatus()
+        ));
+
+        List<Map<String, Object>> annotationsList = annotations.stream()
+                .map(ann -> {
+                    DataItem dataItem = ann.getDataItem();
+                    Map<String, Object> annData = new HashMap<>();
+                    annData.put("annotationId", ann.getId());
+                    annData.put("dataItemId", dataItem.getId());
+                    annData.put("fileName", dataItem.getFileName());
+                    annData.put("fileUrl", dataItem.getFileUrl());
+                    annData.put("resultData", ann.getResultData());
+                    annData.put("timeSpentSeconds", ann.getTimeSpentSeconds());
+                    annData.put("annotatorId", ann.getAnnotator().getId());
+                    annData.put("annotatorName", ann.getAnnotator().getFullName());
+                    annData.put("createdAt", ann.getCreatedAt());
+                    
+                    // Add review status if available
+                    List<Review> reviews = reviewRepository.findByAnnotationId(ann.getId());
+                    if (!reviews.isEmpty()) {
+                        Review latestReview = reviews.get(reviews.size() - 1);
+                        annData.put("reviewStatus", latestReview.getStatus());
+                        annData.put("reviewComment", latestReview.getComment());
+                    }
+                    
+                    // Add consensus info if available
+                    if (consensusMap.containsKey(dataItem.getId())) {
+                        AnnotationConsensus consensus = consensusMap.get(dataItem.getId());
+                        Map<String, Object> consensusInfo = new HashMap<>();
+                        consensusInfo.put("approveRate", consensus.getApproveRate());
+                        consensusInfo.put("isAccepted", consensus.getIsAccepted());
+                        consensusInfo.put("decidedAt", consensus.getDecidedAt());
+                        annData.put("consensus", consensusInfo);
+                    }
+                    
+                    return annData;
+                })
+                .collect(Collectors.toList());
+
+        exportData.put("annotations", annotationsList);
+        exportData.put("totalAnnotations", annotationsList.size());
+        
+        // Add consensus data if included
+        if (!consensusList.isEmpty()) {
+            exportData.put("consensus", consensusList);
+            exportData.put("totalConsensus", consensusList.size());
+        }
+        
+        exportData.put("exportedAt", LocalDateTime.now());
+
+        return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(exportData);
+    }
+
+    /**
+     * Get annotations for export (with optional filtering by approval status)
+     */
+    private List<Annotation> getAnnotationsForExport(Long projectId, Boolean onlyApproved) {
+        Project project = projectRepository.findById(projectId).orElseThrow();
+
+        // Get all data items in project datasets
+        List<DataItem> dataItems = project.getDatasets().stream()
+                .flatMap(dataset -> dataItemRepository.findByDatasetIdAndIsDeletedFalse(dataset.getId()).stream())
+                .collect(Collectors.toList());
+
+        // Get annotations for these data items
+        List<Annotation> annotations = dataItems.stream()
+                .flatMap(dataItem -> annotationRepository.findByDataItemId(dataItem.getId()).stream())
+                .collect(Collectors.toList());
+
+        // Filter by approval status if requested
+        if (onlyApproved != null && onlyApproved) {
+            annotations = annotations.stream()
+                    .filter(ann -> {
+                        List<Review> reviews = reviewRepository.findByAnnotationId(ann.getId());
+                        return !reviews.isEmpty() && 
+                               reviews.stream().anyMatch(r -> r.getStatus() == ReviewStatus.APPROVED);
+                    })
+                    .collect(Collectors.toList());
+        }
+
+        return annotations;
+    }
+
+    /**
+     * Get consensus data for a project
+     */
+    private List<AnnotationConsensus> getConsensusForProject(Long projectId) {
+        // Get all annotation tasks in project
+        List<AnnotationTask> tasks = annotationTaskRepository.findByProjectId(projectId);
+        
+        // Get consensus for all tasks
+        return tasks.stream()
+                .flatMap(task -> consensusRepository.findByTaskId(task.getId()).stream())
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Build label to ID mapping
+     */
+    private Map<String, Integer> buildLabelMap(Long projectId) {
+        Map<String, Integer> labelToId = new HashMap<>();
+        int id = 0;
+
+        List<LabelSchema> labelSchemas = labelSchemaRepository.findByProjectId(projectId);
+        for (LabelSchema schema : labelSchemas) {
+            List<Label> labels = labelRepository.findByLabelSchemaId(schema.getId());
+            for (Label label : labels) {
+                String labelName = label.getLabelName();
+                if (labelName != null && !labelToId.containsKey(labelName)) {
+                    labelToId.put(labelName, id++);
+                }
+            }
+        }
+
+        return labelToId;
+    }
+
+    /**
+     * Get image dimensions from metadata or return defaults
+     */
+    private int getImageWidth(DataItem dataItem) {
+        if (dataItem.getMetadata() != null && dataItem.getMetadata().containsKey("width")) {
+            return ((Number) dataItem.getMetadata().get("width")).intValue();
+        }
+        return 1920; // Default
+    }
+
+    private int getImageHeight(DataItem dataItem) {
+        if (dataItem.getMetadata() != null && dataItem.getMetadata().containsKey("height")) {
+            return ((Number) dataItem.getMetadata().get("height")).intValue();
+        }
+        return 1080; // Default
+    }
+
+    /**
+     * Map ExportJob entity to response DTO
+     */
+    private ExportJobResponse mapToExportJobResponse(ExportJob job) {
+        return ExportJobResponse.builder()
+                .id(job.getId())
+                .projectId(job.getProject().getId())
+                .projectName(job.getProject().getName())
+                .format(job.getExportConfig() != null ? job.getExportConfig().getFormat() : null)
+                .status(job.getStatus())
+                .fileUrl(job.getFileUrl())
+                .errorMessage(job.getErrorMessage())
+                .createdById(job.getCreatedBy().getId())
+                .createdByName(job.getCreatedBy().getFullName())
+                .createdAt(job.getCreatedAt())
+                .completedAt(job.getCompletedAt())
+                .build();
+    }
+}
