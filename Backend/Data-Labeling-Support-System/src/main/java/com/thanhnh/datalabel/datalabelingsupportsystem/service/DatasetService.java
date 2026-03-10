@@ -7,13 +7,12 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.ReplaceDatase
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.UnlinkDatasetResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.exception.BadRequestException;
 import com.thanhnh.datalabel.datalabelingsupportsystem.exception.ResourceNotFoundException;
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotationTask;
+// import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTask;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.DataItem;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Dataset;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.LabelSchema;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Project;
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.TaskStatus;
-import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotationTaskRepository;
+// import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotatorTaskRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotationRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DataItemRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DatasetRepository;
@@ -43,7 +42,8 @@ public class DatasetService {
     private final CloudinaryService cloudinaryService;
     private final LabelSchemaRepository labelSchemaRepository;
     private final AnnotationRepository annotationRepository;
-    private final AnnotationTaskRepository annotationTaskRepository;
+    // TODO: Replace with AnnotatorTaskRepository when implementing new task flow
+    // private final AnnotatorTaskRepository annotatorTaskRepository;
 
     @Transactional
     public DatasetResponse createDataset(Long projectId, CreateDatasetRequest request) {
@@ -79,8 +79,8 @@ public class DatasetService {
             }
         }
 
-        // Auto-create annotation task if project has label schema
-        autoCreateTaskForDataset(project, savedDataset);
+        // TODO: Auto-create AnnotatorTask when implementing new task flow
+        // autoCreateTaskForDataset(project, savedDataset);
 
         return mapToResponse(savedDataset);
     }
@@ -727,45 +727,52 @@ public class DatasetService {
 
     /**
      * Auto-create annotation task for new dataset if project has label schema
+     * TODO: Remove or rewrite with AnnotatorTask when implementing new task flow
      */
-    private void autoCreateTaskForDataset(Project project, Dataset dataset) {
-        // Find label schema for this project
-        List<LabelSchema> labelSchemas = labelSchemaRepository.findByProjectId(project.getId());
-
-        if (!labelSchemas.isEmpty()) {
-            // Create tasks for ALL label schemas (not just one)
-            int createdCount = 0;
-            for (LabelSchema labelSchema : labelSchemas) {
-                // Check if task already exists for this dataset and label schema combination
-                List<AnnotationTask> existingTasks = annotationTaskRepository
-                        .findByDatasetIdAndLabelSchemaId(dataset.getId(), labelSchema.getId());
-
-                if (existingTasks.isEmpty()) {
-                    // Create new task
-                    AnnotationTask task = new AnnotationTask();
-                    task.setProject(project);
-                    task.setDataset(dataset);
-                    task.setLabelSchema(labelSchema);
-                    task.setStatus(TaskStatus.ASSIGNED);
-                    task.setDueDate(null); // Can be set later via update
-
-                    annotationTaskRepository.save(task);
-                    createdCount++;
-                    log.debug("Auto-created annotation task for dataset {} with label schema {}",
-                            dataset.getId(), labelSchema.getId());
-                } else {
-                    log.debug("Task already exists for dataset {} and label schema {}",
-                            dataset.getId(), labelSchema.getId());
-                }
-            }
-            if (createdCount > 0) {
-                log.info("Auto-created {} annotation task(s) for dataset {} with {} label schema(s)",
-                        createdCount, dataset.getId(), labelSchemas.size());
-            }
-        } else {
-            log.debug("No label schema found for project {}, skipping auto-create task", project.getId());
-        }
-    }
+    /*
+     * private void autoCreateTaskForDataset(Project project, Dataset dataset) {
+     * // Find label schema for this project
+     * List<LabelSchema> labelSchemas =
+     * labelSchemaRepository.findByProjectId(project.getId());
+     * 
+     * if (!labelSchemas.isEmpty()) {
+     * // Create tasks for ALL label schemas (not just one)
+     * int createdCount = 0;
+     * for (LabelSchema labelSchema : labelSchemas) {
+     * // Check if task already exists for this dataset and label schema combination
+     * List<AnnotatorTask> existingTasks = annotatorTaskRepository
+     * .findByDatasetIdAndLabelSchemaId(dataset.getId(), labelSchema.getId());
+     * 
+     * if (existingTasks.isEmpty()) {
+     * // Create new task
+     * AnnotatorTask task = new AnnotatorTask();
+     * task.setProject(project);
+     * task.setDataset(dataset);
+     * task.setLabelSchema(labelSchema);
+     * task.setStatus(TaskStatus.ASSIGNED);
+     * task.setDueDate(null); // Can be set later via update
+     * 
+     * annotatorTaskRepository.save(task);
+     * createdCount++;
+     * log.debug("Auto-created annotation task for dataset {} with label schema {}",
+     * dataset.getId(), labelSchema.getId());
+     * } else {
+     * log.debug("Task already exists for dataset {} and label schema {}",
+     * dataset.getId(), labelSchema.getId());
+     * }
+     * }
+     * if (createdCount > 0) {
+     * log.
+     * info("Auto-created {} annotation task(s) for dataset {} with {} label schema(s)"
+     * ,
+     * createdCount, dataset.getId(), labelSchemas.size());
+     * }
+     * } else {
+     * log.debug("No label schema found for project {}, skipping auto-create task",
+     * project.getId());
+     * }
+     * }
+     */
 
     private com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DataItemResponse mapDataItemToResponse(
             DataItem dataItem) {
@@ -804,30 +811,37 @@ public class DatasetService {
 
         log.info("Linked dataset {} to project {}", datasetId, projectId);
 
-        // Auto-create annotation tasks
+        // TODO: Auto-create AnnotatorTask when implementing new task flow
+        /*
+         * // Auto-create annotation tasks
+         * java.util.List<Long> createdTaskIds = new java.util.ArrayList<>();
+         * List<LabelSchema> labelSchemas =
+         * labelSchemaRepository.findByProjectId(projectId);
+         * 
+         * for (LabelSchema labelSchema : labelSchemas) {
+         * // Check if task already exists
+         * java.util.Optional<AnnotatorTask> existingTask = annotatorTaskRepository
+         * .findByProjectIdAndDatasetIdAndLabelSchemaId(projectId, datasetId,
+         * labelSchema.getId());
+         * 
+         * if (existingTask.isEmpty()) {
+         * // Create new task
+         * AnnotatorTask task = new AnnotatorTask();
+         * task.setProject(project);
+         * task.setDataset(dataset);
+         * task.setLabelSchema(labelSchema);
+         * task.setStatus(TaskStatus.ASSIGNED);
+         * task.setDueDate(endDate);
+         * 
+         * AnnotatorTask savedTask = annotatorTaskRepository.save(task);
+         * createdTaskIds.add(savedTask.getId());
+         * log.info("Created annotation task {} for dataset {} and label schema {}",
+         * savedTask.getId(), datasetId, labelSchema.getId());
+         * }
+         * }
+         */
+
         java.util.List<Long> createdTaskIds = new java.util.ArrayList<>();
-        List<LabelSchema> labelSchemas = labelSchemaRepository.findByProjectId(projectId);
-
-        for (LabelSchema labelSchema : labelSchemas) {
-            // Check if task already exists
-            java.util.Optional<AnnotationTask> existingTask = annotationTaskRepository
-                    .findByProjectIdAndDatasetIdAndLabelSchemaId(projectId, datasetId, labelSchema.getId());
-
-            if (existingTask.isEmpty()) {
-                // Create new task
-                AnnotationTask task = new AnnotationTask();
-                task.setProject(project);
-                task.setDataset(dataset);
-                task.setLabelSchema(labelSchema);
-                task.setStatus(TaskStatus.ASSIGNED);
-                task.setDueDate(endDate);
-
-                AnnotationTask savedTask = annotationTaskRepository.save(task);
-                createdTaskIds.add(savedTask.getId());
-                log.info("Created annotation task {} for dataset {} and label schema {}",
-                        savedTask.getId(), datasetId, labelSchema.getId());
-            }
-        }
 
         String message = createdTaskIds.isEmpty()
                 ? "Dataset linked successfully. No new tasks created (tasks already exist)."
@@ -869,45 +883,57 @@ public class DatasetService {
 
         log.info("Replacing dataset {} with {} in project {}", oldDatasetId, newDatasetId, projectId);
 
+        // TODO: Handle AnnotatorTask updates when implementing new task flow
+        /*
+         * java.util.List<Long> updatedTaskIds = new java.util.ArrayList<>();
+         * java.util.List<Long> archivedTaskIds = new java.util.ArrayList<>();
+         * java.util.List<Long> createdTaskIds = new java.util.ArrayList<>();
+         * 
+         * // Find all tasks for old dataset in this project
+         * List<AnnotatorTask> oldTasks =
+         * annotatorTaskRepository.findByProjectIdAndDatasetId(projectId, oldDatasetId);
+         * 
+         * for (AnnotatorTask oldTask : oldTasks) {
+         * long annotationCount = annotationRepository.countByTaskId(oldTask.getId());
+         * 
+         * if (annotationCount == 0) {
+         * // No annotations - UPDATE task to use new dataset
+         * oldTask.setDataset(newDataset);
+         * annotatorTaskRepository.save(oldTask);
+         * updatedTaskIds.add(oldTask.getId());
+         * log.info("Updated task {} to use new dataset {} (no annotations)",
+         * oldTask.getId(), newDatasetId);
+         * } else {
+         * // Has annotations - ARCHIVE old task and CREATE new task
+         * oldTask.setStatus(TaskStatus.ARCHIVED);
+         * oldTask.setArchivedAt(java.time.LocalDateTime.now());
+         * oldTask.setArchiveReason("Dataset replaced: " + oldDataset.getName() + " → "
+         * + newDataset.getName()
+         * + " (" + annotationCount + " annotations preserved)");
+         * annotatorTaskRepository.save(oldTask);
+         * archivedTaskIds.add(oldTask.getId());
+         * log.info("Archived task {} (has {} annotations)", oldTask.getId(),
+         * annotationCount);
+         * 
+         * // Create new task for new dataset
+         * AnnotatorTask newTask = new AnnotatorTask();
+         * newTask.setProject(project);
+         * newTask.setDataset(newDataset);
+         * newTask.setLabelSchema(oldTask.getLabelSchema());
+         * newTask.setStatus(TaskStatus.ASSIGNED);
+         * newTask.setDueDate(oldTask.getDueDate());
+         * 
+         * AnnotatorTask savedNewTask = annotatorTaskRepository.save(newTask);
+         * createdTaskIds.add(savedNewTask.getId());
+         * log.info("Created new task {} for new dataset {}", savedNewTask.getId(),
+         * newDatasetId);
+         * }
+         * }
+         */
+
         java.util.List<Long> updatedTaskIds = new java.util.ArrayList<>();
         java.util.List<Long> archivedTaskIds = new java.util.ArrayList<>();
         java.util.List<Long> createdTaskIds = new java.util.ArrayList<>();
-
-        // Find all tasks for old dataset in this project
-        List<AnnotationTask> oldTasks = annotationTaskRepository.findByProjectIdAndDatasetId(projectId, oldDatasetId);
-
-        for (AnnotationTask oldTask : oldTasks) {
-            long annotationCount = annotationRepository.countByTaskId(oldTask.getId());
-
-            if (annotationCount == 0) {
-                // No annotations - UPDATE task to use new dataset
-                oldTask.setDataset(newDataset);
-                annotationTaskRepository.save(oldTask);
-                updatedTaskIds.add(oldTask.getId());
-                log.info("Updated task {} to use new dataset {} (no annotations)", oldTask.getId(), newDatasetId);
-            } else {
-                // Has annotations - ARCHIVE old task and CREATE new task
-                oldTask.setStatus(TaskStatus.ARCHIVED);
-                oldTask.setArchivedAt(java.time.LocalDateTime.now());
-                oldTask.setArchiveReason("Dataset replaced: " + oldDataset.getName() + " → " + newDataset.getName()
-                        + " (" + annotationCount + " annotations preserved)");
-                annotationTaskRepository.save(oldTask);
-                archivedTaskIds.add(oldTask.getId());
-                log.info("Archived task {} (has {} annotations)", oldTask.getId(), annotationCount);
-
-                // Create new task for new dataset
-                AnnotationTask newTask = new AnnotationTask();
-                newTask.setProject(project);
-                newTask.setDataset(newDataset);
-                newTask.setLabelSchema(oldTask.getLabelSchema());
-                newTask.setStatus(TaskStatus.ASSIGNED);
-                newTask.setDueDate(oldTask.getDueDate());
-
-                AnnotationTask savedNewTask = annotationTaskRepository.save(newTask);
-                createdTaskIds.add(savedNewTask.getId());
-                log.info("Created new task {} for new dataset {}", savedNewTask.getId(), newDatasetId);
-            }
-        }
 
         // Update project-dataset relationships
         oldDataset.getProjects().removeIf(p -> p.getId().equals(projectId));
@@ -955,36 +981,45 @@ public class DatasetService {
 
         log.info("Unlinking dataset {} from project {}", datasetId, projectId);
 
+        // TODO: Handle AnnotatorTask deletion/archiving when implementing new task flow
+        /*
+         * java.util.List<Long> deletedTaskIds = new java.util.ArrayList<>();
+         * java.util.List<Long> archivedTaskIds = new java.util.ArrayList<>();
+         * 
+         * // Find all tasks for this dataset in this project
+         * List<AnnotatorTask> tasks =
+         * annotatorTaskRepository.findByProjectIdAndDatasetId(projectId, datasetId);
+         * 
+         * for (AnnotatorTask task : tasks) {
+         * long annotationCount = annotationRepository.countByTaskId(task.getId());
+         * 
+         * if (annotationCount == 0) {
+         * // No annotations - DELETE task
+         * LocalDateTime now = LocalDateTime.now();
+         * if (task.getArchivedAt() == null) {
+         * task.setStatus(TaskStatus.DELETED);
+         * task.setArchivedAt(now);
+         * task.setArchiveReason("Project deleted");
+         * annotatorTaskRepository.save(task);
+         * deletedTaskIds.add(task.getId());
+         * log.info("Deleted task {} (no annotations)", task.getId());
+         * }
+         * } else {
+         * // Has annotations - ARCHIVE task
+         * task.setStatus(TaskStatus.ARCHIVED);
+         * task.setArchivedAt(java.time.LocalDateTime.now());
+         * task.setArchiveReason("Dataset unlinked from project (" + annotationCount +
+         * " annotations preserved)");
+         * annotatorTaskRepository.save(task);
+         * archivedTaskIds.add(task.getId());
+         * log.info("Archived task {} (has {} annotations)", task.getId(),
+         * annotationCount);
+         * }
+         * }
+         */
+
         java.util.List<Long> deletedTaskIds = new java.util.ArrayList<>();
         java.util.List<Long> archivedTaskIds = new java.util.ArrayList<>();
-
-        // Find all tasks for this dataset in this project
-        List<AnnotationTask> tasks = annotationTaskRepository.findByProjectIdAndDatasetId(projectId, datasetId);
-
-        for (AnnotationTask task : tasks) {
-            long annotationCount = annotationRepository.countByTaskId(task.getId());
-
-            if (annotationCount == 0) {
-                // No annotations - DELETE task
-                LocalDateTime now = LocalDateTime.now();
-                if (task.getArchivedAt() == null) {
-                    task.setStatus(TaskStatus.DELETED);
-                    task.setArchivedAt(now);
-                    task.setArchiveReason("Project deleted");
-                    annotationTaskRepository.save(task);
-                    deletedTaskIds.add(task.getId());
-                    log.info("Deleted task {} (no annotations)", task.getId());
-                }
-            } else {
-                // Has annotations - ARCHIVE task
-                task.setStatus(TaskStatus.ARCHIVED);
-                task.setArchivedAt(java.time.LocalDateTime.now());
-                task.setArchiveReason("Dataset unlinked from project (" + annotationCount + " annotations preserved)");
-                annotationTaskRepository.save(task);
-                archivedTaskIds.add(task.getId());
-                log.info("Archived task {} (has {} annotations)", task.getId(), annotationCount);
-            }
-        }
 
         // Update project-dataset relationships
         dataset.getProjects().removeIf(p -> p.getId().equals(projectId));

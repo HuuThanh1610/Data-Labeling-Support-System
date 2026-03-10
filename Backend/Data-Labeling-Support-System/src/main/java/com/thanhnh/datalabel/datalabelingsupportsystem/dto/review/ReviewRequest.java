@@ -20,6 +20,6 @@ public class ReviewRequest {
 
     private String comment;
 
-    // List of error type IDs (used when status is REJECTED or NEED_FIX)
+    // List of error type IDs (used when status is REJECTED)
     private List<Long> errorTypeIds;
 }

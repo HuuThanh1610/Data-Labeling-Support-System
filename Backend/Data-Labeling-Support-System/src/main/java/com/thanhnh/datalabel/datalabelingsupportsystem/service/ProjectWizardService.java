@@ -34,11 +34,18 @@ public class ProjectWizardService {
     @Transactional
     public CompleteProjectSetupResponse setupCompleteProject(CompleteProjectSetupRequest request) {
         CreateProjectRequest projectRequest = resolveProjectRequest(request);
+
+        // Add members to project request (from wizard or legacy field)
+        if (request.getMembers() != null && !request.getMembers().isEmpty()) {
+            projectRequest.setMembers(request.getMembers());
+        }
+
         log.info("Starting complete project setup: {}", projectRequest.getName());
 
         // Step 1: Create project
         ProjectResponse project = projectService.createProject(projectRequest);
-        log.info("Created project with id: {}", project.getId());
+        log.info("Created project with id: {} with {} members", project.getId(),
+                project.getMembers() != null ? project.getMembers().size() : 0);
 
         // Step 2: Create label schema (if provided)
         LabelSchemaResponse labelSchema = null;
@@ -61,7 +68,8 @@ public class ProjectWizardService {
         }
 
         // Step 4: Link existing datasets selected in wizard (attach-only flow)
-        List<DatasetResponse> datasets = attachSelectedDatasets(project.getId(), request.getSelectedDatasetIds(), request.getProjectPayload().getEndDate());
+        List<DatasetResponse> datasets = attachSelectedDatasets(project.getId(), request.getSelectedDatasetIds(),
+                request.getProjectPayload().getEndDate());
         log.info("Processed {} dataset(s) for project {}", datasets.size(), project.getId());
 
         // Step 5: Create guidelines (if provided)
@@ -108,7 +116,8 @@ public class ProjectWizardService {
         return legacyProject;
     }
 
-    private List<DatasetResponse> attachSelectedDatasets(Long projectId, List<Long> selectedDatasetIds, LocalDateTime endDate) {
+    private List<DatasetResponse> attachSelectedDatasets(Long projectId, List<Long> selectedDatasetIds,
+            LocalDateTime endDate) {
         if (selectedDatasetIds == null || selectedDatasetIds.isEmpty()) {
             throw new BadRequestException("At least one selected dataset is required.");
         }

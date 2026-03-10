@@ -10,20 +10,28 @@ import java.util.List;
 
 @Repository
 public interface AnnotationRepository extends JpaRepository<Annotation, Long> {
-    List<Annotation> findByTaskId(Long taskId);
+  List<Annotation> findByAnnotatorTaskId(Long annotatorTaskId);
 
-    List<Annotation> findByAnnotatorId(Long annotatorId);
+  List<Annotation> findByAnnotatorId(Long annotatorId);
 
-    List<Annotation> findByDataItemId(Long dataItemId);
+  List<Annotation> findByDataItemId(Long dataItemId);
 
-    long countByTaskId(Long taskId);
+  long countByAnnotatorTaskId(Long annotatorTaskId);
 
-    @Query("""
-            SELECT a
-            FROM Annotation a
-            JOIN a.task t
-            WHERE t.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.TaskStatus.SUBMITTED
-              AND t.project.isDeleted = false
-            """)
-    List<Annotation> findBySubmittedTaskStatus();
+  // Đếm số annotation theo dataset
+  @Query("SELECT COUNT(a) FROM Annotation a WHERE a.dataItem.dataset.id = :datasetId")
+  long countByDatasetId(@Param("datasetId") Long datasetId);
+
+  // Đếm số annotation theo annotator và dataset
+  @Query("SELECT COUNT(a) FROM Annotation a WHERE a.annotator.id = :annotatorId AND a.dataItem.dataset.id = :datasetId")
+  long countByAnnotatorIdAndDatasetId(@Param("annotatorId") Long annotatorId, @Param("datasetId") Long datasetId);
+
+  @Query("""
+      SELECT a
+      FROM Annotation a
+      JOIN a.annotatorTask t
+      WHERE t.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus.SUBMITTED
+        AND t.project.isDeleted = false
+      """)
+  List<Annotation> findBySubmittedTaskStatus();
 }

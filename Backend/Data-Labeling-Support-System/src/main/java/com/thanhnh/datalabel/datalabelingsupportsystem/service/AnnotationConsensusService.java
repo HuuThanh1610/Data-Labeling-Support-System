@@ -6,10 +6,10 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.dto.consensus.UpdateConse
 import com.thanhnh.datalabel.datalabelingsupportsystem.exception.BadRequestException;
 import com.thanhnh.datalabel.datalabelingsupportsystem.exception.ResourceNotFoundException;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotationConsensus;
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotationTask;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTask;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.DataItem;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotationConsensusRepository;
-import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotationTaskRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotatorTaskRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DataItemRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,13 +28,13 @@ import java.util.stream.Collectors;
 public class AnnotationConsensusService {
 
     private final AnnotationConsensusRepository consensusRepository;
-    private final AnnotationTaskRepository taskRepository;
+    private final AnnotatorTaskRepository taskRepository;
     private final DataItemRepository dataItemRepository;
 
     @Transactional
     public ConsensusResponse createConsensus(CreateConsensusRequest request) {
         // Validate task exists
-        AnnotationTask task = taskRepository.findById(request.getTaskId())
+        AnnotatorTask task = taskRepository.findById(request.getTaskId())
                 .orElseThrow(() -> new ResourceNotFoundException("Task not found with id: " + request.getTaskId()));
 
         // Validate data item exists
@@ -43,14 +43,14 @@ public class AnnotationConsensusService {
                         () -> new ResourceNotFoundException("Data item not found with id: " + request.getDataItemId()));
 
         // Check if consensus already exists for this task and data item
-        consensusRepository.findByTaskIdAndDataItemId(request.getTaskId(), request.getDataItemId())
+        consensusRepository.findByAnnotatorTaskIdAndDataItemId(request.getTaskId(), request.getDataItemId())
                 .ifPresent(existing -> {
                     throw new BadRequestException("Consensus already exists for task " + request.getTaskId()
                             + " and data item " + request.getDataItemId());
                 });
 
         AnnotationConsensus consensus = new AnnotationConsensus();
-        consensus.setTask(task);
+        consensus.setAnnotatorTask(task);
         consensus.setDataItem(dataItem);
         consensus.setFinalResult(request.getFinalResult());
         consensus.setApproveRate(request.getApproveRate());
@@ -86,14 +86,14 @@ public class AnnotationConsensusService {
 
     @Transactional(readOnly = true)
     public List<ConsensusResponse> getConsensusByTask(Long taskId) {
-        return consensusRepository.findByTaskId(taskId).stream()
+        return consensusRepository.findByAnnotatorTaskId(taskId).stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
     public Page<ConsensusResponse> getConsensusByTask(Long taskId, Pageable pageable) {
-        return consensusRepository.findByTaskId(taskId, pageable)
+        return consensusRepository.findByAnnotatorTaskId(taskId, pageable)
                 .map(this::mapToResponse);
     }
 
@@ -157,12 +157,12 @@ public class AnnotationConsensusService {
 
     @Transactional(readOnly = true)
     public long countByTask(Long taskId) {
-        return consensusRepository.countByTaskId(taskId);
+        return consensusRepository.countByAnnotatorTaskId(taskId);
     }
 
     @Transactional(readOnly = true)
     public long countByTaskAndAcceptance(Long taskId, Boolean isAccepted) {
-        return consensusRepository.countByTaskIdAndIsAccepted(taskId, isAccepted);
+        return consensusRepository.countByAnnotatorTaskIdAndIsAccepted(taskId, isAccepted);
     }
 
     private ConsensusResponse mapToResponse(AnnotationConsensus consensus) {
@@ -170,7 +170,7 @@ public class AnnotationConsensusService {
         response.setId(consensus.getId());
         response.setDataItemId(consensus.getDataItem().getId());
         response.setDataItemFileName(consensus.getDataItem().getFileName());
-        response.setTaskId(consensus.getTask().getId());
+        response.setTaskId(consensus.getAnnotatorTask().getId());
         response.setFinalResult(consensus.getFinalResult());
         response.setApproveRate(consensus.getApproveRate());
         response.setIsAccepted(consensus.getIsAccepted());

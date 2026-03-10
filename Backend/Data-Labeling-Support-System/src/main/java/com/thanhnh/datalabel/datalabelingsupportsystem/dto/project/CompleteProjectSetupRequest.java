@@ -21,6 +21,9 @@ public class CompleteProjectSetupRequest {
     @Schema(description = "IDs of existing datasets selected in wizard")
     private List<Long> selectedDatasetIds;
 
+    @Schema(description = "Project members (annotators and reviewers)")
+    private List<ProjectMemberRequest> members;
+
     // Legacy fields (kept for backward compatibility)
     @Schema(description = "Project name", example = "Traffic Sign Labeling")
     private String name;
