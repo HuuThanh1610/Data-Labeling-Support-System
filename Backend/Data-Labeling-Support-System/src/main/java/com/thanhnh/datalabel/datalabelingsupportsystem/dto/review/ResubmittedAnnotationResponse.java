@@ -33,7 +33,7 @@ public class ResubmittedAnnotationResponse {
     private Long projectId;
     private String projectName;
 
-    // Previous review info (the REJECTED/NEED_FIX review)
+    // Previous review info (the REJECTED review)
     private Long previousReviewId;
     private String previousReviewStatus;
     private String previousReviewComment;

@@ -1,6 +1,6 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.dto.task;
 
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.TaskStatus;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -21,7 +21,7 @@ public class CreateTaskRequest {
     @NotNull(message = "Label schema ID is required")
     private Long labelSchemaId;
 
-    private TaskStatus status = TaskStatus.ASSIGNED;
+    private AnnotatorTaskStatus status = AnnotatorTaskStatus.ASSIGNED;
 
     private LocalDateTime dueDate;
 }

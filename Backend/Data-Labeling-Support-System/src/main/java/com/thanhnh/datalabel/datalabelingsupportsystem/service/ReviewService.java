@@ -48,9 +48,9 @@ public class ReviewService {
                     if (reviews.isEmpty()) {
                         return true; // No review yet
                     }
-                    // Check if latest review is NEED_FIX
+                    // Check if latest review is REJECTED
                     Review latestReview = reviews.get(reviews.size() - 1);
-                    return latestReview.getStatus() == ReviewStatus.NEED_FIX;
+                    return latestReview.getStatus() == ReviewStatus.REJECTED;
                 })
                 .map(this::mapToPendingAnnotationResponse)
                 .collect(Collectors.toList());
@@ -127,7 +127,7 @@ public class ReviewService {
                 .orElseThrow(() -> new IllegalArgumentException("Annotation not found: " + request.getAnnotationId()));
 
         // Get project ID from annotation
-        Long projectId = annotation.getTask().getProject().getId();
+        Long projectId = annotation.getAnnotatorTask().getProject().getId();
 
         // Verify user is a reviewer in the project
         verifyProjectMember(projectId, userId, ProjectRole.REVIEWER);
@@ -143,7 +143,7 @@ public class ReviewService {
         }
 
         // If rejecting or requesting fix, comment is required
-        if ((request.getStatus() == ReviewStatus.REJECTED || request.getStatus() == ReviewStatus.NEED_FIX)
+        if (request.getStatus() == ReviewStatus.REJECTED
                 && (request.getComment() == null || request.getComment().trim().isEmpty())) {
             throw new IllegalArgumentException("Comment is required when rejecting or requesting fixes");
         }
@@ -179,7 +179,7 @@ public class ReviewService {
                 .orElseThrow(() -> new IllegalArgumentException("Annotation not found: " + annotationId));
 
         // Verify user has access to this project
-        Long projectId = annotation.getTask().getProject().getId();
+        Long projectId = annotation.getAnnotatorTask().getProject().getId();
         verifyProjectAccess(projectId, userId);
 
         // Get all reviews for this annotation
@@ -218,7 +218,7 @@ public class ReviewService {
         // Get all reviews by this user for this project
         List<Review> reviews = reviewRepository.findByReviewerId(userId)
                 .stream()
-                .filter(r -> r.getAnnotation().getTask().getProject().getId().equals(projectId))
+                .filter(r -> r.getAnnotation().getAnnotatorTask().getProject().getId().equals(projectId))
                 .collect(Collectors.toList());
 
         return reviews.stream()
@@ -261,15 +261,14 @@ public class ReviewService {
                 .collect(Collectors.toList());
 
         long totalAnnotations = allAnnotations.size();
-        long pendingReview = 0;
+        long pendingReview = 0; // Annotations chưa được review
         long approved = 0;
         long rejected = 0;
-        long needFix = 0;
 
         for (Annotation annotation : allAnnotations) {
             List<Review> reviews = reviewRepository.findByAnnotationId(annotation.getId());
             if (reviews.isEmpty()) {
-                pendingReview++;
+                pendingReview++; // Chưa có review nào
             } else {
                 Review latestReview = reviews.get(reviews.size() - 1);
                 switch (latestReview.getStatus()) {
@@ -278,12 +277,6 @@ public class ReviewService {
                         break;
                     case REJECTED:
                         rejected++;
-                        break;
-                    case NEED_FIX:
-                        needFix++;
-                        break;
-                    case PENDING:
-                        pendingReview++;
                         break;
                 }
             }
@@ -298,7 +291,7 @@ public class ReviewService {
                 .pendingReview(pendingReview)
                 .approved(approved)
                 .rejected(rejected)
-                .needFix(needFix)
+                .needFix(0) // Không còn NEED_FIX status
                 .reviewCompletionRate(Math.round(reviewCompletionRate * 100.0) / 100.0)
                 .build();
     }
@@ -373,8 +366,8 @@ public class ReviewService {
                 .resultData(annotation.getResultData())
                 .timeSpentSeconds(annotation.getTimeSpentSeconds())
                 .annotatedAt(annotation.getCreatedAt())
-                .projectId(annotation.getTask().getProject().getId())
-                .projectName(annotation.getTask().getProject().getName())
+                .projectId(annotation.getAnnotatorTask().getProject().getId())
+                .projectName(annotation.getAnnotatorTask().getProject().getName())
                 .build();
     }
 
@@ -451,7 +444,7 @@ public class ReviewService {
 
     private ResubmittedAnnotationResponse mapToResubmittedAnnotationResponse(Review previousReview) {
         Annotation annotation = previousReview.getAnnotation();
-        AnnotationTask task = annotation.getTask();
+        AnnotatorTask task = annotation.getAnnotatorTask();
         Project project = task.getProject();
 
         // Get all reviews for this annotation to check if there's a newer review

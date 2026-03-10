@@ -23,8 +23,8 @@ public class Annotation {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "task_id", nullable = false)
-    private AnnotationTask task;
+    @JoinColumn(name = "annotator_task_id", nullable = false)
+    private AnnotatorTask annotatorTask;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "data_item_id", nullable = false)
