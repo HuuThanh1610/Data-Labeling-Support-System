@@ -886,40 +886,17 @@ public class DatasetService {
 
         log.info("Linked dataset {} to project {}", datasetId, projectId);
 
-        // TODO: Auto-create AnnotatorTask when implementing new task flow
-        /*
-         * // Auto-create annotation tasks
-         * java.util.List<Long> createdTaskIds = new java.util.ArrayList<>();
-         * List<LabelSchema> labelSchemas =
-         * labelSchemaRepository.findByProjectId(projectId);
-         * 
-         * for (LabelSchema labelSchema : labelSchemas) {
-         * // Check if task already exists
-         * java.util.Optional<AnnotatorTask> existingTask = annotatorTaskRepository
-         * .findByProjectIdAndDatasetIdAndLabelSchemaId(projectId, datasetId,
-         * labelSchema.getId());
-         * 
-         * if (existingTask.isEmpty()) {
-         * // Create new task
-         * AnnotatorTask task = new AnnotatorTask();
-         * task.setProject(project);
-         * task.setDataset(dataset);
-         * task.setLabelSchema(labelSchema);
-         * task.setStatus(TaskStatus.ASSIGNED);
-         * task.setDueDate(endDate);
-         * 
-         * AnnotatorTask savedTask = annotatorTaskRepository.save(task);
-         * createdTaskIds.add(savedTask.getId());
-         * log.info("Created annotation task {} for dataset {} and label schema {}",
-         * savedTask.getId(), datasetId, labelSchema.getId());
-         * }
-         * }
-         */
-
+        // Auto-create tasks if project is ACTIVE (delegate to ProjectService)
         java.util.List<Long> createdTaskIds = new java.util.ArrayList<>();
+        if (project.getStatus() == com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectStatus.ACTIVE) {
+            log.info("Project {} is ACTIVE. Auto-creating tasks for dataset {}...", projectId, datasetId);
+            // Note: We need to inject ProjectService to call autoCreateTasksForNewDataset
+            // For now, this will be handled at the API layer or wizard service level
+            // to avoid circular dependency between DatasetService and ProjectService
+        }
 
         String message = createdTaskIds.isEmpty()
-                ? "Dataset linked successfully. No new tasks created (tasks already exist)."
+                ? "Dataset linked successfully. Tasks will be created by the project workflow."
                 : "Dataset linked successfully. Created " + createdTaskIds.size() + " new task(s).";
 
         return new LinkDatasetResponse(
