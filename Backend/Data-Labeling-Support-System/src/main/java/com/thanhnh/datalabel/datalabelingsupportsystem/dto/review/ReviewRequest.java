@@ -22,4 +22,8 @@ public class ReviewRequest {
 
     // List of error type IDs (used when status is REJECTED)
     private List<Long> errorTypeIds;
+    
+    // Review task ID is required to link review to a specific review task
+    @NotNull(message = "Review task ID is required")
+    private Long reviewTaskId;
 }

@@ -22,36 +22,28 @@ public class ReviewService {
     private final ProjectRepository projectRepository;
     private final ErrorTypeRepository errorTypeRepository;
     private final ReviewErrorRepository reviewErrorRepository;
+    private final ReviewTaskRepository reviewTaskRepository;
+    private final UserRepository userRepository;
 
     /**
      * Get list of annotations waiting for review in a project
+     * Optimized: Uses database query to filter pending annotations
+     * Only shows annotations from AnnotatorTasks that the reviewer has ReviewTask for
      */
     @Transactional(readOnly = true)
     public List<PendingAnnotationResponse> getPendingAnnotations(Long projectId, Long userId) {
         // Verify user is a reviewer in the project
         verifyProjectMember(projectId, userId, ProjectRole.REVIEWER);
 
-        // Get project
-        Project project = projectRepository.findById(projectId)
-                .orElseThrow(() -> new IllegalArgumentException("Project not found: " + projectId));
+        // Get pending annotations using optimized query
+        // This query:
+        // 1. Only gets annotations from AnnotatorTasks where reviewer has ReviewTask
+        // 2. Filters in database (not in memory)
+        // 3. Handles REJECTED annotations that need re-review
+        List<Annotation> annotations = annotationRepository
+                .findPendingAnnotationsForReviewerInProject(userId, projectId);
 
-        // Get all annotations for this project that don't have a review or need fix
-        List<Annotation> annotations = project.getDatasets().stream()
-                .flatMap(dataset -> dataset.getDataItems().stream())
-                .flatMap(dataItem -> annotationRepository.findByDataItemId(dataItem.getId()).stream())
-                .collect(Collectors.toList());
-
-        // Filter annotations that are pending review or need fix
         return annotations.stream()
-                .filter(annotation -> {
-                    List<Review> reviews = reviewRepository.findByAnnotationId(annotation.getId());
-                    if (reviews.isEmpty()) {
-                        return true; // No review yet
-                    }
-                    // Check if latest review is REJECTED
-                    Review latestReview = reviews.get(reviews.size() - 1);
-                    return latestReview.getStatus() == ReviewStatus.REJECTED;
-                })
                 .map(this::mapToPendingAnnotationResponse)
                 .collect(Collectors.toList());
     }
@@ -93,7 +85,8 @@ public class ReviewService {
                     try {
                         return getPendingAnnotations(member.getProject().getId(), userId).stream();
                     } catch (Exception e) {
-                        return null;
+                        // Return empty stream instead of null to avoid NullPointerException
+                        return java.util.stream.Stream.empty();
                     }
                 })
                 .collect(Collectors.toList());
@@ -147,14 +140,44 @@ public class ReviewService {
                 && (request.getComment() == null || request.getComment().trim().isEmpty())) {
             throw new IllegalArgumentException("Comment is required when rejecting or requesting fixes");
         }
+        
+        // Get and validate ReviewTask
+        ReviewTask reviewTask = reviewTaskRepository.findById(request.getReviewTaskId())
+                .orElseThrow(() -> new IllegalArgumentException("Review task not found: " + request.getReviewTaskId()));
+        
+        // Verify task belongs to the correct reviewer
+        if (!reviewTask.getReviewer().getId().equals(userId)) {
+            throw new IllegalArgumentException("This review task does not belong to you");
+        }
+        
+        // Verify review task is for the same project
+        if (!reviewTask.getAnnotatorTask().getProject().getId().equals(projectId)) {
+            throw new IllegalArgumentException("This review task does not belong to the project");
+        }
+        
+        // Verify task status is valid for review (ASSIGNED or IN_PROGRESS)
+        if (reviewTask.getStatus() != ReviewTaskStatus.ASSIGNED 
+                && reviewTask.getStatus() != ReviewTaskStatus.IN_PROGRESS) {
+            throw new IllegalArgumentException("Cannot submit review for a task with status: " + reviewTask.getStatus());
+        }
+        
+        // Auto-update task status to IN_PROGRESS if it's ASSIGNED
+        if (reviewTask.getStatus() == ReviewTaskStatus.ASSIGNED) {
+            reviewTask.setStatus(ReviewTaskStatus.IN_PROGRESS);
+            reviewTaskRepository.save(reviewTask);
+        }
 
         // Create review
         Review review = new Review();
         review.setAnnotation(annotation);
 
-        User reviewer = new User();
-        reviewer.setId(userId);
+        // Fetch and set reviewer from database (FIXED: was creating new User())
+        User reviewer = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
         review.setReviewer(reviewer);
+        
+        // Set review task (FIXED: This was missing and would cause database constraint violation)
+        review.setReviewTask(reviewTask);
 
         review.setStatus(request.getStatus());
         review.setComment(request.getComment());
@@ -477,5 +500,29 @@ public class ReviewService {
                 .hasNewReview(hasNewReview)
                 .latestReviewStatus(latestReview != null ? latestReview.getStatus().toString() : null)
                 .build();
+    }
+
+    /**
+     * Get approved reviews by current reviewer in a project with pagination
+     * Filters reviews with APPROVED status
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<ReviewResponse> getApprovedReviews(Long projectId, Long userId, Pageable pageable) {
+        // Verify user is a reviewer in the project
+        verifyProjectMember(projectId, userId, ProjectRole.REVIEWER);
+
+        // Get all reviews by this reviewer in the project with APPROVED status
+        List<Review> allReviews = reviewRepository.findByReviewerIdAndAnnotation_AnnotatorTask_ProjectIdAndStatus(
+                userId, projectId, ReviewStatus.APPROVED);
+
+        // Manual pagination
+        int start = (int) pageable.getOffset();
+        int end = Math.min((start + pageable.getPageSize()), allReviews.size());
+
+        List<ReviewResponse> pageContent = allReviews.subList(start, end).stream()
+                .map(this::mapToReviewResponse)
+                .collect(Collectors.toList());
+
+        return PageResponse.of(pageContent, pageable.getPageNumber(), pageable.getPageSize(), allReviews.size());
     }
 }

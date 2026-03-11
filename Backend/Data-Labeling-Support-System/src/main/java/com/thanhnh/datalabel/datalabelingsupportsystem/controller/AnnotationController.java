@@ -116,14 +116,6 @@ public class AnnotationController {
                 return ResponseEntity.ok(ApiResponse.success("Annotation deleted successfully", null));
         }
 
-        @GetMapping("/submitted-tasks")
-        @Operation(summary = "Get annotations from submitted tasks", description = "Get all annotations from tasks with SUBMITTED status")
-        public ResponseEntity<ApiResponse<List<AnnotationResponse>>> getAnnotationsFromSubmittedTasks() {
-                List<AnnotationResponse> annotations = annotationService.getAnnotationsFromSubmittedTasks();
-
-                return ResponseEntity.ok(ApiResponse.success("Annotations retrieved successfully", annotations));
-        }
-
         @GetMapping("/to-fix")
         @Operation(summary = "Get annotations to fix", description = "Get all annotations that have been rejected or need fix for the current annotator")
         public ResponseEntity<ApiResponse<List<AnnotationToFixResponse>>> getAnnotationsToFix(
@@ -144,5 +136,66 @@ public class AnnotationController {
 
                 return ResponseEntity
                                 .ok(ApiResponse.success("Annotations to fix retrieved successfully", annotations));
+        }
+
+        @GetMapping("/projects/{projectId}/approved")
+        @Operation(summary = "Get approved annotations", description = "Get all annotations that have been approved for the current annotator in a project")
+        public ResponseEntity<ApiResponse<PageResponse<AnnotationResponse>>> getApprovedAnnotations(
+                        @PathVariable Long projectId,
+                        @Parameter(description = "Page number (0-indexed)") @RequestParam(defaultValue = "0") int page,
+                        @Parameter(description = "Page size") @RequestParam(defaultValue = "20") int size,
+                        @Parameter(description = "Sort by field") @RequestParam(defaultValue = "createdAt") String sortBy,
+                        @Parameter(description = "Sort direction (ASC/DESC)") @RequestParam(defaultValue = "DESC") String sortDir,
+                        @AuthenticationPrincipal User currentUser) {
+
+                Sort sort = sortDir.equalsIgnoreCase("DESC") ? Sort.by(sortBy).descending()
+                                : Sort.by(sortBy).ascending();
+                Pageable pageable = PageRequest.of(page, size, sort);
+
+                PageResponse<AnnotationResponse> annotations = annotationService.getApprovedAnnotations(
+                                projectId, currentUser.getId(), pageable);
+
+                return ResponseEntity
+                                .ok(ApiResponse.success("Approved annotations retrieved successfully", annotations));
+        }
+
+        @GetMapping("/tasks/{taskId}/data-items")
+        @Operation(summary = "Get data items for task", description = "Get all data items that need to be annotated in a specific task")
+        public ResponseEntity<ApiResponse<PageResponse<DataItemResponse>>> getDataItemsForTask(
+                        @PathVariable Long taskId,
+                        @Parameter(description = "Page number (0-indexed)") @RequestParam(defaultValue = "0") int page,
+                        @Parameter(description = "Page size") @RequestParam(defaultValue = "20") int size,
+                        @Parameter(description = "Sort by field") @RequestParam(defaultValue = "id") String sortBy,
+                        @Parameter(description = "Sort direction (ASC/DESC)") @RequestParam(defaultValue = "ASC") String sortDir,
+                        @AuthenticationPrincipal User currentUser) {
+
+                Sort sort = sortDir.equalsIgnoreCase("DESC") ? Sort.by(sortBy).descending()
+                                : Sort.by(sortBy).ascending();
+                Pageable pageable = PageRequest.of(page, size, sort);
+
+                PageResponse<DataItemResponse> items = annotationService.getDataItemsForTask(
+                                taskId, currentUser.getId(), pageable);
+
+                return ResponseEntity.ok(ApiResponse.success("Data items retrieved successfully", items));
+        }
+
+        @GetMapping("/tasks/{taskId}/my-annotations")
+        @Operation(summary = "Get annotations for task", description = "Get all annotations created by current user in a specific task")
+        public ResponseEntity<ApiResponse<PageResponse<AnnotationResponse>>> getAnnotationsForTask(
+                        @PathVariable Long taskId,
+                        @Parameter(description = "Page number (0-indexed)") @RequestParam(defaultValue = "0") int page,
+                        @Parameter(description = "Page size") @RequestParam(defaultValue = "20") int size,
+                        @Parameter(description = "Sort by field") @RequestParam(defaultValue = "createdAt") String sortBy,
+                        @Parameter(description = "Sort direction (ASC/DESC)") @RequestParam(defaultValue = "DESC") String sortDir,
+                        @AuthenticationPrincipal User currentUser) {
+
+                Sort sort = sortDir.equalsIgnoreCase("DESC") ? Sort.by(sortBy).descending()
+                                : Sort.by(sortBy).ascending();
+                Pageable pageable = PageRequest.of(page, size, sort);
+
+                PageResponse<AnnotationResponse> annotations = annotationService.getAnnotationsForTask(
+                                taskId, currentUser.getId(), pageable);
+
+                return ResponseEntity.ok(ApiResponse.success("Annotations retrieved successfully", annotations));
         }
 }

@@ -26,6 +26,41 @@ public interface AnnotationRepository extends JpaRepository<Annotation, Long> {
   @Query("SELECT COUNT(a) FROM Annotation a WHERE a.annotator.id = :annotatorId AND a.dataItem.dataset.id = :datasetId")
   long countByAnnotatorIdAndDatasetId(@Param("annotatorId") Long annotatorId, @Param("datasetId") Long datasetId);
 
+  /**
+   * Lấy annotations pending review cho reviewer trong project
+   * - Annotations từ AnnotatorTask mà reviewer có ReviewTask
+   * - Chưa có review HOẶC có review REJECTED (cần re-review)
+   * - Chỉ từ tasks đã SUBMITTED
+   */
+  @Query("""
+      SELECT DISTINCT a
+      FROM Annotation a
+      JOIN a.annotatorTask at
+      JOIN ReviewTask rt ON rt.annotatorTask.id = at.id
+      WHERE rt.reviewer.id = :reviewerId
+        AND at.project.id = :projectId
+        AND at.project.isDeleted = false
+        AND at.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus.SUBMITTED
+        AND (
+          NOT EXISTS (SELECT r FROM Review r WHERE r.annotation.id = a.id)
+          OR EXISTS (
+            SELECT r FROM Review r 
+            WHERE r.annotation.id = a.id 
+              AND r.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewStatus.REJECTED
+              AND NOT EXISTS (
+                SELECT r2 FROM Review r2 
+                WHERE r2.annotation.id = a.id 
+                  AND r2.reviewedAt > r.reviewedAt
+                  AND r2.status != com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewStatus.REJECTED
+              )
+          )
+        )
+      ORDER BY a.createdAt ASC
+      """)
+  List<Annotation> findPendingAnnotationsForReviewerInProject(
+      @Param("reviewerId") Long reviewerId, 
+      @Param("projectId") Long projectId);
+
   @Query("""
       SELECT a
       FROM Annotation a
