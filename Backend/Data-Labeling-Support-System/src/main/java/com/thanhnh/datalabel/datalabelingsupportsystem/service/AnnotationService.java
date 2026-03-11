@@ -25,10 +25,8 @@ public class AnnotationService {
     private final ReviewRepository reviewRepository;
     private final ProjectRepository projectRepository;
     private final DatasetRepository datasetRepository;
-    // TODO: Replace with AnnotatorTaskRepository when implementing task assignment
-    // flow
-    // private final AnnotatorTaskRepository annotatorTaskRepository;
-    private final LabelSchemaRepository labelSchemaRepository;
+    private final AnnotatorTaskRepository annotatorTaskRepository;
+    private final UserRepository userRepository;
 
     /**
      * Get list of data items to annotate for a specific project and dataset (with
@@ -134,6 +132,32 @@ public class AnnotationService {
 
         // Verify user is an annotator in the project
         verifyProjectMember(projectId, userId, ProjectRole.ANNOTATOR);
+        
+        // Get and validate AnnotatorTask
+        AnnotatorTask annotatorTask = annotatorTaskRepository.findById(request.getAnnotatorTaskId())
+                .orElseThrow(() -> new IllegalArgumentException("Annotator task not found: " + request.getAnnotatorTaskId()));
+        
+        // Verify task belongs to the correct annotator
+        if (!annotatorTask.getAnnotator().getId().equals(userId)) {
+            throw new IllegalArgumentException("This task does not belong to you");
+        }
+        
+        // Verify task belongs to the correct project
+        if (!annotatorTask.getProject().getId().equals(projectId)) {
+            throw new IllegalArgumentException("This task does not belong to the project");
+        }
+        
+        // Verify task status is valid for annotation (ASSIGNED or IN_PROGRESS)
+        if (annotatorTask.getStatus() != AnnotatorTaskStatus.ASSIGNED 
+                && annotatorTask.getStatus() != AnnotatorTaskStatus.IN_PROGRESS) {
+            throw new IllegalArgumentException("Cannot annotate on a task with status: " + annotatorTask.getStatus());
+        }
+        
+        // Auto-update task status to IN_PROGRESS if it's ASSIGNED
+        if (annotatorTask.getStatus() == AnnotatorTaskStatus.ASSIGNED) {
+            annotatorTask.setStatus(AnnotatorTaskStatus.IN_PROGRESS);
+            annotatorTaskRepository.save(annotatorTask);
+        }
 
         // Check if annotation already exists for this user and data item
         Optional<Annotation> existingAnnotation = annotationRepository
@@ -165,15 +189,13 @@ public class AnnotationService {
             annotation.setResultData(request.getResultData());
             annotation.setTimeSpentSeconds(request.getTimeSpentSeconds());
 
-            // Set annotator
-            User annotator = new User();
-            annotator.setId(userId);
+            // Fetch and set annotator from database
+            User annotator = userRepository.findById(userId)
+                    .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
             annotation.setAnnotator(annotator);
-
-            // TODO: Require AnnotatorTask to exist before creating annotation
-            // Find or create task for this project/dataset
-            // AnnotatorTask task = findOrCreateTask(projectId, dataItem.getDataset());
-            // annotation.setAnnotatorTask(task);
+            
+            // Set annotator task (FIXED: This was missing and causing database constraint violation)
+            annotation.setAnnotatorTask(annotatorTask);
         }
 
         annotation = annotationRepository.save(annotation);
@@ -367,62 +389,6 @@ public class AnnotationService {
                 .build();
     }
 
-    // TODO: Remove this method - no longer auto-creating tasks with new
-    // AnnotatorTask model
-    /*
-     * private AnnotatorTask findOrCreateTask(Long projectId, Dataset dataset) {
-     * // Try to find existing task for this project and dataset
-     * Optional<AnnotatorTask> existingTask = annotatorTaskRepository
-     * .findFirstByProjectIdAndDatasetIdOrderByIdDesc(projectId, dataset.getId());
-     * 
-     * if (existingTask.isPresent()) {
-     * return existingTask.get();
-     * }
-     * 
-     * // Create new task
-     * AnnotatorTask newTask = new AnnotatorTask();
-     * 
-     * Project project = new Project();
-     * project.setId(projectId);
-     * newTask.setProject(project);
-     * 
-     * newTask.setDataset(dataset);
-     * 
-     * // Try to find an active label schema for the project
-     * List<LabelSchema> labelSchemas =
-     * labelSchemaRepository.findByProjectIdAndIsActiveTrue(projectId);
-     * if (!labelSchemas.isEmpty()) {
-     * newTask.setLabelSchema(labelSchemas.get(0));
-     * } else {
-     * // If no active schema, try to find any schema
-     * List<LabelSchema> allSchemas =
-     * labelSchemaRepository.findByProjectId(projectId);
-     * if (!allSchemas.isEmpty()) {
-     * newTask.setLabelSchema(allSchemas.get(0));
-     * } else {
-     * throw new IllegalArgumentException("No label schema found for project: " +
-     * projectId);
-     * }
-     * }
-     * 
-     * newTask.setStatus(TaskStatus.IN_PROGRESS);
-     * 
-     * return annotatorTaskRepository.save(newTask);
-     * }
-     */
-
-    /**
-     * Get all annotations from tasks with SUBMITTED status
-     */
-    @Transactional(readOnly = true)
-    public List<AnnotationResponse> getAnnotationsFromSubmittedTasks() {
-        List<Annotation> annotations = annotationRepository.findBySubmittedTaskStatus();
-
-        return annotations.stream()
-                .map(this::mapToAnnotationResponse)
-                .collect(Collectors.toList());
-    }
-
     /**
      * Get all annotations that need to be fixed (REJECTED) for current user
      * annotator
@@ -476,5 +442,107 @@ public class AnnotationService {
                 .reviewerName(review.getReviewer().getFullName())
                 .reviewedAt(review.getReviewedAt())
                 .build();
+    }
+
+    /**
+     * Get approved annotations for current user in a project
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<AnnotationResponse> getApprovedAnnotations(Long projectId, Long userId, Pageable pageable) {
+        // Verify user is a member of the project
+        verifyProjectAccess(projectId, userId);
+
+        // Get all annotations by this user for this project that have been approved
+        List<Annotation> allAnnotations = annotationRepository.findByAnnotatorId(userId)
+                .stream()
+                .filter(a -> a.getAnnotatorTask().getProject().getId().equals(projectId))
+                .filter(a -> {
+                    // Check if annotation has been approved
+                    List<Review> reviews = reviewRepository.findByAnnotationId(a.getId());
+                    return reviews.stream()
+                            .anyMatch(r -> r.getStatus() == ReviewStatus.APPROVED);
+                })
+                .collect(Collectors.toList());
+
+        // Apply pagination manually
+        int start = (int) pageable.getOffset();
+        int end = Math.min((start + pageable.getPageSize()), allAnnotations.size());
+
+        List<AnnotationResponse> pageContent = allAnnotations.subList(start, end).stream()
+                .map(this::mapToAnnotationResponse)
+                .collect(Collectors.toList());
+
+        return PageResponse.of(pageContent, pageable.getPageNumber(), pageable.getPageSize(), allAnnotations.size());
+    }
+
+    /**
+     * Get data items for a specific task
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<DataItemResponse> getDataItemsForTask(Long taskId, Long userId, Pageable pageable) {
+        // Get and verify task
+        AnnotatorTask task = annotatorTaskRepository.findById(taskId)
+                .orElseThrow(() -> new IllegalArgumentException("Task not found: " + taskId));
+
+        // Verify task belongs to user
+        if (!task.getAnnotator().getId().equals(userId)) {
+            throw new IllegalArgumentException("This task does not belong to you");
+        }
+
+        // Get data items from task's dataset
+        Long datasetId = task.getDataset().getId();
+        Page<DataItem> dataItemsPage = dataItemRepository.findByDatasetIdAndIsDeletedFalse(datasetId, pageable);
+
+        // Map to response with annotation status
+        List<DataItemResponse> responses = dataItemsPage.getContent().stream()
+                .map(dataItem -> {
+                    Optional<Annotation> existingAnnotation = annotationRepository
+                            .findByDataItemId(dataItem.getId())
+                            .stream()
+                            .filter(a -> a.getAnnotator().getId().equals(userId))
+                            .findFirst();
+
+                    return DataItemResponse.builder()
+                            .id(dataItem.getId())
+                            .datasetId(dataItem.getDataset().getId())
+                            .fileName(dataItem.getFileName())
+                            .fileUrl(dataItem.getFileUrl())
+                            .metadata(dataItem.getMetadata())
+                            .hasAnnotation(existingAnnotation.isPresent())
+                            .existingAnnotationId(existingAnnotation.map(Annotation::getId).orElse(null))
+                            .build();
+                })
+                .collect(Collectors.toList());
+
+        Page<DataItemResponse> responsePage = new PageImpl<>(responses, pageable, dataItemsPage.getTotalElements());
+        return PageResponse.of(responsePage);
+    }
+
+    /**
+     * Get annotations for a specific task
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<AnnotationResponse> getAnnotationsForTask(Long taskId, Long userId, Pageable pageable) {
+        // Get and verify task
+        AnnotatorTask task = annotatorTaskRepository.findById(taskId)
+                .orElseThrow(() -> new IllegalArgumentException("Task not found: " + taskId));
+
+        // Verify task belongs to user
+        if (!task.getAnnotator().getId().equals(userId)) {
+            throw new IllegalArgumentException("This task does not belong to you");
+        }
+
+        // Get all annotations for this task
+        List<Annotation> allAnnotations = annotationRepository.findByAnnotatorTaskId(taskId);
+
+        // Apply pagination manually
+        int start = (int) pageable.getOffset();
+        int end = Math.min((start + pageable.getPageSize()), allAnnotations.size());
+
+        List<AnnotationResponse> pageContent = allAnnotations.subList(start, end).stream()
+                .map(this::mapToAnnotationResponse)
+                .collect(Collectors.toList());
+
+        return PageResponse.of(pageContent, pageable.getPageNumber(), pageable.getPageSize(), allAnnotations.size());
     }
 }
