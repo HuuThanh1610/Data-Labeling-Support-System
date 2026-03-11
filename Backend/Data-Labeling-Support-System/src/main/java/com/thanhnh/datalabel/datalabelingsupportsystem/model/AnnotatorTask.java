@@ -32,7 +32,7 @@ public class AnnotatorTask {
     private Dataset dataset;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "label_schema_id", nullable = false)
+    @JoinColumn(name = "label_schema_id", nullable = true)
     private LabelSchema labelSchema;
 
     @Column(name = "task_name", nullable = false)
