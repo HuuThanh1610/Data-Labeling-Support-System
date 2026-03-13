@@ -4,9 +4,7 @@ const STATUS_MAP = {
   assigned: { label: "Assigned", class: "bg-amber-100 text-amber-700" },
   in_progress: { label: "In Progress", class: "bg-blue-100 text-blue-700" },
   submitted: { label: "Submitted", class: "bg-purple-100 text-purple-700" },
-  approved: { label: "Approved", class: "bg-emerald-100 text-emerald-700" },
-  rejected: { label: "Rejected", class: "bg-rose-100 text-rose-700" },
-  expired: { label: "Expired", class: "bg-slate-200 text-slate-700" },
+  overdue: { label: "Overdue", class: "bg-rose-100 text-rose-700" },
 };
 
 const getStatusBadge = (status) => {
@@ -67,9 +65,10 @@ const TaskCard = ({
   const progress = Math.round(task.progress ?? 0);
   const canOpenAnnotation =
     mode === "active" &&
-    (task.status === "assigned" || task.status === "in_progress" || task.status === "rejected");
+    (task.status === "assigned" || task.status === "in_progress");
   const canViewSubmittedDetail = mode === "active" && task.status === "submitted";
-  const canReviewHistory = mode === "history" && task.status === "approved";
+  const canReviewHistory =
+    mode === "history" && (task.status === "submitted" || task.status === "overdue");
 
   return (
     <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
@@ -116,20 +115,16 @@ const TaskCard = ({
               onClick={() => onStart(task)}
               disabled={isLoading}
               className={`text-white py-2 px-4 rounded-lg transition-colors font-medium disabled:opacity-50 ${
-                task.status === "rejected"
-                  ? "bg-rose-500 hover:bg-rose-600"
-                  : task.status === "in_progress"
-                    ? "bg-emerald-500 hover:bg-emerald-600"
-                    : "bg-blue-500 hover:bg-blue-600"
+                task.status === "in_progress"
+                  ? "bg-emerald-500 hover:bg-emerald-600"
+                  : "bg-blue-500 hover:bg-blue-600"
               }`}
             >
               {isLoading
                 ? "Opening..."
-                : task.status === "rejected"
-                  ? "Re-annotate"
-                  : task.status === "in_progress"
-                    ? "Continue annotation"
-                    : "Start annotation"}
+                : task.status === "in_progress"
+                  ? "Continue annotation"
+                  : "Start annotation"}
             </button>
           )}
 
@@ -137,9 +132,13 @@ const TaskCard = ({
             <button
               onClick={() => onStart(task)}
               disabled={isLoading}
-              className="text-white py-2 px-4 rounded-lg transition-colors font-medium disabled:opacity-50 bg-emerald-500 hover:bg-emerald-600"
+              className={`text-white py-2 px-4 rounded-lg transition-colors font-medium disabled:opacity-50 ${
+                task.status === "overdue"
+                  ? "bg-slate-600 hover:bg-slate-700"
+                  : "bg-emerald-500 hover:bg-emerald-600"
+              }`}
             >
-              {isLoading ? "Opening..." : "Review annotation"}
+              {isLoading ? "Opening..." : "View detail"}
             </button>
           )}
 
@@ -153,21 +152,21 @@ const TaskCard = ({
             </button>
           )}
 
-          {task.status === "submitted" && (
+          {mode === "active" && task.status === "submitted" && (
             <span className="py-2 px-4 rounded-lg border border-purple-200 bg-purple-50 text-purple-700 text-sm font-medium">
               Waiting for review
             </span>
           )}
 
-          {mode === "history" && task.status === "approved" && (
+          {mode === "history" && task.status === "submitted" && (
             <span className="py-2 px-4 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 text-sm font-medium">
-              Reviewed and approved
+              Submitted successfully
             </span>
           )}
 
-          {mode === "history" && task.status === "expired" && (
+          {mode === "history" && task.status === "overdue" && (
             <span className="py-2 px-4 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 text-sm font-medium">
-              Task expired
+              Task overdue
             </span>
           )}
         </div>

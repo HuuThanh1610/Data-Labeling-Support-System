@@ -18,7 +18,8 @@ import {
   fetchTaskDetailRequest,
   clearMyAnnotations,
   saveAnnotationRequest,
-  updateTaskStatusRequest,
+  startTaskRequest,
+  submitTaskRequest,
 } from "../../../feature/annotator/annotatorSlice";
 import {
   fetchDatasetFilesRequest,
@@ -306,7 +307,7 @@ const UnifiedAnnotationPage = () => {
   const readOnly =
     routeState.readOnly ??
     persistedTaskMeta?.readOnly ??
-    (String(taskDetail?.status || "").toUpperCase() === "APPROVED");
+    false;
   const projectId =
     routeState.projectId ||
     persistedTaskMeta?.projectId ||
@@ -323,10 +324,14 @@ const UnifiedAnnotationPage = () => {
     persistedTaskMeta?.taskStatus ||
     taskDetail?.status ||
     "";
+  const normalizedTaskStatus = String(taskStatusRaw || "").toUpperCase();
+  const canStartTask = normalizedTaskStatus === "ASSIGNED";
   const shouldMarkInProgress =
-    routeState.shouldMarkInProgress ??
-    persistedTaskMeta?.shouldMarkInProgress ??
-    (["ASSIGNED", "REJECTED"].includes(String(taskStatusRaw).toUpperCase()));
+    Boolean(
+      routeState.shouldMarkInProgress ??
+        persistedTaskMeta?.shouldMarkInProgress ??
+        canStartTask,
+    ) && canStartTask;
   const routeProjectId = routeState.projectId || null;
   const routeDatasetId = routeState.datasetId || null;
   const routeTaskStatus = routeState.taskStatus || null;
@@ -337,8 +342,6 @@ const UnifiedAnnotationPage = () => {
   );
   const backTarget =
     routeBackTarget || persistedTaskMeta?.backTarget || (readOnly ? "history" : "tasks");
-
-  const projectEndDate = projectDetail.project?.endDate || null;
 
   useEffect(() => {
     if (readOnly) return;
@@ -421,17 +424,14 @@ const UnifiedAnnotationPage = () => {
 
     hasRequestedInProgressSync.current = true;
     dispatch(
-      updateTaskStatusRequest({
+      startTaskRequest({
         taskId,
-        status: "IN_PROGRESS",
-        dueDate: projectEndDate,
       }),
     );
   }, [
     dispatch,
     projectId,
     projectDetail.loading,
-    projectEndDate,
     readOnly,
     shouldMarkInProgress,
     taskId,
@@ -1288,10 +1288,8 @@ const UnifiedAnnotationPage = () => {
 
       await new Promise((resolve, reject) => {
         dispatch(
-          updateTaskStatusRequest({
+          submitTaskRequest({
             taskId,
-            status: "SUBMITTED",
-            dueDate: projectEndDate,
             onSuccess: () => resolve(),
             onFailure: (errorMessage) =>
               reject(new Error(errorMessage || "Failed to submit task")),

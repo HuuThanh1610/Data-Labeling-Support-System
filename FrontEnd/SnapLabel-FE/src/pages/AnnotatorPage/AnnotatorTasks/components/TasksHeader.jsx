@@ -19,26 +19,14 @@ const ACTIVE_STATS = [
     cardClass: "bg-purple-50",
     textClass: "text-purple-600",
   },
-  {
-    key: "rejected",
-    label: "Rejected",
-    cardClass: "bg-rose-50",
-    textClass: "text-rose-600",
-  },
 ];
 
 const HISTORY_STATS = [
   {
-    key: "approved",
-    label: "Approved",
-    cardClass: "bg-emerald-50",
-    textClass: "text-emerald-600",
-  },
-  {
-    key: "expired",
-    label: "Expired",
-    cardClass: "bg-slate-100",
-    textClass: "text-slate-700",
+    key: "overdue",
+    label: "Overdue",
+    cardClass: "bg-rose-50",
+    textClass: "text-rose-600",
   },
 ];
 

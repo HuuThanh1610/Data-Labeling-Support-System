@@ -1,12 +1,15 @@
-import { call, put, takeEvery, takeLatest } from "redux-saga/effects";
+import { all, call, put, takeEvery, takeLatest } from "redux-saga/effects";
 import { toast } from "react-toastify";
 import {
   fetchTasksRequest,
   fetchTasksSuccess,
   fetchTasksFailure,
-  updateTaskStatusRequest,
-  updateTaskStatusSuccess,
-  updateTaskStatusFailure,
+  startTaskRequest,
+  startTaskSuccess,
+  startTaskFailure,
+  submitTaskRequest,
+  submitTaskSuccess,
+  submitTaskFailure,
   fetchTaskDetailRequest,
   fetchTaskDetailSuccess,
   fetchTaskDetailFailure,
@@ -18,19 +21,52 @@ import {
   fetchMyAnnotationsFailure,
 } from "./annotatorSlice";
 import {
-  fetchTasksByAnnotatorId,
+  fetchMyTasks,
   fetchTaskById,
   fetchMyAnnotationsByProject,
-  updateTaskStatus as updateTaskStatusApi,
+  startAnnotatorTask as startAnnotatorTaskApi,
   saveAnnotationToProject as saveAnnotationToProjectApi,
+  submitAnnotatorTask as submitAnnotatorTaskApi,
 } from "./annotatorAPI";
+
+const mergeTasksById = (...taskGroups) => {
+  const taskMap = new Map();
+
+  taskGroups.forEach((group) => {
+    (group || []).forEach((task) => {
+      if (!task?.id) return;
+      taskMap.set(String(task.id), task);
+    });
+  });
+
+  return Array.from(taskMap.values());
+};
 
 function* fetchTasksSaga(action) {
   try {
-    const tasks = yield call(
-      fetchTasksByAnnotatorId,
-      action.payload.annotatorId,
-    );
+    const scope = String(action.payload?.scope || "all")
+      .trim()
+      .toLowerCase();
+
+    let tasks = [];
+
+    if (scope === "active") {
+      const [todoTasks, completedTasks] = yield all([
+        call(fetchMyTasks, "todo"),
+        call(fetchMyTasks, "completed"),
+      ]);
+      tasks = mergeTasksById(todoTasks, completedTasks);
+    } else if (scope === "todo") {
+      tasks = yield call(fetchMyTasks, "todo");
+    } else if (scope === "history") {
+      tasks = yield call(fetchMyTasks, "overdue");
+    } else if (scope === "completed" || scope === "overdue") {
+      tasks = yield call(fetchMyTasks, scope);
+    } else {
+      // Supplemental endpoint for full list.
+      tasks = yield call(fetchMyTasks, "all");
+    }
+
     yield put(fetchTasksSuccess(tasks));
   } catch (error) {
     yield put(
@@ -136,19 +172,17 @@ function* fetchTaskDetailSaga(action) {
   }
 }
 
-function* updateTaskStatusSaga(action) {
+function* startTaskSaga(action) {
   const {
     taskId,
-    status,
-    dueDate = null,
     onSuccess,
     onFailure,
   } = action.payload || {};
 
-  if (!taskId || !status) {
-    const errorMessage = "Missing taskId or status";
+  if (!taskId) {
+    const errorMessage = "Missing taskId";
     yield put(
-      updateTaskStatusFailure({
+      startTaskFailure({
         taskId,
         error: errorMessage,
       }),
@@ -160,18 +194,13 @@ function* updateTaskStatusSaga(action) {
   }
 
   try {
-    const updatedTask = yield call(updateTaskStatusApi, taskId, status, dueDate);
+    const updatedTask = yield call(startAnnotatorTaskApi, taskId);
     yield put(
-      updateTaskStatusSuccess({
+      startTaskSuccess({
         taskId,
-        status,
-        dueDate,
         task: updatedTask,
       }),
     );
-    if (String(status || "").trim().toUpperCase() === "SUBMITTED") {
-      toast.success("Task submitted successfully.");
-    }
     if (typeof onSuccess === "function") {
       yield call(onSuccess, updatedTask);
     }
@@ -179,9 +208,59 @@ function* updateTaskStatusSaga(action) {
     const errorMessage =
       error.response?.data?.message ||
       error.message ||
-      "Failed to update task status";
+      "Failed to start task";
     yield put(
-      updateTaskStatusFailure({
+      startTaskFailure({
+        taskId,
+        error: errorMessage,
+      }),
+    );
+    if (typeof onFailure === "function") {
+      yield call(onFailure, errorMessage);
+    }
+  }
+}
+
+function* submitTaskSaga(action) {
+  const {
+    taskId,
+    onSuccess,
+    onFailure,
+  } = action.payload || {};
+
+  if (!taskId) {
+    const errorMessage = "Missing taskId";
+    yield put(
+      submitTaskFailure({
+        taskId,
+        error: errorMessage,
+      }),
+    );
+    if (typeof onFailure === "function") {
+      yield call(onFailure, errorMessage);
+    }
+    return;
+  }
+
+  try {
+    const updatedTask = yield call(submitAnnotatorTaskApi, taskId);
+    yield put(
+      submitTaskSuccess({
+        taskId,
+        task: updatedTask,
+      }),
+    );
+    toast.success("Task submitted successfully.");
+    if (typeof onSuccess === "function") {
+      yield call(onSuccess, updatedTask);
+    }
+  } catch (error) {
+    const errorMessage =
+      error.response?.data?.message ||
+      error.message ||
+      "Failed to submit task";
+    yield put(
+      submitTaskFailure({
         taskId,
         error: errorMessage,
       }),
@@ -239,6 +318,7 @@ export function* watchAnnotator() {
   yield takeLatest(fetchTasksRequest.type, fetchTasksSaga);
   yield takeLatest(fetchMyAnnotationsRequest.type, fetchMyAnnotationsSaga);
   yield takeLatest(fetchTaskDetailRequest.type, fetchTaskDetailSaga);
-  yield takeEvery(updateTaskStatusRequest.type, updateTaskStatusSaga);
+  yield takeEvery(startTaskRequest.type, startTaskSaga);
+  yield takeEvery(submitTaskRequest.type, submitTaskSaga);
   yield takeEvery(saveAnnotationRequest.type, saveAnnotationSaga);
 }
