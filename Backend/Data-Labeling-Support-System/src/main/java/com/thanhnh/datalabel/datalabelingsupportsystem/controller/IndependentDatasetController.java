@@ -14,6 +14,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
@@ -68,20 +69,23 @@ public class IndependentDatasetController {
 
     @PostMapping("/{id}/attach-to-project/{projectId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
-    @Operation(summary = "Attach dataset to project")
+    @Operation(summary = "Attach dataset to project", description = "Liên kết dataset vào project và áp dụng lifecycle task của project.")
     public ResponseEntity<DatasetResponse> attachDatasetToProject(
             @PathVariable Long id,
-            @PathVariable Long projectId) {
-        return ResponseEntity.ok(datasetService.attachDatasetToProject(id, projectId));
+            @PathVariable Long projectId,
+            @RequestParam LocalDateTime endDate) {
+        datasetService.linkDatasetToProject(projectId, id, endDate);
+        return ResponseEntity.ok(datasetService.getDatasetById(id));
     }
 
     @DeleteMapping("/{id}/detach-from-project/{projectId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
-    @Operation(summary = "Detach dataset from project")
+    @Operation(summary = "Detach dataset from project", description = "Gỡ liên kết dataset khỏi project và áp dụng lifecycle task của project.")
     public ResponseEntity<DatasetResponse> detachDatasetFromProject(
             @PathVariable Long id,
             @PathVariable Long projectId) {
-        return ResponseEntity.ok(datasetService.detachDatasetFromProject(id, projectId));
+        datasetService.unlinkDatasetFromProject(projectId, id);
+        return ResponseEntity.ok(datasetService.getDatasetById(id));
     }
 
     @PostMapping(value = "/{id}/upload-files", consumes = "multipart/form-data")

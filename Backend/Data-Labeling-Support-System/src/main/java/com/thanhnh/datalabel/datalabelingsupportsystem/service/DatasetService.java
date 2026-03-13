@@ -7,17 +7,24 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.ReplaceDatase
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.UnlinkDatasetResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.exception.BadRequestException;
 import com.thanhnh.datalabel.datalabelingsupportsystem.exception.ResourceNotFoundException;
-// import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTask;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTask;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.DataItem;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Dataset;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.LabelSchema;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectMember;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectRole;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTask;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTaskStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Project;
-// import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotatorTaskRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotationRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotatorTaskRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DataItemRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DatasetRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.LabelSchemaRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectMemberRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ReviewTaskRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -43,8 +50,9 @@ public class DatasetService {
     private final CloudinaryService cloudinaryService;
     private final LabelSchemaRepository labelSchemaRepository;
     private final AnnotationRepository annotationRepository;
-    // TODO: Replace with AnnotatorTaskRepository when implementing new task flow
-    // private final AnnotatorTaskRepository annotatorTaskRepository;
+    private final AnnotatorTaskRepository annotatorTaskRepository;
+    private final ReviewTaskRepository reviewTaskRepository;
+    private final ProjectMemberRepository projectMemberRepository;
 
     @Transactional
     public DatasetResponse createDataset(Long projectId, CreateDatasetRequest request) {
@@ -80,8 +88,9 @@ public class DatasetService {
             }
         }
 
-        // TODO: Auto-create AnnotatorTask when implementing new task flow
-        // autoCreateTaskForDataset(project, savedDataset);
+        if (project.getStatus() == com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectStatus.ACTIVE) {
+            createTasksForLinkedDataset(project, savedDataset);
+        }
 
         return mapToResponse(savedDataset);
     }
@@ -351,6 +360,14 @@ public class DatasetService {
     public void deleteDataset(Long id) {
         Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Dataset not found with id: " + id));
+
+        // Dataset CRUD flow should not trigger task lifecycle changes.
+        // If dataset is already linked to projects, force callers to use project-dataset
+        // lifecycle APIs (unlink/replace/update project datasets) where task rules apply.
+        if (!dataset.getProjects().isEmpty()) {
+            throw new BadRequestException(
+                    "Dataset is linked to one or more projects. Use project dataset lifecycle APIs (unlink/replace) to manage task impacts.");
+        }
 
         // Soft delete dataset
         dataset.setIsDeleted(true);
@@ -886,13 +903,9 @@ public class DatasetService {
 
         log.info("Linked dataset {} to project {}", datasetId, projectId);
 
-        // Auto-create tasks if project is ACTIVE (delegate to ProjectService)
         java.util.List<Long> createdTaskIds = new java.util.ArrayList<>();
         if (project.getStatus() == com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectStatus.ACTIVE) {
-            log.info("Project {} is ACTIVE. Auto-creating tasks for dataset {}...", projectId, datasetId);
-            // Note: We need to inject ProjectService to call autoCreateTasksForNewDataset
-            // For now, this will be handled at the API layer or wizard service level
-            // to avoid circular dependency between DatasetService and ProjectService
+            createdTaskIds = createTasksForLinkedDataset(project, dataset);
         }
 
         String message = createdTaskIds.isEmpty()
@@ -935,57 +948,84 @@ public class DatasetService {
 
         log.info("Replacing dataset {} with {} in project {}", oldDatasetId, newDatasetId, projectId);
 
-        // TODO: Handle AnnotatorTask updates when implementing new task flow
-        /*
-         * java.util.List<Long> updatedTaskIds = new java.util.ArrayList<>();
-         * java.util.List<Long> archivedTaskIds = new java.util.ArrayList<>();
-         * java.util.List<Long> createdTaskIds = new java.util.ArrayList<>();
-         * 
-         * // Find all tasks for old dataset in this project
-         * List<AnnotatorTask> oldTasks =
-         * annotatorTaskRepository.findByProjectIdAndDatasetId(projectId, oldDatasetId);
-         * 
-         * for (AnnotatorTask oldTask : oldTasks) {
-         * long annotationCount = annotationRepository.countByTaskId(oldTask.getId());
-         * 
-         * if (annotationCount == 0) {
-         * // No annotations - UPDATE task to use new dataset
-         * oldTask.setDataset(newDataset);
-         * annotatorTaskRepository.save(oldTask);
-         * updatedTaskIds.add(oldTask.getId());
-         * log.info("Updated task {} to use new dataset {} (no annotations)",
-         * oldTask.getId(), newDatasetId);
-         * } else {
-         * // Has annotations - ARCHIVE old task and CREATE new task
-         * oldTask.setStatus(TaskStatus.ARCHIVED);
-         * oldTask.setArchivedAt(java.time.LocalDateTime.now());
-         * oldTask.setArchiveReason("Dataset replaced: " + oldDataset.getName() + " → "
-         * + newDataset.getName()
-         * + " (" + annotationCount + " annotations preserved)");
-         * annotatorTaskRepository.save(oldTask);
-         * archivedTaskIds.add(oldTask.getId());
-         * log.info("Archived task {} (has {} annotations)", oldTask.getId(),
-         * annotationCount);
-         * 
-         * // Create new task for new dataset
-         * AnnotatorTask newTask = new AnnotatorTask();
-         * newTask.setProject(project);
-         * newTask.setDataset(newDataset);
-         * newTask.setLabelSchema(oldTask.getLabelSchema());
-         * newTask.setStatus(TaskStatus.ASSIGNED);
-         * newTask.setDueDate(oldTask.getDueDate());
-         * 
-         * AnnotatorTask savedNewTask = annotatorTaskRepository.save(newTask);
-         * createdTaskIds.add(savedNewTask.getId());
-         * log.info("Created new task {} for new dataset {}", savedNewTask.getId(),
-         * newDatasetId);
-         * }
-         * }
-         */
-
         java.util.List<Long> updatedTaskIds = new java.util.ArrayList<>();
         java.util.List<Long> archivedTaskIds = new java.util.ArrayList<>();
         java.util.List<Long> createdTaskIds = new java.util.ArrayList<>();
+
+        List<AnnotatorTask> oldTasks = annotatorTaskRepository.findByDatasetId(oldDatasetId)
+                .stream()
+                .filter(task -> task.getProject().getId().equals(projectId))
+                .collect(Collectors.toList());
+
+        List<ProjectMember> reviewers = projectMemberRepository
+                .findByProjectIdAndProjectRoleAndIsActiveTrue(projectId, ProjectRole.REVIEWER);
+
+        for (AnnotatorTask oldTask : oldTasks) {
+            if (oldTask.getStatus() == AnnotatorTaskStatus.ARCHIVED
+                    || oldTask.getStatus() == AnnotatorTaskStatus.DELETED) {
+                continue;
+            }
+
+            long annotationCount = annotationRepository.countByAnnotatorTaskId(oldTask.getId());
+            boolean isStarted = oldTask.getStatus() != AnnotatorTaskStatus.ASSIGNED;
+
+            if (!isStarted && annotationCount == 0) {
+                oldTask.setDataset(newDataset);
+                oldTask.setTaskName("Label dataset: " + newDataset.getName());
+                oldTask.setDescription("Annotate all items in dataset " + newDataset.getName());
+                annotatorTaskRepository.save(oldTask);
+                updatedTaskIds.add(oldTask.getId());
+
+                List<ReviewTask> reviewTasks = reviewTaskRepository.findByAnnotatorTaskId(oldTask.getId());
+                for (ReviewTask reviewTask : reviewTasks) {
+                    reviewTask.setTaskName("Review: " + oldTask.getTaskName());
+                    reviewTask.setDescription("Review annotations by " + oldTask.getAnnotator().getUsername()
+                            + " on dataset " + newDataset.getName());
+                    reviewTaskRepository.save(reviewTask);
+                }
+            } else {
+                if (oldTask.getStatus() != AnnotatorTaskStatus.ARCHIVED && oldTask.getStatus() != AnnotatorTaskStatus.DELETED) {
+                    oldTask.setStatus(AnnotatorTaskStatus.ARCHIVED);
+                    annotatorTaskRepository.save(oldTask);
+                    archivedTaskIds.add(oldTask.getId());
+                }
+
+                List<ReviewTask> oldReviewTasks = reviewTaskRepository.findByAnnotatorTaskId(oldTask.getId());
+                for (ReviewTask reviewTask : oldReviewTasks) {
+                    if (reviewTask.getStatus() != ReviewTaskStatus.ARCHIVED && reviewTask.getStatus() != ReviewTaskStatus.DELETED) {
+                        reviewTask.setStatus(ReviewTaskStatus.ARCHIVED);
+                        reviewTaskRepository.save(reviewTask);
+                    }
+                }
+
+                AnnotatorTask newTask = new AnnotatorTask();
+                newTask.setProject(project);
+                newTask.setAnnotator(oldTask.getAnnotator());
+                newTask.setDataset(newDataset);
+                newTask.setLabelSchema(oldTask.getLabelSchema());
+                newTask.setTaskName("Label dataset: " + newDataset.getName());
+                newTask.setDescription("Annotate all items in dataset " + newDataset.getName());
+                newTask.setStatus(AnnotatorTaskStatus.ASSIGNED);
+                newTask.setStartDate(oldTask.getStartDate());
+                newTask.setDueDate(oldTask.getDueDate());
+
+                AnnotatorTask savedNewTask = annotatorTaskRepository.save(newTask);
+                createdTaskIds.add(savedNewTask.getId());
+
+                for (ProjectMember reviewerMember : reviewers) {
+                    ReviewTask reviewTask = new ReviewTask();
+                    reviewTask.setReviewer(reviewerMember.getUser());
+                    reviewTask.setAnnotatorTask(savedNewTask);
+                    reviewTask.setTaskName("Review: " + savedNewTask.getTaskName());
+                    reviewTask.setDescription("Review annotations by " + savedNewTask.getAnnotator().getUsername()
+                            + " on dataset " + newDataset.getName());
+                    reviewTask.setStatus(ReviewTaskStatus.ASSIGNED);
+                    reviewTask.setStartDate(savedNewTask.getStartDate());
+                    reviewTask.setDueDate(savedNewTask.getDueDate());
+                    reviewTaskRepository.save(reviewTask);
+                }
+            }
+        }
 
         // Update project-dataset relationships
         oldDataset.getProjects().removeIf(p -> p.getId().equals(projectId));
@@ -1033,45 +1073,46 @@ public class DatasetService {
 
         log.info("Unlinking dataset {} from project {}", datasetId, projectId);
 
-        // TODO: Handle AnnotatorTask deletion/archiving when implementing new task flow
-        /*
-         * java.util.List<Long> deletedTaskIds = new java.util.ArrayList<>();
-         * java.util.List<Long> archivedTaskIds = new java.util.ArrayList<>();
-         * 
-         * // Find all tasks for this dataset in this project
-         * List<AnnotatorTask> tasks =
-         * annotatorTaskRepository.findByProjectIdAndDatasetId(projectId, datasetId);
-         * 
-         * for (AnnotatorTask task : tasks) {
-         * long annotationCount = annotationRepository.countByTaskId(task.getId());
-         * 
-         * if (annotationCount == 0) {
-         * // No annotations - DELETE task
-         * LocalDateTime now = LocalDateTime.now();
-         * if (task.getArchivedAt() == null) {
-         * task.setStatus(TaskStatus.DELETED);
-         * task.setArchivedAt(now);
-         * task.setArchiveReason("Project deleted");
-         * annotatorTaskRepository.save(task);
-         * deletedTaskIds.add(task.getId());
-         * log.info("Deleted task {} (no annotations)", task.getId());
-         * }
-         * } else {
-         * // Has annotations - ARCHIVE task
-         * task.setStatus(TaskStatus.ARCHIVED);
-         * task.setArchivedAt(java.time.LocalDateTime.now());
-         * task.setArchiveReason("Dataset unlinked from project (" + annotationCount +
-         * " annotations preserved)");
-         * annotatorTaskRepository.save(task);
-         * archivedTaskIds.add(task.getId());
-         * log.info("Archived task {} (has {} annotations)", task.getId(),
-         * annotationCount);
-         * }
-         * }
-         */
-
         java.util.List<Long> deletedTaskIds = new java.util.ArrayList<>();
         java.util.List<Long> archivedTaskIds = new java.util.ArrayList<>();
+
+        List<AnnotatorTask> tasks = annotatorTaskRepository.findByDatasetId(datasetId)
+                .stream()
+                .filter(task -> task.getProject().getId().equals(projectId))
+                .collect(Collectors.toList());
+
+        for (AnnotatorTask task : tasks) {
+            if (task.getStatus() == AnnotatorTaskStatus.ARCHIVED || task.getStatus() == AnnotatorTaskStatus.DELETED) {
+                continue;
+            }
+
+            long annotationCount = annotationRepository.countByAnnotatorTaskId(task.getId());
+            boolean isStarted = task.getStatus() != AnnotatorTaskStatus.ASSIGNED;
+
+            if (!isStarted && annotationCount == 0) {
+                task.setStatus(AnnotatorTaskStatus.DELETED);
+                annotatorTaskRepository.save(task);
+                deletedTaskIds.add(task.getId());
+            } else {
+                task.setStatus(AnnotatorTaskStatus.ARCHIVED);
+                annotatorTaskRepository.save(task);
+                archivedTaskIds.add(task.getId());
+            }
+
+            List<ReviewTask> reviewTasks = reviewTaskRepository.findByAnnotatorTaskId(task.getId());
+            for (ReviewTask reviewTask : reviewTasks) {
+                if (reviewTask.getStatus() == ReviewTaskStatus.ARCHIVED || reviewTask.getStatus() == ReviewTaskStatus.DELETED) {
+                    continue;
+                }
+
+                if (task.getStatus() == AnnotatorTaskStatus.DELETED && reviewTask.getStatus() == ReviewTaskStatus.ASSIGNED) {
+                    reviewTask.setStatus(ReviewTaskStatus.DELETED);
+                } else {
+                    reviewTask.setStatus(ReviewTaskStatus.ARCHIVED);
+                }
+                reviewTaskRepository.save(reviewTask);
+            }
+        }
 
         // Update project-dataset relationships
         dataset.getProjects().removeIf(p -> p.getId().equals(projectId));
@@ -1090,5 +1131,109 @@ public class DatasetService {
                 message,
                 deletedTaskIds,
                 archivedTaskIds);
+    }
+
+    private List<Long> createTasksForLinkedDataset(Project project, Dataset dataset) {
+        List<ProjectMember> annotators = projectMemberRepository
+                .findByProjectIdAndProjectRoleAndIsActiveTrue(project.getId(), ProjectRole.ANNOTATOR);
+        List<ProjectMember> reviewers = projectMemberRepository
+                .findByProjectIdAndProjectRoleAndIsActiveTrue(project.getId(), ProjectRole.REVIEWER);
+
+        TaskDateAllocation dates = calculateTaskDates(project.getStartDate(), project.getEndDate());
+
+        LabelSchema defaultSchema = labelSchemaRepository.findByProjectId(project.getId())
+                .stream()
+                .filter(schema -> schema.getIsActive() != null && schema.getIsActive())
+                .findFirst()
+                .orElse(null);
+
+        List<Long> createdTaskIds = new ArrayList<>();
+        for (ProjectMember annotatorMember : annotators) {
+            boolean exists = annotatorTaskRepository.findByAnnotatorIdAndProjectId(
+                    annotatorMember.getUser().getId(), project.getId())
+                    .stream()
+                .anyMatch(task -> task.getDataset().getId().equals(dataset.getId())
+                    && task.getStatus() != AnnotatorTaskStatus.ARCHIVED
+                    && task.getStatus() != AnnotatorTaskStatus.DELETED);
+
+            if (exists) {
+                continue;
+            }
+
+            AnnotatorTask task = new AnnotatorTask();
+            task.setAnnotator(annotatorMember.getUser());
+            task.setProject(project);
+            task.setDataset(dataset);
+            task.setLabelSchema(defaultSchema);
+            task.setTaskName("Label dataset: " + dataset.getName());
+            task.setDescription("Annotate all items in dataset " + dataset.getName());
+            task.setStatus(AnnotatorTaskStatus.ASSIGNED);
+            task.setStartDate(dates.annotationStart);
+            task.setDueDate(dates.annotationDue);
+
+            AnnotatorTask savedTask = annotatorTaskRepository.save(task);
+            createdTaskIds.add(savedTask.getId());
+
+            for (ProjectMember reviewerMember : reviewers) {
+                ReviewTask reviewTask = new ReviewTask();
+                reviewTask.setReviewer(reviewerMember.getUser());
+                reviewTask.setAnnotatorTask(savedTask);
+                reviewTask.setTaskName("Review: " + savedTask.getTaskName());
+                reviewTask.setDescription("Review annotations by " + savedTask.getAnnotator().getUsername()
+                        + " on dataset " + dataset.getName());
+                reviewTask.setStatus(ReviewTaskStatus.ASSIGNED);
+                reviewTask.setStartDate(dates.reviewStart);
+                reviewTask.setDueDate(dates.reviewDue);
+                reviewTaskRepository.save(reviewTask);
+            }
+        }
+
+        return createdTaskIds;
+    }
+
+    private TaskDateAllocation calculateTaskDates(LocalDateTime projectStart, LocalDateTime projectEnd) {
+        if (projectStart == null || projectEnd == null) {
+            LocalDateTime now = LocalDateTime.now();
+            return new TaskDateAllocation(
+                    now,
+                    now.plusDays(30),
+                    now.plusDays(30),
+                    now.plusDays(43));
+        }
+
+        long totalDays = java.time.Duration.between(projectStart, projectEnd).toDays();
+        long annotationDays = (long) (totalDays * 0.60);
+        long reviewDays = (long) (totalDays * 0.25);
+
+        if (annotationDays < 1)
+            annotationDays = 1;
+        if (reviewDays < 1)
+            reviewDays = 1;
+
+        LocalDateTime annotationStart = projectStart;
+        LocalDateTime annotationDue = projectStart.plusDays(annotationDays);
+        LocalDateTime reviewStart = annotationDue;
+        LocalDateTime reviewDue = reviewStart.plusDays(reviewDays);
+
+        if (reviewDue.isAfter(projectEnd)) {
+            reviewDue = projectEnd;
+        }
+
+        return new TaskDateAllocation(annotationStart, annotationDue, reviewStart, reviewDue);
+    }
+
+    private static class TaskDateAllocation {
+        final LocalDateTime annotationStart;
+        final LocalDateTime annotationDue;
+        final LocalDateTime reviewStart;
+        final LocalDateTime reviewDue;
+
+        TaskDateAllocation(LocalDateTime annotationStart, LocalDateTime annotationDue,
+                LocalDateTime reviewStart, LocalDateTime reviewDue) {
+            this.annotationStart = annotationStart;
+            this.annotationDue = annotationDue;
+            this.reviewStart = reviewStart;
+            this.reviewDue = reviewDue;
+        }
     }
 }

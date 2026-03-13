@@ -115,12 +115,12 @@ public class DatasetController {
 
     @DeleteMapping("/{datasetId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
-    @Operation(summary = "Delete dataset", description = "Soft delete a dataset. Removes all files from Cloudinary and marks data items as deleted in database.")
+    @Operation(summary = "Remove dataset from project", description = "Unlink dataset khỏi project hiện tại và áp dụng lifecycle task theo nghiệp vụ project.")
     public ResponseEntity<Void> deleteDataset(
             @PathVariable Long projectId,
             @PathVariable Long datasetId) {
 
-        datasetService.deleteDataset(datasetId);
+        datasetService.unlinkDatasetFromProject(projectId, datasetId);
         return ResponseEntity.noContent().build();
     }
 

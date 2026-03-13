@@ -5,8 +5,10 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.exception.ResourceNotFoun
 import com.thanhnh.datalabel.datalabelingsupportsystem.exception.UnauthorizedException;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTask;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectRole;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotationRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotatorTaskRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectMemberRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +24,7 @@ public class AnnotatorTaskService {
 
     private final AnnotatorTaskRepository annotatorTaskRepository;
     private final AnnotationRepository annotationRepository;
+    private final ProjectMemberRepository projectMemberRepository;
 
     /**
      * Lấy tất cả task của annotator hiện tại
@@ -29,6 +32,7 @@ public class AnnotatorTaskService {
     public List<AnnotatorTaskResponse> getMyTasks(Long annotatorId) {
         List<AnnotatorTask> tasks = annotatorTaskRepository.findByAnnotatorId(annotatorId);
         return tasks.stream()
+                .filter(task -> isActiveAnnotatorMember(task.getProject().getId(), annotatorId))
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
     }
@@ -39,6 +43,7 @@ public class AnnotatorTaskService {
     public List<AnnotatorTaskResponse> getMyTasksByStatus(Long annotatorId, AnnotatorTaskStatus status) {
         List<AnnotatorTask> tasks = annotatorTaskRepository.findByAnnotatorIdAndStatus(annotatorId, status);
         return tasks.stream()
+                .filter(task -> isActiveAnnotatorMember(task.getProject().getId(), annotatorId))
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
     }
@@ -49,6 +54,7 @@ public class AnnotatorTaskService {
     public List<AnnotatorTaskResponse> getMyTodoTasks(Long annotatorId) {
         List<AnnotatorTask> tasks = annotatorTaskRepository.findByAnnotatorId(annotatorId);
         return tasks.stream()
+            .filter(task -> isActiveAnnotatorMember(task.getProject().getId(), annotatorId))
                 .filter(task -> task.getStatus() == AnnotatorTaskStatus.ASSIGNED
                         || task.getStatus() == AnnotatorTaskStatus.IN_PROGRESS)
                 .map(this::convertToResponse)
@@ -62,6 +68,7 @@ public class AnnotatorTaskService {
         List<AnnotatorTask> tasks = annotatorTaskRepository.findByAnnotatorIdAndStatus(
                 annotatorId, AnnotatorTaskStatus.SUBMITTED);
         return tasks.stream()
+            .filter(task -> isActiveAnnotatorMember(task.getProject().getId(), annotatorId))
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
     }
@@ -72,6 +79,7 @@ public class AnnotatorTaskService {
     public List<AnnotatorTaskResponse> getMyTasksByProject(Long annotatorId, Long projectId) {
         List<AnnotatorTask> tasks = annotatorTaskRepository.findByAnnotatorIdAndProjectId(annotatorId, projectId);
         return tasks.stream()
+                .filter(task -> isActiveAnnotatorMember(projectId, annotatorId))
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
     }
@@ -87,6 +95,9 @@ public class AnnotatorTaskService {
         if (!task.getAnnotator().getId().equals(annotatorId)) {
             throw new UnauthorizedException("You are not authorized to access this task");
         }
+        if (!isActiveAnnotatorMember(task.getProject().getId(), annotatorId)) {
+            throw new UnauthorizedException("You are not an active annotator in this project");
+        }
 
         return convertToResponse(task);
     }
@@ -101,6 +112,9 @@ public class AnnotatorTaskService {
         // Kiểm tra quyền
         if (!task.getAnnotator().getId().equals(annotatorId)) {
             throw new UnauthorizedException("You are not authorized to modify this task");
+        }
+        if (!isActiveAnnotatorMember(task.getProject().getId(), annotatorId)) {
+            throw new UnauthorizedException("You are not an active annotator in this project");
         }
 
         // Chỉ có thể start task ở trạng thái ASSIGNED
@@ -125,6 +139,9 @@ public class AnnotatorTaskService {
         if (!task.getAnnotator().getId().equals(annotatorId)) {
             throw new UnauthorizedException("You are not authorized to modify this task");
         }
+        if (!isActiveAnnotatorMember(task.getProject().getId(), annotatorId)) {
+            throw new UnauthorizedException("You are not an active annotator in this project");
+        }
 
         // Chỉ có thể submit task ở trạng thái IN_PROGRESS
         if (task.getStatus() != AnnotatorTaskStatus.IN_PROGRESS) {
@@ -143,8 +160,15 @@ public class AnnotatorTaskService {
     public List<AnnotatorTaskResponse> getOverdueTasks(Long annotatorId) {
         List<AnnotatorTask> tasks = annotatorTaskRepository.findOverdueTasksByAnnotator(annotatorId);
         return tasks.stream()
+                .filter(task -> isActiveAnnotatorMember(task.getProject().getId(), annotatorId))
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
+    }
+
+    private boolean isActiveAnnotatorMember(Long projectId, Long annotatorId) {
+        return projectMemberRepository.findByProjectIdAndUserId(projectId, annotatorId)
+                .map(member -> Boolean.TRUE.equals(member.getIsActive()) && member.getProjectRole() == ProjectRole.ANNOTATOR)
+                .orElse(false);
     }
 
     /**

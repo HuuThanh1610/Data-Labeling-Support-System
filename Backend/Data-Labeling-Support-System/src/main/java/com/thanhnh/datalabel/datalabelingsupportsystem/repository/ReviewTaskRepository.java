@@ -1,5 +1,6 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.repository;
 
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTask;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTaskStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -32,4 +33,10 @@ public interface ReviewTaskRepository extends JpaRepository<ReviewTask, Long> {
     // Tìm review task theo project (thông qua annotator task)
     @Query("SELECT rt FROM ReviewTask rt WHERE rt.annotatorTask.project.id = :projectId")
     List<ReviewTask> findByProjectId(@Param("projectId") Long projectId);
+
+    // Tìm review task của reviewer có annotator task đang chờ review (SUBMITTED)
+    @Query("SELECT rt FROM ReviewTask rt WHERE rt.reviewer.id = :reviewerId AND rt.annotatorTask.status = :annotatorStatus")
+    List<ReviewTask> findByReviewerIdAndAnnotatorTaskStatus(
+            @Param("reviewerId") Long reviewerId,
+            @Param("annotatorStatus") AnnotatorTaskStatus annotatorStatus);
 }

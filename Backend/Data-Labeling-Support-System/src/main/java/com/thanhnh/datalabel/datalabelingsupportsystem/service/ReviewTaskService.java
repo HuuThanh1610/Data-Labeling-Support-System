@@ -1,12 +1,18 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.service;
 
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.AnnotationResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.task.ReviewTaskResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.exception.ResourceNotFoundException;
 import com.thanhnh.datalabel.datalabelingsupportsystem.exception.UnauthorizedException;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.Annotation;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.Review;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectRole;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTask;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTaskStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotationRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectMemberRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ReviewRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ReviewTaskRepository;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
@@ -25,6 +32,7 @@ public class ReviewTaskService {
     private final ReviewTaskRepository reviewTaskRepository;
     private final AnnotationRepository annotationRepository;
     private final ReviewRepository reviewRepository;
+    private final ProjectMemberRepository projectMemberRepository;
 
     /**
      * Lấy tất cả task của reviewer hiện tại
@@ -32,6 +40,7 @@ public class ReviewTaskService {
     public List<ReviewTaskResponse> getMyTasks(Long reviewerId) {
         List<ReviewTask> tasks = reviewTaskRepository.findByReviewerId(reviewerId);
         return tasks.stream()
+                .filter(task -> isActiveReviewerMember(task.getAnnotatorTask().getProject().getId(), reviewerId))
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
     }
@@ -42,6 +51,7 @@ public class ReviewTaskService {
     public List<ReviewTaskResponse> getMyTasksByStatus(Long reviewerId, ReviewTaskStatus status) {
         List<ReviewTask> tasks = reviewTaskRepository.findByReviewerIdAndStatus(reviewerId, status);
         return tasks.stream()
+                .filter(task -> isActiveReviewerMember(task.getAnnotatorTask().getProject().getId(), reviewerId))
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
     }
@@ -52,6 +62,7 @@ public class ReviewTaskService {
     public List<ReviewTaskResponse> getMyTodoTasks(Long reviewerId) {
         List<ReviewTask> tasks = reviewTaskRepository.findByReviewerId(reviewerId);
         return tasks.stream()
+            .filter(task -> isActiveReviewerMember(task.getAnnotatorTask().getProject().getId(), reviewerId))
                 .filter(task -> task.getStatus() == ReviewTaskStatus.ASSIGNED
                         || task.getStatus() == ReviewTaskStatus.IN_PROGRESS)
                 .map(this::convertToResponse)
@@ -65,9 +76,22 @@ public class ReviewTaskService {
         List<ReviewTask> tasks = reviewTaskRepository.findByReviewerIdAndStatus(
                 reviewerId, ReviewTaskStatus.COMPLETED);
         return tasks.stream()
+            .filter(task -> isActiveReviewerMember(task.getAnnotatorTask().getProject().getId(), reviewerId))
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
     }
+
+        /**
+         * Lấy task đang chờ review (annotator task có status SUBMITTED)
+         */
+        public List<ReviewTaskResponse> getMySubmittedAnnotatorTasks(Long reviewerId) {
+        List<ReviewTask> tasks = reviewTaskRepository.findByReviewerIdAndAnnotatorTaskStatus(
+            reviewerId, AnnotatorTaskStatus.SUBMITTED);
+        return tasks.stream()
+            .filter(task -> isActiveReviewerMember(task.getAnnotatorTask().getProject().getId(), reviewerId))
+            .map(this::convertToResponse)
+            .collect(Collectors.toList());
+        }
 
     /**
      * Lấy task theo project
@@ -76,6 +100,7 @@ public class ReviewTaskService {
         List<ReviewTask> allTasks = reviewTaskRepository.findByReviewerId(reviewerId);
         return allTasks.stream()
                 .filter(task -> task.getAnnotatorTask().getProject().getId().equals(projectId))
+                .filter(task -> isActiveReviewerMember(projectId, reviewerId))
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
     }
@@ -91,8 +116,36 @@ public class ReviewTaskService {
         if (!task.getReviewer().getId().equals(reviewerId)) {
             throw new UnauthorizedException("You are not authorized to access this task");
         }
+        if (!isActiveReviewerMember(task.getAnnotatorTask().getProject().getId(), reviewerId)) {
+            throw new UnauthorizedException("You are not an active reviewer in this project");
+        }
 
         return convertToResponse(task);
+    }
+
+    /**
+     * Lấy danh sách annotations theo review task để reviewer thực hiện review
+     */
+    public List<AnnotationResponse> getAnnotationsForReviewTask(Long taskId, Long reviewerId) {
+        ReviewTask task = reviewTaskRepository.findById(taskId)
+                .orElseThrow(() -> new ResourceNotFoundException("Review task not found with id: " + taskId));
+
+        if (!task.getReviewer().getId().equals(reviewerId)) {
+            throw new UnauthorizedException("You are not authorized to access annotations of this task");
+        }
+        if (!isActiveReviewerMember(task.getAnnotatorTask().getProject().getId(), reviewerId)) {
+            throw new UnauthorizedException("You are not an active reviewer in this project");
+        }
+
+        if (task.getAnnotatorTask().getStatus() != AnnotatorTaskStatus.SUBMITTED) {
+            throw new IllegalStateException("Can only review annotations when annotator task is SUBMITTED");
+        }
+
+        List<Annotation> annotations = annotationRepository.findByAnnotatorTaskId(task.getAnnotatorTask().getId());
+
+        return annotations.stream()
+                .map(this::convertToAnnotationResponse)
+                .collect(Collectors.toList());
     }
 
     /**
@@ -105,6 +158,9 @@ public class ReviewTaskService {
         // Kiểm tra quyền
         if (!task.getReviewer().getId().equals(reviewerId)) {
             throw new UnauthorizedException("You are not authorized to modify this task");
+        }
+        if (!isActiveReviewerMember(task.getAnnotatorTask().getProject().getId(), reviewerId)) {
+            throw new UnauthorizedException("You are not an active reviewer in this project");
         }
 
         // Chỉ có thể start task ở trạng thái ASSIGNED
@@ -129,6 +185,9 @@ public class ReviewTaskService {
         if (!task.getReviewer().getId().equals(reviewerId)) {
             throw new UnauthorizedException("You are not authorized to modify this task");
         }
+        if (!isActiveReviewerMember(task.getAnnotatorTask().getProject().getId(), reviewerId)) {
+            throw new UnauthorizedException("You are not an active reviewer in this project");
+        }
 
         // Chỉ có thể complete task ở trạng thái IN_PROGRESS
         if (task.getStatus() != ReviewTaskStatus.IN_PROGRESS) {
@@ -147,8 +206,15 @@ public class ReviewTaskService {
     public List<ReviewTaskResponse> getOverdueTasks(Long reviewerId) {
         List<ReviewTask> tasks = reviewTaskRepository.findOverdueTasksByReviewer(reviewerId);
         return tasks.stream()
+                .filter(task -> isActiveReviewerMember(task.getAnnotatorTask().getProject().getId(), reviewerId))
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
+    }
+
+    private boolean isActiveReviewerMember(Long projectId, Long reviewerId) {
+        return projectMemberRepository.findByProjectIdAndUserId(projectId, reviewerId)
+                .map(member -> Boolean.TRUE.equals(member.getIsActive()) && member.getProjectRole() == ProjectRole.REVIEWER)
+                .orElse(false);
     }
 
     /**
@@ -199,6 +265,25 @@ public class ReviewTaskService {
                 .pendingAnnotations(pendingAnnotations)
                 .progress(progress)
                 .isOverdue(isOverdue)
+                .build();
+    }
+
+    private AnnotationResponse convertToAnnotationResponse(Annotation annotation) {
+        List<Review> reviews = reviewRepository.findByAnnotationId(annotation.getId());
+        Optional<Review> latestReview = reviews.isEmpty() ? Optional.empty() : Optional.of(reviews.get(reviews.size() - 1));
+
+        return AnnotationResponse.builder()
+                .id(annotation.getId())
+                .dataItemId(annotation.getDataItem().getId())
+                .dataItemFileName(annotation.getDataItem().getFileName())
+                .dataItemFileUrl(annotation.getDataItem().getFileUrl())
+                .annotatorId(annotation.getAnnotator().getId())
+                .annotatorName(annotation.getAnnotator().getFullName())
+                .resultData(annotation.getResultData())
+                .timeSpentSeconds(annotation.getTimeSpentSeconds())
+                .createdAt(annotation.getCreatedAt())
+                .reviewStatus(latestReview.map(review -> review.getStatus().toString()).orElse("NOT_REVIEWED"))
+                .reviewComment(latestReview.map(Review::getComment).orElse(null))
                 .build();
     }
 }
