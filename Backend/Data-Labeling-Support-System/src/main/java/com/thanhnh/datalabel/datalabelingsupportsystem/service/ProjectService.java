@@ -41,7 +41,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -324,9 +326,26 @@ public class ProjectService {
 
         // Cập nhật thành viên nếu có
         if (request.getMembers() != null) {
-            // Deactivate các thành viên hiện tại
             List<ProjectMember> currentMembers = projectMemberRepository
                     .findByProjectIdAndIsActiveTrue(project.getId());
+
+            Map<Long, ProjectRole> requestedRolesByUserId = new HashMap<>();
+            for (ProjectMemberRequest memberRequest : request.getMembers()) {
+                requestedRolesByUserId.put(memberRequest.getUserId(), memberRequest.getRole().toProjectRole());
+            }
+
+            // Handle removed members or role changes before applying the new member list
+            for (ProjectMember member : currentMembers) {
+                Long userId = member.getUser().getId();
+                ProjectRole oldRole = member.getProjectRole();
+                ProjectRole requestedRole = requestedRolesByUserId.get(userId);
+
+                if (requestedRole == null || requestedRole != oldRole) {
+                    handleMemberRoleRemoval(project.getId(), userId, oldRole);
+                }
+            }
+
+            // Deactivate các thành viên hiện tại
             for (ProjectMember member : currentMembers) {
                 member.setIsActive(false);
                 projectMemberRepository.save(member);
@@ -349,6 +368,8 @@ public class ProjectService {
 
                 boolean isNewMember = (existingMember == null);
                 ProjectRole newRole = memberRequest.getRole().toProjectRole();
+                ProjectRole oldRole = existingMember != null ? existingMember.getProjectRole() : null;
+                boolean isRoleChanged = existingMember != null && oldRole != newRole;
 
                 if (existingMember != null) {
                     // Kích hoạt lại và cập nhật role
@@ -364,8 +385,8 @@ public class ProjectService {
                     projectMemberRepository.save(projectMember);
                 }
 
-                // Track new members for task creation
-                if (isNewMember) {
+                // Track new/role-changed members for task creation
+                if (isNewMember || isRoleChanged) {
                     if (newRole == ProjectRole.ANNOTATOR) {
                         newAnnotatorIds.add(user.getId());
                     } else if (newRole == ProjectRole.REVIEWER) {
@@ -1077,6 +1098,55 @@ public class ProjectService {
 
         if (updatedCount > 0) {
             log.info("Updated due dates for {} tasks to align with new project end date", updatedCount);
+        }
+    }
+
+    /**
+     * Handle tasks when a member is removed from project or switched role.
+     * - Not started tasks (ASSIGNED): mark DELETED
+     * - Started/finished tasks: mark ARCHIVED to preserve history
+     */
+    @Transactional
+    public void handleMemberRoleRemoval(Long projectId, Long userId, ProjectRole oldRole) {
+        if (oldRole == ProjectRole.ANNOTATOR) {
+            List<AnnotatorTask> annotatorTasks = annotatorTaskRepository
+                    .findByAnnotatorIdAndProjectId(userId, projectId);
+
+            for (AnnotatorTask task : annotatorTasks) {
+                if (task.getStatus() == AnnotatorTaskStatus.ARCHIVED || task.getStatus() == AnnotatorTaskStatus.DELETED) {
+                    continue;
+                }
+
+                boolean isStarted = task.getStatus() != AnnotatorTaskStatus.ASSIGNED;
+                task.setStatus(isStarted ? AnnotatorTaskStatus.ARCHIVED : AnnotatorTaskStatus.DELETED);
+                annotatorTaskRepository.save(task);
+
+                List<ReviewTask> reviewTasks = reviewTaskRepository.findByAnnotatorTaskId(task.getId());
+                for (ReviewTask reviewTask : reviewTasks) {
+                    if (reviewTask.getStatus() == ReviewTaskStatus.ARCHIVED || reviewTask.getStatus() == ReviewTaskStatus.DELETED) {
+                        continue;
+                    }
+
+                    boolean reviewStarted = reviewTask.getStatus() != ReviewTaskStatus.ASSIGNED;
+                    reviewTask.setStatus(reviewStarted ? ReviewTaskStatus.ARCHIVED : ReviewTaskStatus.DELETED);
+                    reviewTaskRepository.save(reviewTask);
+                }
+            }
+        } else if (oldRole == ProjectRole.REVIEWER) {
+            List<ReviewTask> reviewTasks = reviewTaskRepository.findByReviewerId(userId)
+                    .stream()
+                    .filter(task -> task.getAnnotatorTask().getProject().getId().equals(projectId))
+                    .collect(Collectors.toList());
+
+            for (ReviewTask reviewTask : reviewTasks) {
+                if (reviewTask.getStatus() == ReviewTaskStatus.ARCHIVED || reviewTask.getStatus() == ReviewTaskStatus.DELETED) {
+                    continue;
+                }
+
+                boolean isStarted = reviewTask.getStatus() != ReviewTaskStatus.ASSIGNED;
+                reviewTask.setStatus(isStarted ? ReviewTaskStatus.ARCHIVED : ReviewTaskStatus.DELETED);
+                reviewTaskRepository.save(reviewTask);
+            }
         }
     }
 }
