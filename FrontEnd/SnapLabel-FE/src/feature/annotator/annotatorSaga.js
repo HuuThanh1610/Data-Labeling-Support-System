@@ -277,11 +277,20 @@ function* saveAnnotationSaga(action) {
     dataItemId,
     resultData,
     timeSpentSeconds = 0,
+    annotatorTaskId,
     onSuccess,
     onFailure,
   } = action.payload || {};
 
-  if (!projectId || dataItemId === null || dataItemId === undefined || resultData === null || resultData === undefined) {
+  if (
+    !projectId ||
+    dataItemId === null ||
+    dataItemId === undefined ||
+    resultData === null ||
+    resultData === undefined ||
+    annotatorTaskId === null ||
+    annotatorTaskId === undefined
+  ) {
     const errorMessage = "Missing annotation payload";
     yield put(saveAnnotationFailure(errorMessage));
     if (typeof onFailure === "function") {
@@ -297,6 +306,7 @@ function* saveAnnotationSaga(action) {
       dataItemId,
       resultData,
       timeSpentSeconds,
+      annotatorTaskId,
     );
     yield put(saveAnnotationSuccess(savedAnnotation));
     if (typeof onSuccess === "function") {

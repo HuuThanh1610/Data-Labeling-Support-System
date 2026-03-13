@@ -1277,6 +1277,7 @@ const UnifiedAnnotationPage = () => {
                 dataItemId: item.id,
                 resultData,
                 timeSpentSeconds: elapsedSeconds,
+                annotatorTaskId: taskId,
                 onSuccess: () => resolve(),
                 onFailure: (errorMessage) =>
                   reject(new Error(errorMessage || "Failed to save annotation")),

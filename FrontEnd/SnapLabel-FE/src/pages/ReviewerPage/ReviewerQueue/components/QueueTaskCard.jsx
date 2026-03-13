@@ -1,33 +1,37 @@
-import React from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
 
 const STATUS_LABEL = {
-  submitted: { text: "Need review", cls: "bg-amber-100 text-amber-700" },
-  approved: { text: "Approved", cls: "bg-emerald-100 text-emerald-700" },
-  rejected: { text: "Rejected", cls: "bg-rose-100 text-rose-700" },
+  pending: { text: "Pending", cls: "bg-sky-100 text-sky-700" },
+  in_progress: { text: "In progress", cls: "bg-amber-100 text-amber-700" },
+  completed: { text: "Completed", cls: "bg-emerald-100 text-emerald-700" },
+  overdue: { text: "Overdue", cls: "bg-rose-100 text-rose-700" },
 };
 
 function QueueTaskCard({ task }) {
   const navigate = useNavigate();
+  const displayStatus = task.isOverdue ? "overdue" : task.status;
+  const [starting, setStarting] = useState(false);
 
   const openReviewDetail = () => {
-    if (task.needReviewCount === 0) return;
-
-    if (task.projectId) {
-      navigate(`/reviewer/review/project/${task.projectId}`, {
-        state: {
-          projectId: task.projectId,
-          projectName: task.projectName,
-        },
-      });
+    if (task.needReviewCount === 0 || starting) return;
+    if (!task.reviewTaskId) {
+      toast.error("Missing reviewTaskId for this task");
       return;
     }
 
-    navigate("/reviewer/review", {
+    setStarting(true);
+    const detailPath = `/reviewer/review/task/${task.reviewTaskId}`;
+
+    navigate(detailPath, {
       state: {
-        projectId: null,
+        projectId: task.projectId ?? null,
         projectName: task.projectName,
+        reviewTaskId: task.reviewTaskId,
+        annotatorTaskId: task.annotatorTaskId,
         annotations: task.annotationItems || [],
+        shouldMarkInProgress: task.status === "pending",
       },
     });
   };
@@ -47,18 +51,16 @@ function QueueTaskCard({ task }) {
             <h3 className="font-semibold text-slate-800">{task.projectName}</h3>
             <span
               className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                STATUS_LABEL[task.status]?.cls || "bg-slate-100 text-slate-700"
+                STATUS_LABEL[displayStatus]?.cls || "bg-slate-100 text-slate-700"
               }`}
             >
-              {STATUS_LABEL[task.status]?.text || "Unknown"}
+              {STATUS_LABEL[displayStatus]?.text || "Unknown"}
             </span>
           </div>
 
-          <p className="text-sm text-slate-500 mb-2">
-            Datasets: {task.datasetNamesText}
-          </p>
           <p className="text-sm text-slate-500 mb-3">
-            Annotators: {task.annotatorNamesText} | Latest: {task.submittedAt}
+            Annotator: {task.annotatorNamesText} | Assigned: {task.submittedAt} | Due:{" "}
+            {task.dueAt}
           </p>
 
           <div className="flex items-center gap-3 mb-3">
@@ -66,16 +68,12 @@ function QueueTaskCard({ task }) {
               <div
                 className="bg-violet-500 h-2 rounded-full transition-all"
                 style={{
-                  width: `${
-                    task.totalCount > 0
-                      ? Math.round((task.needReviewCount / task.totalCount) * 100)
-                      : 0
-                  }%`,
+                  width: `${Math.round(task.progressPercent || 0)}%`,
                 }}
               />
             </div>
             <span className="text-xs text-slate-500 min-w-fit">
-              {task.needReviewCount}/{task.totalCount} need review
+              {task.reviewedCount}/{task.totalCount} reviewed ({Math.round(task.progressPercent || 0)}%)
             </span>
           </div>
 
@@ -94,14 +92,20 @@ function QueueTaskCard({ task }) {
           <div className="mt-2 flex flex-wrap gap-2">
             <button
               onClick={openReviewDetail}
-              disabled={task.needReviewCount === 0}
+              disabled={task.needReviewCount === 0 || starting}
               className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
-                task.needReviewCount === 0
+                task.needReviewCount === 0 || starting
                   ? "bg-slate-100 text-slate-400 cursor-not-allowed"
                   : "bg-violet-600 hover:bg-violet-700 text-white"
               }`}
             >
-              {task.needReviewCount > 0 ? "Start review" : "No pending item"}
+              {task.needReviewCount === 0
+                ? "No pending item"
+                : starting
+                  ? "Opening..."
+                  : task.status === "in_progress"
+                    ? "Continue review"
+                    : "Start review"}
             </button>
           </div>
         </div>

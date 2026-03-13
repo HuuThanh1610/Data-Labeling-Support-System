@@ -46,6 +46,7 @@ export const saveAnnotationToProject = async (
   dataItemId,
   resultData,
   timeSpentSeconds = 0,
+  annotatorTaskId,
 ) => {
   const payload = {
     dataItemId,
@@ -54,6 +55,10 @@ export const saveAnnotationToProject = async (
       Number.isFinite(Number(timeSpentSeconds)) && Number(timeSpentSeconds) >= 0
         ? Number(timeSpentSeconds)
         : 0,
+    annotatorTaskId:
+      Number.isFinite(Number(annotatorTaskId)) && Number(annotatorTaskId) > 0
+        ? Number(annotatorTaskId)
+        : annotatorTaskId,
   };
   const response = await apiClient().post(
     `/api/annotations/projects/${projectId}`,

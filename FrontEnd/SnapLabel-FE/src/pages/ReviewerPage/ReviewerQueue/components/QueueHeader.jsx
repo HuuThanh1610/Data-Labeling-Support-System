@@ -14,7 +14,7 @@ function QueueHeader({ stats }) {
         <div>
           <h1 className="text-2xl font-bold text-slate-800 mb-1">Review Queue</h1>
           <p className="text-slate-500 text-sm">
-            Projects with annotated images waiting for review.
+            Review tasks assigned to you and waiting for action.
           </p>
         </div>
 

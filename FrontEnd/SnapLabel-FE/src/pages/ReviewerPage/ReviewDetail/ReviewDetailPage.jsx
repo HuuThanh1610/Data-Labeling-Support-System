@@ -1,9 +1,11 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchProjectDetailRequest } from "../../../feature/project/projectSlice";
 import {
-  fetchSubmittedAnnotations,
+  completeReviewTask,
+  fetchReviewTaskAnnotations,
+  startReviewTask,
   submitReviewDecision,
 } from "../../../feature/reviewer/reviewerAPI";
 import { toast } from "react-toastify";
@@ -36,12 +38,35 @@ const normalizeReviewStatus = (apiStatus) => {
   return "submitted";
 };
 
+const getStatusCode = (error) => error?.response?.status ?? null;
+
 const extractProjectId = (annotation) => {
   const value =
     annotation?.projectId ??
     annotation?.project?.id ??
     annotation?.task?.projectId ??
     annotation?.task?.project?.id ??
+    null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+const extractTaskId = (annotation) => {
+  const value =
+    annotation?.taskId ??
+    annotation?.annotatorTaskId ??
+    annotation?.task?.id ??
+    annotation?.task?.annotatorTaskId ??
+    null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+const extractReviewTaskId = (annotation) => {
+  const value =
+    annotation?.reviewTaskId ??
+    annotation?.task?.reviewTaskId ??
+    annotation?.reviewTask?.id ??
     null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
@@ -274,7 +299,7 @@ const parseAnnotationResult = (
 };
 
 function ReviewDetailPage() {
-  const { projectId: routeProjectId } = useParams();
+  const { projectId: routeProjectId, reviewTaskId: routeReviewTaskId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useDispatch();
@@ -289,6 +314,7 @@ function ReviewDetailPage() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [decisions, setDecisions] = useState({});
   const [imgSize, setImgSize] = useState({ width: 0, height: 0 });
+  const hasRequestedInProgressSync = useRef(false);
 
   const stateAnnotations = useMemo(
     () => (Array.isArray(location.state?.annotations) ? location.state.annotations : []),
@@ -298,93 +324,126 @@ function ReviewDetailPage() {
   const projectIdFromRoute = Number(routeProjectId);
   const projectIdFromState = Number(location.state?.projectId);
   const projectIdFromStateAnnotations = extractProjectId(stateAnnotations[0]);
-  const projectId = Number.isFinite(projectIdFromRoute)
+  const baseProjectId = Number.isFinite(projectIdFromRoute)
     ? projectIdFromRoute
     : Number.isFinite(projectIdFromState)
       ? projectIdFromState
       : projectIdFromStateAnnotations;
+  const projectId = Number.isFinite(baseProjectId)
+    ? baseProjectId
+    : extractProjectId(annotations[0]);
+
+  const annotatorTaskIdFromState = Number(location.state?.annotatorTaskId);
+  const annotatorTaskIdFromStateAnnotations = extractTaskId(stateAnnotations[0]);
+  const annotatorTaskId = Number.isFinite(annotatorTaskIdFromState)
+    ? annotatorTaskIdFromState
+    : annotatorTaskIdFromStateAnnotations;
+
+  const reviewTaskIdFromRoute = Number(routeReviewTaskId);
+  const reviewTaskIdFromState = Number(location.state?.reviewTaskId);
+  const reviewTaskIdFromStateAnnotations = extractReviewTaskId(stateAnnotations[0]);
+  const reviewTaskId = Number.isFinite(reviewTaskIdFromRoute)
+    ? reviewTaskIdFromRoute
+    : Number.isFinite(reviewTaskIdFromState)
+      ? reviewTaskIdFromState
+      : reviewTaskIdFromStateAnnotations;
+  const shouldMarkInProgress =
+    Boolean(location.state?.shouldMarkInProgress) && Boolean(reviewTaskId);
+
+  useEffect(() => {
+    if (!shouldMarkInProgress || !reviewTaskId) return;
+    if (hasRequestedInProgressSync.current) return;
+
+    hasRequestedInProgressSync.current = true;
+
+    const syncTaskStatus = async () => {
+      try {
+        await startReviewTask(reviewTaskId);
+      } catch (error) {
+        const statusCode = getStatusCode(error);
+        // Ignore stale status race (already started by another session/click).
+        if (statusCode === 400 || statusCode === 409) return;
+
+        toast.error(
+          error?.response?.data?.message ||
+            error?.message ||
+            "Failed to start review task",
+        );
+      }
+    };
+
+    syncTaskStatus();
+  }, [reviewTaskId, shouldMarkInProgress]);
 
   useEffect(() => {
     let isMounted = true;
+    const initializeDecisions = (sourceAnnotations) => {
+      setDecisions((previous) => {
+        const next = {};
+        sourceAnnotations
+          .filter(
+            (annotation) =>
+              normalizeReviewStatus(annotation.reviewStatus || annotation.status) ===
+              "submitted",
+          )
+          .forEach((annotation) => {
+            const key = String(annotation.id);
+            next[key] = previous[key] || {
+              decision: null,
+              selectedReason: "",
+              comment: "",
+            };
+          });
+        return next;
+      });
+    };
 
     const loadAnnotationsByProject = async () => {
       setAnnotationLoading(true);
       setAnnotationError(null);
 
-      if (stateAnnotations.length > 0) {
-        const sorted = [...stateAnnotations].sort(
-          (a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime(),
-        );
-        if (!isMounted) return;
-        setAnnotations(sorted);
-        setDecisions((previous) => {
-          const next = {};
-          sorted
-            .filter(
-              (annotation) =>
-                normalizeReviewStatus(annotation.reviewStatus || annotation.status) ===
-                "submitted",
-            )
-            .forEach((annotation) => {
-              const key = String(annotation.id);
-              next[key] = previous[key] || {
-                decision: null,
-                selectedReason: "",
-                comment: "",
-              };
-            });
-          return next;
-        });
-        setAnnotationLoading(false);
-        return;
-      }
-
-      if (!projectId) {
-        setAnnotationError("Invalid project ID.");
-        setAnnotationLoading(false);
-        return;
-      }
-
-      try {
-        const data = await fetchSubmittedAnnotations();
-        const filtered = (data || [])
-          .filter((annotation) => extractProjectId(annotation) === Number(projectId))
-          .sort(
+      if (reviewTaskId) {
+        try {
+          const data = await fetchReviewTaskAnnotations(reviewTaskId);
+          const sorted = [...(data || [])].sort(
             (a, b) =>
               new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime(),
           );
 
-        if (!isMounted) return;
-        setAnnotations(filtered);
-
-        setDecisions((previous) => {
-          const next = {};
-          filtered
-            .filter(
-              (annotation) =>
-                normalizeReviewStatus(annotation.reviewStatus || annotation.status) ===
-                "submitted",
-            )
-            .forEach((annotation) => {
-              const key = String(annotation.id);
-              next[key] = previous[key] || {
-                decision: null,
-                selectedReason: "",
-                comment: "",
-              };
-            });
-          return next;
-        });
-      } catch (error) {
-        if (!isMounted) return;
-        setAnnotationError(
-          error.response?.data?.message ||
-            error.message ||
-            "Failed to load annotation detail",
-        );
-      } finally {
-        if (isMounted) setAnnotationLoading(false);
+          if (!isMounted) return;
+          setAnnotations(sorted);
+          initializeDecisions(sorted);
+        } catch (error) {
+          if (!isMounted) return;
+          setAnnotationError(
+            error.response?.data?.message ||
+              error.message ||
+              "Failed to load review task annotations",
+          );
+        } finally {
+          if (isMounted) setAnnotationLoading(false);
+        }
+        return;
       }
+
+      if (stateAnnotations.length > 0) {
+        const scopedByTask = annotatorTaskId
+          ? stateAnnotations.filter(
+              (annotation) => extractTaskId(annotation) === Number(annotatorTaskId),
+            )
+          : stateAnnotations;
+        const sorted = [...scopedByTask].sort(
+          (a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime(),
+        );
+        if (!isMounted) return;
+        setAnnotations(sorted);
+        initializeDecisions(sorted);
+        setAnnotationLoading(false);
+        return;
+      }
+
+      setAnnotationError("Missing review task ID.");
+      setAnnotationLoading(false);
     };
 
     loadAnnotationsByProject();
@@ -392,7 +451,7 @@ function ReviewDetailPage() {
     return () => {
       isMounted = false;
     };
-  }, [projectId, stateAnnotations]);
+  }, [annotatorTaskId, reviewTaskId, stateAnnotations]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -548,6 +607,10 @@ function ReviewDetailPage() {
   const handleSubmit = async () => {
     if (submitting) return;
     if (items.length === 0) return;
+    if (!reviewTaskId) {
+      toast.error("Missing review task ID.");
+      return;
+    }
 
     const payloads = [];
     for (let idx = 0; idx < items.length; idx += 1) {
@@ -555,6 +618,11 @@ function ReviewDetailPage() {
       const decisionState = decisions[item.id];
       const decision = decisionState?.decision;
       const comment = String(decisionState?.comment || "").trim();
+      const normalizedErrorTypeIds = Array.isArray(decisionState?.errorTypeIds)
+        ? decisionState.errorTypeIds
+            .map((id) => Number(id))
+            .filter((id) => Number.isFinite(id) && id > 0)
+        : [];
 
       if (!decision) {
         setCurrentIndex(idx);
@@ -572,6 +640,8 @@ function ReviewDetailPage() {
         annotationId: item.annotationId,
         status: decision === "reject" ? "NEED_FIX" : "APPROVED",
         comment: decision === "reject" ? comment : "",
+        errorTypeIds: normalizedErrorTypeIds,
+        reviewTaskId,
       });
     }
 
@@ -582,6 +652,9 @@ function ReviewDetailPage() {
         // Submit sequentially so first failing image can be shown immediately.
         await submitReviewDecision(payload);
       }
+
+      await completeReviewTask(reviewTaskId);
+
       setSubmitted(true);
       setTimeout(() => navigate("/reviewer/queue"), 1000);
     } catch (error) {
@@ -611,7 +684,7 @@ function ReviewDetailPage() {
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center">
           <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-violet-500 mx-auto" />
-          <p className="text-slate-500 mt-3">Loading project annotations...</p>
+          <p className="text-slate-500 mt-3">Loading review task annotations...</p>
         </div>
       </div>
     );
@@ -625,10 +698,10 @@ function ReviewDetailPage() {
     );
   }
 
-  if (!projectId && stateAnnotations.length === 0) {
+  if (!reviewTaskId && stateAnnotations.length === 0) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
-        <p className="text-slate-400">Invalid project.</p>
+        <p className="text-slate-400">Missing review task.</p>
       </div>
     );
   }

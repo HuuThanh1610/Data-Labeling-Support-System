@@ -4,18 +4,22 @@ import {
   fetchReviewerTasksSuccess,
   fetchReviewerTasksFailure,
 } from "./reviewerSlice";
-import { fetchSubmittedAnnotations } from "./reviewerAPI";
+import { fetchReviewTasksByScope } from "./reviewerAPI";
 
-function* fetchReviewerTasksSaga() {
+function* fetchReviewerTasksSaga(action) {
+  const scope = String(action.payload?.scope || "todo")
+    .trim()
+    .toLowerCase();
+
   try {
-    const annotations = yield call(fetchSubmittedAnnotations);
-    yield put(fetchReviewerTasksSuccess(annotations));
+    const reviewTasks = yield call(fetchReviewTasksByScope, scope);
+    yield put(fetchReviewerTasksSuccess(reviewTasks));
   } catch (error) {
     yield put(
       fetchReviewerTasksFailure(
         error.response?.data?.message ||
           error.message ||
-          "Failed to load submitted annotations",
+          "Failed to load review tasks",
       ),
     );
   }
