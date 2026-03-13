@@ -1,6 +1,7 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.controller;
 
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.ApiResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.AnnotationResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.task.ReviewTaskResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTaskStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.User;
@@ -63,6 +64,17 @@ public class ReviewTaskController {
                 "Lấy danh sách task đã hoàn thành thành công", tasks));
     }
 
+    @GetMapping("/my-tasks/waiting-review")
+    @Operation(summary = "Lấy task chờ review", description = "Lấy các review task có annotator task ở trạng thái SUBMITTED")
+    public ResponseEntity<ApiResponse<List<ReviewTaskResponse>>> getMyWaitingReviewTasks(
+            @AuthenticationPrincipal User currentUser) {
+
+        List<ReviewTaskResponse> tasks = reviewTaskService.getMySubmittedAnnotatorTasks(currentUser.getId());
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Lấy danh sách task chờ review thành công", tasks));
+    }
+
     @GetMapping("/my-tasks/overdue")
     @Operation(summary = "Lấy task quá hạn", description = "Lấy các review task đã quá deadline nhưng chưa hoàn thành")
     public ResponseEntity<ApiResponse<List<ReviewTaskResponse>>> getMyOverdueTasks(
@@ -98,6 +110,18 @@ public class ReviewTaskController {
         return ResponseEntity.ok(ApiResponse.success(
                 "Lấy thông tin task thành công", task));
     }
+
+        @GetMapping("/{taskId}/annotations")
+        @Operation(summary = "Lấy annotations theo review task", description = "Lấy danh sách annotation trong annotator task thuộc review task để reviewer thực hiện review")
+        public ResponseEntity<ApiResponse<List<AnnotationResponse>>> getAnnotationsByReviewTaskId(
+                        @PathVariable Long taskId,
+                        @AuthenticationPrincipal User currentUser) {
+
+                List<AnnotationResponse> annotations = reviewTaskService.getAnnotationsForReviewTask(taskId, currentUser.getId());
+
+                return ResponseEntity.ok(ApiResponse.success(
+                                "Lấy danh sách annotation theo review task thành công", annotations));
+        }
 
     @PutMapping("/{taskId}/start")
     @Operation(summary = "Bắt đầu làm review task", description = "Chuyển review task từ ASSIGNED sang IN_PROGRESS")
