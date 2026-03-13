@@ -5,9 +5,7 @@ const DEFAULT_STATUS_OPTIONS = [
   { value: "assigned", label: "Assigned" },
   { value: "in_progress", label: "In Progress" },
   { value: "submitted", label: "Submitted" },
-  { value: "rejected", label: "Rejected" },
-  { value: "approved", label: "Approved" },
-  { value: "expired", label: "Expired" },
+  { value: "overdue", label: "Overdue" },
 ];
 
 const TasksFilter = ({

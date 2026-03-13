@@ -113,7 +113,7 @@ function App() {
           >
             <Route path="/reviewer/queue" element={<ReviewerQueuePage />} />
             <Route
-              path="/reviewer/review/:taskId"
+              path="/reviewer/review/task/:reviewTaskId"
               element={<ReviewDetailPage />}
             />
             <Route

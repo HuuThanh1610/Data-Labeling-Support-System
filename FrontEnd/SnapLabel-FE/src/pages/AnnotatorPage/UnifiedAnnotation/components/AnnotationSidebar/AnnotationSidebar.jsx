@@ -1,12 +1,9 @@
-﻿import React from "react";
+import React from "react";
 import BoundingBoxPanel from "./components/BoundingBoxPanel";
+import PolygonPanel from "./components/PolygonPanel";
 
 /**
- * Sidebar phải: chọn kiểu gán nhãn + panel classification/bbox tương ứng.
- * Props:
- *   annotationType, isTypeLocked, labelSchema,
- *   selectedLabels, currentItem, boundingBoxes,
- *   onTypeChange(type), onLabelSelect(schemaId, labelId), onDeleteBox(boxId)
+ * Sidebar phải: chọn kiểu gán nhãn + panel theo annotation type.
  */
 const TYPE_LABELS = {
   classification: {
@@ -16,6 +13,10 @@ const TYPE_LABELS = {
   bounding_box: {
     label: "Bounding box",
     desc: "Draw boxes around objects in the image",
+  },
+  polygon: {
+    label: "Polygon",
+    desc: "Draw polygon regions around objects in the image",
   },
 };
 
@@ -27,12 +28,21 @@ function AnnotationSidebar({
   selectedLabels,
   currentItem,
   boundingBoxes,
+  polygons,
   selectedBoxId,
+  selectedPolygonId,
   onTypeChange,
   onLabelSelect,
   onBoxSelect,
+  onPolygonSelect,
   onDeleteBox,
+  onDeletePolygon,
   onBoxesChange,
+  onPolygonsChange,
+  onBoxLabelAssign,
+  onPolygonLabelAssign,
+  activeBoxLabelId,
+  activePolygonLabelId,
   readOnly,
 }) {
   const classificationSchemas = labelSchema.filter(
@@ -44,9 +54,34 @@ function AnnotationSidebar({
   const currentTypeLabel = TYPE_LABELS[resolvedType]?.label || "Not selected";
   const currentTypeDesc = TYPE_LABELS[resolvedType]?.desc || "";
 
+  const selectedBox =
+    selectedBoxId === null
+      ? null
+      : (boundingBoxes || []).find(
+          (box) =>
+            String(box.id) === String(selectedBoxId) &&
+            String(box.itemId) === String(currentItem?.id),
+        ) || null;
+  const selectedBoxLabelId = selectedBox?.labelId ?? null;
+  const highlightedBoxLabelId = selectedBoxLabelId ?? activeBoxLabelId ?? null;
+
+  const selectedPolygon =
+    selectedPolygonId === null
+      ? null
+      : (polygons || []).find(
+          (polygon) =>
+            String(polygon.id) === String(selectedPolygonId) &&
+            String(polygon.itemId) === String(currentItem?.id),
+        ) || null;
+  const selectedPolygonLabelId = selectedPolygon?.labelId ?? null;
+  const highlightedPolygonLabelId =
+    selectedPolygonLabelId ?? activePolygonLabelId ?? null;
+
   return (
-    <div className="w-80 bg-white border-l border-gray-200 flex flex-col">
-      {/* Type picker - ẩn nếu schema đã xác định type */}
+    <div
+      className="w-80 bg-white border-l border-gray-200 flex flex-col"
+      data-annotation-sidebar="true"
+    >
       {schemaAnnotationType ? (
         <div className="border-b border-gray-200 p-4">
           <h3 className="text-sm font-medium text-gray-700">
@@ -76,6 +111,11 @@ function AnnotationSidebar({
                 label: "Object detection",
                 desc: "Draw boxes around objects in the image",
               },
+              {
+                value: "polygon",
+                label: "Polygon",
+                desc: "Draw polygon regions around objects",
+              },
             ].map(({ value, label, desc }) => (
               <label
                 key={value}
@@ -88,7 +128,7 @@ function AnnotationSidebar({
                   name="annotationType"
                   value={value}
                   checked={annotationType === value}
-                  onChange={(e) => onTypeChange(e.target.value)}
+                  onChange={(event) => onTypeChange(event.target.value)}
                   disabled={isTypeLocked && annotationType !== value}
                   className="mr-3"
                 />
@@ -107,7 +147,6 @@ function AnnotationSidebar({
         </div>
       )}
 
-      {/* Classification label panel */}
       {annotationType === "classification" && (
         <div className="flex-1 p-4 overflow-auto">
           <h3 className="text-lg font-medium text-gray-900 mb-4">
@@ -156,7 +195,6 @@ function AnnotationSidebar({
         </div>
       )}
 
-      {/* Bounding box side panel */}
       {annotationType === "bounding_box" && (
         <div className="flex-1 p-4 overflow-auto">
           <h3 className="text-lg font-medium text-gray-900 mb-4">
@@ -181,14 +219,31 @@ function AnnotationSidebar({
                     {schema.name}
                   </h5>
                   <div className="flex flex-wrap gap-1">
-                    {schema.labels.map((label) => (
-                      <span
-                        key={label.id}
-                        className="px-2 py-1 text-xs rounded-full border border-gray-200 text-gray-700 bg-gray-50"
-                      >
-                        {label.name}
-                      </span>
-                    ))}
+                    {schema.labels.map((label) => {
+                      const isSelectedForBox =
+                        highlightedBoxLabelId !== null &&
+                        String(highlightedBoxLabelId) === String(label.id);
+                      return (
+                        <button
+                          key={label.id}
+                          type="button"
+                          onClick={() =>
+                            !readOnly &&
+                            onBoxLabelAssign?.(selectedBox?.id ?? null, label.id)
+                          }
+                          disabled={readOnly}
+                          className={`px-2 py-1 text-xs rounded-full border transition-colors ${
+                            isSelectedForBox
+                              ? "border-blue-500 bg-blue-50 text-blue-700"
+                              : readOnly
+                                ? "border-gray-200 text-gray-400 bg-gray-50 cursor-not-allowed"
+                                : "border-gray-200 text-gray-700 bg-gray-50 hover:border-blue-300 hover:bg-blue-50"
+                          }`}
+                        >
+                          {label.name}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               ))}
@@ -197,7 +252,66 @@ function AnnotationSidebar({
         </div>
       )}
 
-      {/* Chưa chọn kiểu */}
+      {annotationType === "polygon" && (
+        <div className="flex-1 p-4 overflow-auto">
+          <h3 className="text-lg font-medium text-gray-900 mb-4">
+            Annotation details
+          </h3>
+          <PolygonPanel
+            currentItem={currentItem}
+            polygons={polygons}
+            selectedPolygonId={selectedPolygonId}
+            onSelectPolygon={onPolygonSelect}
+            onDeletePolygon={onDeletePolygon}
+            onPolygonsChange={onPolygonsChange}
+            labelSchema={labelSchema}
+            readOnly={readOnly}
+          />
+          <div className="mt-6">
+            <h4 className="font-medium text-gray-700 mb-2">Available labels</h4>
+            <div className="space-y-2">
+              {labelSchema.map((schema) => (
+                <div key={schema.id}>
+                  <h5 className="text-sm font-medium text-gray-600 mb-1">
+                    {schema.name}
+                  </h5>
+                  <div className="flex flex-wrap gap-1">
+                    {schema.labels.map((label) => {
+                      const isSelectedForPolygon =
+                        highlightedPolygonLabelId !== null &&
+                        String(highlightedPolygonLabelId) === String(label.id);
+                      return (
+                        <button
+                          key={label.id}
+                          type="button"
+                          onClick={() =>
+                            !readOnly &&
+                            onPolygonLabelAssign?.(
+                              selectedPolygon?.id ?? null,
+                              label.id,
+                            )
+                          }
+                          disabled={readOnly}
+                          className={`px-2 py-1 text-xs rounded-full border transition-colors ${
+                            isSelectedForPolygon
+                              ? "border-blue-500 bg-blue-50 text-blue-700"
+                              : readOnly
+                                ? "border-gray-200 text-gray-400 bg-gray-50 cursor-not-allowed"
+                                : "border-gray-200 text-gray-700 bg-gray-50 hover:border-blue-300 hover:bg-blue-50"
+                          }`}
+                        >
+                          {label.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {!annotationType && (
         <div className="flex-1 p-4 flex items-center justify-center">
           <p className="text-sm text-gray-400">

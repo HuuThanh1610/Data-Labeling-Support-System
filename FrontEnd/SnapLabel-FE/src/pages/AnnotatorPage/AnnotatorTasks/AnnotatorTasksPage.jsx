@@ -11,7 +11,6 @@ const MY_TASK_STATUS_OPTIONS = [
   { value: "assigned", label: "Assigned" },
   { value: "in_progress", label: "In Progress" },
   { value: "submitted", label: "Submitted" },
-  { value: "rejected", label: "Rejected" },
 ];
 
 const normalizeApiStatus = (apiStatus) =>
@@ -25,38 +24,9 @@ const mapStatus = (apiStatus) => {
       return "in_progress";
     case "SUBMITTED":
       return "submitted";
-    case "APPROVED":
-      return "approved";
-    case "REJECTED":
-      return "rejected";
     default:
       return "assigned";
   }
-};
-
-const toDateOnly = (value) => {
-  if (!value) return null;
-
-  const raw = String(value).split("T")[0];
-  const [year, month, day] = raw.split("-").map(Number);
-
-  if (year && month && day) {
-    return new Date(year, month - 1, day);
-  }
-
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
-};
-
-const isTaskExpired = (dueDateTime) => {
-  const dueDate = toDateOnly(dueDateTime);
-  if (!dueDate) return false;
-
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-
-  return today.getTime() > dueDate.getTime();
 };
 
 const mapTask = (task) => ({
@@ -75,9 +45,10 @@ const mapTask = (task) => ({
   labelSchemas: task.labelSchemaId
     ? [{ id: task.labelSchemaId, name: task.labelSchemaName }]
     : [],
-  completedItems: task.annotatedItems ?? 0,
-  itemsCount: task.totalDataItems ?? 0,
+  completedItems: task.completedItems ?? 0,
+  itemsCount: task.totalItems ?? 0,
   progress: task.progress ?? 0,
+  isOverdue: Boolean(task.isOverdue),
 });
 
 const TasksPage = () => {
@@ -95,7 +66,7 @@ const TasksPage = () => {
 
   useEffect(() => {
     if (user?.id) {
-      dispatch(fetchTasksRequest({ annotatorId: user.id }));
+      dispatch(fetchTasksRequest({ scope: "active" }));
     }
   }, [dispatch, user?.id]);
 
@@ -109,11 +80,7 @@ const TasksPage = () => {
 
   const tasks = (annotatorTasks || [])
     .map(mapTask)
-    .filter(
-      (task) =>
-        normalizeApiStatus(task.rawStatus) !== "APPROVED" &&
-        !isTaskExpired(task.dueDateTime),
-    );
+    .filter((task) => !task.isOverdue);
 
   const filteredTasks = tasks.filter((task) => {
     if (filters.status !== "all" && task.status !== filters.status) return false;
@@ -129,8 +96,7 @@ const TasksPage = () => {
     const normalizedStatus = normalizeApiStatus(task.rawStatus);
     const canOpen =
       normalizedStatus === "ASSIGNED" ||
-      normalizedStatus === "IN_PROGRESS" ||
-      normalizedStatus === "REJECTED";
+      normalizedStatus === "IN_PROGRESS";
 
     if (!canOpen) {
       if (normalizedStatus === "SUBMITTED") {
@@ -147,8 +113,7 @@ const TasksPage = () => {
         datasetId: task.datasetId,
         taskStatus: task.rawStatus,
         backTarget: "tasks",
-        shouldMarkInProgress:
-          normalizedStatus === "ASSIGNED" || normalizedStatus === "REJECTED",
+        shouldMarkInProgress: normalizedStatus === "ASSIGNED",
       },
     });
     setStartingTaskId(null);

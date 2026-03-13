@@ -1,20 +1,43 @@
 import { apiClient } from "../../constant/common";
 
-export const fetchTasksByAnnotatorId = async (annotatorId) => {
-  const response = await apiClient().get(`/api/tasks/annotator/${annotatorId}`);
+const ANNOTATOR_TASKS_BASE = "/api/annotator-tasks";
+
+const TASK_SCOPE_ENDPOINTS = {
+  all: "/my-tasks",
+  todo: "/my-tasks/todo",
+  completed: "/my-tasks/completed",
+  overdue: "/my-tasks/overdue",
+};
+
+const resolveTaskScopeEndpoint = (scope = "all") => {
+  const normalizedScope = String(scope || "all").trim().toLowerCase();
+  return TASK_SCOPE_ENDPOINTS[normalizedScope] || TASK_SCOPE_ENDPOINTS.all;
+};
+
+export const fetchMyTasks = async (scope = "all") => {
+  const endpoint = resolveTaskScopeEndpoint(scope);
+  const response = await apiClient().get(`${ANNOTATOR_TASKS_BASE}${endpoint}`);
   return response.data?.data || [];
 };
 
 export const fetchTaskById = async (taskId) => {
-  const response = await apiClient().get(`/api/tasks/${taskId}`);
+  const response = await apiClient().get(`${ANNOTATOR_TASKS_BASE}/${taskId}`);
   return response.data?.data || null;
 };
 
-export const updateTaskStatus = async (taskId, status, dueDate = null) => {
-  const response = await apiClient().put(`/api/tasks/${taskId}`, {
-    status,
-    dueDate,
-  });
+export const startAnnotatorTask = async (taskId) => {
+  const response = await apiClient().put(
+    `${ANNOTATOR_TASKS_BASE}/${taskId}/start`,
+    {},
+  );
+  return response.data?.data || null;
+};
+
+export const submitAnnotatorTask = async (taskId) => {
+  const response = await apiClient().put(
+    `${ANNOTATOR_TASKS_BASE}/${taskId}/submit`,
+    {},
+  );
   return response.data?.data || null;
 };
 
@@ -23,12 +46,24 @@ export const saveAnnotationToProject = async (
   dataItemId,
   resultData,
   timeSpentSeconds = 0,
+  annotatorTaskId,
 ) => {
-  const response = await apiClient().post(`/api/annotations/projects/${projectId}`, {
+  const payload = {
     dataItemId,
-    resultData,
-    timeSpentSeconds,
-  });
+    resultData: resultData ?? {},
+    timeSpentSeconds:
+      Number.isFinite(Number(timeSpentSeconds)) && Number(timeSpentSeconds) >= 0
+        ? Number(timeSpentSeconds)
+        : 0,
+    annotatorTaskId:
+      Number.isFinite(Number(annotatorTaskId)) && Number(annotatorTaskId) > 0
+        ? Number(annotatorTaskId)
+        : annotatorTaskId,
+  };
+  const response = await apiClient().post(
+    `/api/annotations/projects/${projectId}`,
+    payload,
+  );
   return response.data?.data || null;
 };
 

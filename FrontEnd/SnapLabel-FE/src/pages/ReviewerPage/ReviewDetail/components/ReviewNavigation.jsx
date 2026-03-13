@@ -10,6 +10,7 @@ function ReviewNavigation({
   onNavigate,
   onSubmit,
   readOnly = false,
+  submitting = false,
 }) {
   const remaining =
     items.length -
@@ -59,9 +60,9 @@ function ReviewNavigation({
 
       <button
         onClick={onSubmit}
-        disabled={readOnly || !allReviewed}
+        disabled={readOnly || !allReviewed || submitting}
         className={`w-full py-3 rounded-xl text-sm font-bold transition-all ${
-          readOnly
+          readOnly || submitting
             ? "bg-slate-100 text-slate-400 cursor-not-allowed"
             : allReviewed
             ? "bg-violet-600 hover:bg-violet-700 text-white shadow-md"
@@ -70,6 +71,8 @@ function ReviewNavigation({
       >
         {readOnly
           ? "View-only mode"
+          : submitting
+          ? "Submitting review..."
           : allReviewed
           ? `Submit results (${approvedCount} approved / ${rejectedCount} rejected)`
           : `Remaining ${remaining} images not reviewed`}

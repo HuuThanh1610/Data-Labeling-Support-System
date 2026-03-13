@@ -2,13 +2,12 @@
 
 /**
  * Thanh hành động phía below: chỉ số ảnh, nút Clear selection, nút Submit.
- * Props: currentIndex, totalCount, annotationType, isAllDone, onClear, onSubmit
+ * Props: currentIndex, totalCount, annotationType, onClear, onSubmit
  */
 function AnnotationActionBar({
   currentIndex,
   totalCount,
   annotationType,
-  isAllDone,
   onClear,
   onSubmit,
   readOnly,
@@ -32,24 +31,15 @@ function AnnotationActionBar({
             )}
             <button
               onClick={onSubmit}
-              disabled={!isAllDone || submitting}
+              disabled={submitting}
               className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed"
-              title={
-                !isAllDone
-                  ? `Complete all ${totalCount} images before submitting`
-                  : "Submit all"
-              }
+              title="Submit all"
             >
               {submitting ? "Submitting..." : "Submit"}
             </button>
           </div>
         )}
       </div>
-      {!readOnly && !isAllDone && (
-        <p className="text-xs text-gray-400 text-right mt-1">
-          You need to complete all {totalCount} images before submitting
-        </p>
-      )}
     </div>
   );
 }

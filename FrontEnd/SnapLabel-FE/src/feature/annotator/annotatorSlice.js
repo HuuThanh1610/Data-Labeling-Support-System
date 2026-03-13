@@ -7,7 +7,7 @@ const initialState = {
   labelSchema: [],
   selectedLabels: [],
   annotations: [],
-  annotationType: "", // '' | 'classification' | 'bounding_box'
+  annotationType: "", // '' | 'classification' | 'bounding_box' | 'polygon'
   tasks: [],
   tasksLoading: false,
   tasksError: null,
@@ -107,14 +107,14 @@ const annotatorSlice = createSlice({
       state.tasksLoading = false;
       state.tasksError = action.payload;
     },
-    updateTaskStatusRequest: (state, action) => {
+    startTaskRequest: (state, action) => {
       const { taskId } = action.payload || {};
       if (!taskId) return;
       state.taskStatusUpdatingById[taskId] = true;
       state.taskStatusErrorById[taskId] = null;
     },
-    updateTaskStatusSuccess: (state, action) => {
-      const { taskId, status, dueDate, task } = action.payload || {};
+    startTaskSuccess: (state, action) => {
+      const { taskId, task } = action.payload || {};
       if (!taskId) return;
       state.taskStatusUpdatingById[taskId] = false;
       state.taskStatusErrorById[taskId] = null;
@@ -122,18 +122,38 @@ const annotatorSlice = createSlice({
       state.tasks = (state.tasks || []).map((item) => {
         if (String(item.id) !== String(taskId)) return item;
         if (task) return { ...item, ...task };
-
-        const next = { ...item };
-        if (status) next.status = status;
-        if (dueDate !== undefined) next.dueDate = dueDate;
-        return next;
+        return { ...item, status: "IN_PROGRESS" };
       });
     },
-    updateTaskStatusFailure: (state, action) => {
+    startTaskFailure: (state, action) => {
       const { taskId, error } = action.payload || {};
       if (!taskId) return;
       state.taskStatusUpdatingById[taskId] = false;
-      state.taskStatusErrorById[taskId] = error || "Failed to update task status";
+      state.taskStatusErrorById[taskId] = error || "Failed to start task";
+    },
+    submitTaskRequest: (state, action) => {
+      const { taskId } = action.payload || {};
+      if (!taskId) return;
+      state.taskStatusUpdatingById[taskId] = true;
+      state.taskStatusErrorById[taskId] = null;
+    },
+    submitTaskSuccess: (state, action) => {
+      const { taskId, task } = action.payload || {};
+      if (!taskId) return;
+      state.taskStatusUpdatingById[taskId] = false;
+      state.taskStatusErrorById[taskId] = null;
+
+      state.tasks = (state.tasks || []).map((item) => {
+        if (String(item.id) !== String(taskId)) return item;
+        if (task) return { ...item, ...task };
+        return { ...item, status: "SUBMITTED" };
+      });
+    },
+    submitTaskFailure: (state, action) => {
+      const { taskId, error } = action.payload || {};
+      if (!taskId) return;
+      state.taskStatusUpdatingById[taskId] = false;
+      state.taskStatusErrorById[taskId] = error || "Failed to submit task";
     },
     fetchTaskDetailRequest: (state, action) => {
       const { taskId } = action.payload || {};
@@ -216,9 +236,12 @@ export const {
   fetchTasksRequest,
   fetchTasksSuccess,
   fetchTasksFailure,
-  updateTaskStatusRequest,
-  updateTaskStatusSuccess,
-  updateTaskStatusFailure,
+  startTaskRequest,
+  startTaskSuccess,
+  startTaskFailure,
+  submitTaskRequest,
+  submitTaskSuccess,
+  submitTaskFailure,
   fetchTaskDetailRequest,
   fetchTaskDetailSuccess,
   fetchTaskDetailFailure,

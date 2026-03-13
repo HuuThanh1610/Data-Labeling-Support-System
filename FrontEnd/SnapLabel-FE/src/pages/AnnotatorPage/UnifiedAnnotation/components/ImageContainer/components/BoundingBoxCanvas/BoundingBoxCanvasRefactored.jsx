@@ -1,8 +1,11 @@
-import React, { useRef, useEffect, useCallback } from "react";
+﻿import React, { useRef, useEffect, useCallback } from "react";
 import { useCanvasInitialization } from "../../../../../../../hooks/useCanvasInitialization";
 import { useCanvasDrawing } from "../../../../../../../hooks/useCanvasDrawing";
 import { useBoundingBoxSync } from "../../../../../../../hooks/useBoundingBoxSync";
+import { BOX_COLORS } from "../../../../../../../helper/boundingBoxHelper";
 import DrawingControls from "./components/DrawingControls";
+
+const clampValue = (value, min, max) => Math.min(max, Math.max(min, value));
 
 /**
  * BoundingBoxCanvas - Refactored canvas component
@@ -25,6 +28,8 @@ const BoundingBoxCanvas = ({
   isDrawing = false,
   containerWidth = 800,
   containerHeight = 600,
+  defaultLabelId = null,
+  defaultLabelName = "",
 }) => {
   const canvasRef = useRef(null);
 
@@ -33,7 +38,6 @@ const BoundingBoxCanvas = ({
     fabricCanvas,
     imageRef,
     isReady,
-    handleZoom,
     resetZoom,
     isPanning,
     isSpacePressed,
@@ -43,15 +47,6 @@ const BoundingBoxCanvas = ({
     containerWidth,
     containerHeight,
   );
-
-  // Zoom button handlers
-  const handleZoomIn = useCallback(() => {
-    handleZoom(50);
-  }, [handleZoom]);
-
-  const handleZoomOut = useCallback(() => {
-    handleZoom(-50);
-  }, [handleZoom]);
 
   // Handle bounding box creation
   const handleBoxCreate = useCallback(
@@ -64,45 +59,81 @@ const BoundingBoxCanvas = ({
         scaleX: sX,
         scaleY: sY,
         scale,
+        offsetX = 0,
+        offsetY = 0,
       } = imageRef;
       const scaleX = sX ?? scale;
       const scaleY = sY ?? scale;
 
-      // Convert canvas pixels → native image pixels (COCO format)
       const pixelCoords = {
-        x: left / scaleX,
-        y: top / scaleY,
+        x: (left - offsetX) / scaleX,
+        y: (top - offsetY) / scaleY,
         width: width / scaleX,
         height: height / scaleY,
       };
 
-      // Ensure bounds within image dimensions
+      const boundedX = clampValue(pixelCoords.x, 0, imgWidth - 1);
+      const boundedY = clampValue(pixelCoords.y, 0, imgHeight - 1);
       const boundedCoords = {
-        x: Math.max(0, Math.min(imgWidth - pixelCoords.width, pixelCoords.x)),
-        y: Math.max(0, Math.min(imgHeight - pixelCoords.height, pixelCoords.y)),
-        width: Math.max(
-          1,
-          Math.min(imgWidth - pixelCoords.x, pixelCoords.width),
-        ),
-        height: Math.max(
-          1,
-          Math.min(imgHeight - pixelCoords.y, pixelCoords.height),
-        ),
+        x: boundedX,
+        y: boundedY,
+        width: clampValue(pixelCoords.width, 1, imgWidth - boundedX),
+        height: clampValue(pixelCoords.height, 1, imgHeight - boundedY),
       };
+      const currentItemBoxes = (boundingBoxes || []).filter(
+        (b) => b.itemId === currentItemId,
+      );
+      const fallbackName = `Box ${currentItemBoxes.length + 1}`;
+      const usedColors = new Set(
+        currentItemBoxes
+          .map((b) => String(b.color || "").trim().toLowerCase())
+          .filter(Boolean),
+      );
+
+      let boxColor = BOX_COLORS.find(
+        (color) => !usedColors.has(color.toLowerCase()),
+      );
+
+      if (!boxColor) {
+        for (let i = 0; i < 40; i += 1) {
+          const randomColor = `#${Math.floor(Math.random() * 0xffffff)
+            .toString(16)
+            .padStart(6, "0")
+            .toUpperCase()}`;
+          if (!usedColors.has(randomColor.toLowerCase())) {
+            boxColor = randomColor;
+            break;
+          }
+        }
+      }
+
+      if (!boxColor) {
+        boxColor = BOX_COLORS[0];
+      }
 
       const newBox = {
         id: Date.now() + Math.random(),
         ...boundedCoords,
-        labelId: null,
+        labelId: defaultLabelId ?? null,
         itemId: currentItemId,
-        name: `Box ${(boundingBoxes || []).filter((b) => b.itemId === currentItemId).length + 1}`,
+        color: boxColor,
+        name:
+          defaultLabelName?.trim() || fallbackName,
       };
 
       const updatedBoxes = [...boundingBoxes, newBox];
       onBoxesChange(updatedBoxes);
       onBoxSelect(newBox.id);
     },
-    [imageRef, currentItemId, boundingBoxes, onBoxesChange, onBoxSelect],
+    [
+      imageRef,
+      currentItemId,
+      boundingBoxes,
+      onBoxesChange,
+      onBoxSelect,
+      defaultLabelId,
+      defaultLabelName,
+    ],
   );
 
   const updateBoxFromCanvasObject = useCallback(
@@ -115,6 +146,8 @@ const BoundingBoxCanvas = ({
         scaleX: sX,
         scaleY: sY,
         scale,
+        offsetX = 0,
+        offsetY = 0,
       } = imageRef;
       const scaleX = sX ?? scale ?? 1;
       const scaleY = sY ?? scale ?? 1;
@@ -127,23 +160,19 @@ const BoundingBoxCanvas = ({
         Number(activeObject.height ?? 0) * Number(activeObject.scaleY ?? 1);
 
       const pixelCoords = {
-        x: canvasLeft / scaleX,
-        y: canvasTop / scaleY,
+        x: (canvasLeft - offsetX) / scaleX,
+        y: (canvasTop - offsetY) / scaleY,
         width: canvasWidth / scaleX,
         height: canvasHeight / scaleY,
       };
 
+      const boundedX = clampValue(pixelCoords.x, 0, imgWidth - 1);
+      const boundedY = clampValue(pixelCoords.y, 0, imgHeight - 1);
       const boundedCoords = {
-        x: Math.max(0, Math.min(imgWidth - pixelCoords.width, pixelCoords.x)),
-        y: Math.max(0, Math.min(imgHeight - pixelCoords.height, pixelCoords.y)),
-        width: Math.max(
-          1,
-          Math.min(imgWidth - Math.max(0, pixelCoords.x), pixelCoords.width),
-        ),
-        height: Math.max(
-          1,
-          Math.min(imgHeight - Math.max(0, pixelCoords.y), pixelCoords.height),
-        ),
+        x: boundedX,
+        y: boundedY,
+        width: clampValue(pixelCoords.width, 1, imgWidth - boundedX),
+        height: clampValue(pixelCoords.height, 1, imgHeight - boundedY),
       };
 
       onBoxesChange(
@@ -178,6 +207,51 @@ const BoundingBoxCanvas = ({
     selectedBoxId,
   );
 
+  const getImageBounds = useCallback(() => {
+    if (!imageRef) return null;
+    const scaleX = imageRef.scaleX ?? imageRef.scale ?? 1;
+    const scaleY = imageRef.scaleY ?? imageRef.scale ?? 1;
+    const offsetX = imageRef.offsetX ?? 0;
+    const offsetY = imageRef.offsetY ?? 0;
+    const width = (imageRef.width ?? 0) * scaleX;
+    const height = (imageRef.height ?? 0) * scaleY;
+
+    return {
+      left: offsetX,
+      top: offsetY,
+      right: offsetX + width,
+      bottom: offsetY + height,
+    };
+  }, [imageRef]);
+
+  const isPointerInsideImageBounds = useCallback(
+    (pointer) => {
+      const bounds = getImageBounds();
+      if (!bounds || !pointer) return false;
+
+      return (
+        pointer.x >= bounds.left &&
+        pointer.x <= bounds.right &&
+        pointer.y >= bounds.top &&
+        pointer.y <= bounds.bottom
+      );
+    },
+    [getImageBounds],
+  );
+
+  const clampPointerToImageBounds = useCallback(
+    (pointer) => {
+      const bounds = getImageBounds();
+      if (!bounds || !pointer) return pointer;
+
+      return {
+        x: clampValue(pointer.x, bounds.left, bounds.right),
+        y: clampValue(pointer.y, bounds.top, bounds.bottom),
+      };
+    },
+    [getImageBounds],
+  );
+
   // Setup canvas event listeners
   useEffect(() => {
     if (!fabricCanvas || !isReady) return;
@@ -193,7 +267,8 @@ const BoundingBoxCanvas = ({
       if (options.target?.boundingBoxId) return;
 
       const pointer = fabricCanvas.getPointer(options.e);
-      addDrawingPoint(pointer);
+      if (!isPointerInsideImageBounds(pointer)) return;
+      addDrawingPoint(clampPointerToImageBounds(pointer));
     };
 
     const handleMouseMove = (options) => {
@@ -201,7 +276,7 @@ const BoundingBoxCanvas = ({
       if (isPanning || isSpacePressed) return;
       if (options.target?.boundingBoxId) return;
       const pointer = fabricCanvas.getPointer(options.e);
-      updatePreviewLine(pointer);
+      updatePreviewLine(clampPointerToImageBounds(pointer));
     };
 
     // Keyboard events
@@ -278,6 +353,8 @@ const BoundingBoxCanvas = ({
     onBoxSelect,
     drawingPoints,
     updateBoxFromCanvasObject,
+    isPointerInsideImageBounds,
+    clampPointerToImageBounds,
   ]);
 
   return (
@@ -292,11 +369,7 @@ const BoundingBoxCanvas = ({
         }
       `}</style>
       <div className="relative w-full h-full">
-        <DrawingControls
-          onZoomIn={handleZoomIn}
-          onZoomOut={handleZoomOut}
-          onResetZoom={resetZoom}
-        />
+        <DrawingControls onResetZoom={resetZoom} />
 
         <div
           className="relative w-full h-full canvas-container-no-scroll"
@@ -320,3 +393,5 @@ const BoundingBoxCanvas = ({
 };
 
 export default BoundingBoxCanvas;
+
+

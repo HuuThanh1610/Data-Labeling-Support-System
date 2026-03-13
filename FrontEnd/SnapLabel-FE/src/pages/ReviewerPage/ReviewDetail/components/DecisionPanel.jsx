@@ -15,7 +15,7 @@ function DecisionPanel({
       <h3 className="text-sm font-semibold text-slate-700 mb-3">Decision</h3>
       {readOnly && (
         <p className="text-xs text-slate-500 mb-3">
-          View-only mode for approved/rejected task.
+          View-only mode for approved/rejected annotation.
         </p>
       )}
 
