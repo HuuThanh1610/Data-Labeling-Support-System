@@ -194,4 +194,24 @@ public class ReviewController {
                 return ResponseEntity.ok(
                                 ApiResponse.success("Resubmitted annotations retrieved successfully", annotations));
         }
+
+        @GetMapping("/projects/{projectId}/approved")
+        @Operation(summary = "Get approved reviews", description = "Get all reviews with APPROVED status by current reviewer in a project")
+        public ResponseEntity<ApiResponse<PageResponse<ReviewResponse>>> getApprovedReviews(
+                        @PathVariable Long projectId,
+                        @Parameter(description = "Page number (0-indexed)") @RequestParam(defaultValue = "0") int page,
+                        @Parameter(description = "Page size") @RequestParam(defaultValue = "20") int size,
+                        @Parameter(description = "Sort by field") @RequestParam(defaultValue = "reviewedAt") String sortBy,
+                        @Parameter(description = "Sort direction (ASC/DESC)") @RequestParam(defaultValue = "DESC") String sortDir,
+                        @AuthenticationPrincipal User currentUser) {
+
+                Sort sort = sortDir.equalsIgnoreCase("DESC") ? Sort.by(sortBy).descending()
+                                : Sort.by(sortBy).ascending();
+                Pageable pageable = PageRequest.of(page, size, sort);
+
+                PageResponse<ReviewResponse> reviews = reviewService.getApprovedReviews(
+                                projectId, currentUser.getId(), pageable);
+
+                return ResponseEntity.ok(ApiResponse.success("Approved reviews retrieved successfully", reviews));
+        }
 }

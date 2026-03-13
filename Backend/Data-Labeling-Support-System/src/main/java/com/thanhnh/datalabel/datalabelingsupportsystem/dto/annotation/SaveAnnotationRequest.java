@@ -18,4 +18,8 @@ public class SaveAnnotationRequest {
     private Map<String, Object> resultData;
 
     private Integer timeSpentSeconds;
+    
+    // Task ID is required to link annotation to a specific annotator task
+    @NotNull(message = "Annotator task ID is required")
+    private Long annotatorTaskId;
 }

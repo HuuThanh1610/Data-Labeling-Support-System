@@ -74,4 +74,8 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
         @Query("SELECT COUNT(r) FROM Review r JOIN r.annotation a WHERE r.reviewer.id = :reviewerId AND r.status = :status AND a.dataItem.dataset.id = :datasetId")
         long countByReviewerIdAndStatusAndAnnotationDatasetId(@Param("reviewerId") Long reviewerId,
                         @Param("status") ReviewStatus status, @Param("datasetId") Long datasetId);
+
+        // Tìm reviews theo reviewer, project và status (cần cho getApprovedReviews)
+        List<Review> findByReviewerIdAndAnnotation_AnnotatorTask_ProjectIdAndStatus(
+                        Long reviewerId, Long projectId, ReviewStatus status);
 }

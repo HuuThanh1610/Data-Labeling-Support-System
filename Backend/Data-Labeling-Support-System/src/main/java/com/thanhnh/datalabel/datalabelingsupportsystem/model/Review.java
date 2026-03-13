@@ -20,6 +20,10 @@ public class Review {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "review_task_id", nullable = false)
+    private ReviewTask reviewTask;
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "annotation_id", nullable = false)
     private Annotation annotation;
 
