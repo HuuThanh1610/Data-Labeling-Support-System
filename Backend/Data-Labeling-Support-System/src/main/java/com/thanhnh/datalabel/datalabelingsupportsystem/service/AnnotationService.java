@@ -4,6 +4,7 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.dto.PageResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.*;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.CreateLabelRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.LabelResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.UpdateLabelRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.*;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -217,21 +218,8 @@ public class AnnotationService {
     public LabelResponse createLabelWhileAnnotating(Long projectId, Long taskId, CreateLabelRequest request, Long userId) {
         verifyProjectMember(projectId, userId, ProjectRole.ANNOTATOR);
 
-        AnnotatorTask annotatorTask = annotatorTaskRepository.findById(taskId)
-                .orElseThrow(() -> new IllegalArgumentException("Annotator task not found: " + taskId));
-
-        if (!annotatorTask.getAnnotator().getId().equals(userId)) {
-            throw new IllegalArgumentException("This task does not belong to you");
-        }
-
-        if (!annotatorTask.getProject().getId().equals(projectId)) {
-            throw new IllegalArgumentException("This task does not belong to the project");
-        }
-
-        LabelSchema taskSchema = annotatorTask.getLabelSchema();
-        if (taskSchema == null) {
-            throw new IllegalArgumentException("Task does not have a label schema");
-        }
+        AnnotatorTask annotatorTask = validateAnnotatorTaskAccess(projectId, taskId, userId);
+        LabelSchema taskSchema = getTaskSchema(annotatorTask);
 
         String normalizedName = request.getLabelName() == null ? "" : request.getLabelName().trim();
         if (!StringUtils.hasText(normalizedName)) {
@@ -249,9 +237,62 @@ public class AnnotationService {
         Label label = new Label();
         label.setLabelSchema(taskSchema);
         label.setLabelName(normalizedName);
+        label.setCreatedBy(annotatorTask.getAnnotator());
 
         Label savedLabel = labelRepository.save(label);
         return mapToLabelResponse(savedLabel);
+    }
+
+    @Transactional
+    public LabelResponse updateLabelWhileAnnotating(Long projectId, Long taskId, Long labelId,
+            UpdateLabelRequest request, Long userId) {
+        verifyProjectMember(projectId, userId, ProjectRole.ANNOTATOR);
+
+        AnnotatorTask annotatorTask = validateAnnotatorTaskAccess(projectId, taskId, userId);
+        LabelSchema taskSchema = getTaskSchema(annotatorTask);
+
+        Label label = labelRepository.findById(labelId)
+                .orElseThrow(() -> new IllegalArgumentException("Label not found: " + labelId));
+
+        if (!label.getLabelSchema().getId().equals(taskSchema.getId())) {
+            throw new IllegalArgumentException("Label does not belong to this task schema");
+        }
+
+        verifyLabelOwnership(label, userId);
+
+        String normalizedName = request.getLabelName() == null ? "" : request.getLabelName().trim();
+        if (!StringUtils.hasText(normalizedName)) {
+            throw new IllegalArgumentException("Label name is required");
+        }
+
+        Label existingLabel = labelRepository
+                .findByLabelSchemaIdAndLabelNameIgnoreCase(taskSchema.getId(), normalizedName)
+                .orElse(null);
+        if (existingLabel != null && !existingLabel.getId().equals(label.getId())) {
+            throw new IllegalArgumentException("Label name already exists in this schema");
+        }
+
+        label.setLabelName(normalizedName);
+        Label updatedLabel = labelRepository.save(label);
+        return mapToLabelResponse(updatedLabel);
+    }
+
+    @Transactional
+    public void deleteLabelWhileAnnotating(Long projectId, Long taskId, Long labelId, Long userId) {
+        verifyProjectMember(projectId, userId, ProjectRole.ANNOTATOR);
+
+        AnnotatorTask annotatorTask = validateAnnotatorTaskAccess(projectId, taskId, userId);
+        LabelSchema taskSchema = getTaskSchema(annotatorTask);
+
+        Label label = labelRepository.findById(labelId)
+                .orElseThrow(() -> new IllegalArgumentException("Label not found: " + labelId));
+
+        if (!label.getLabelSchema().getId().equals(taskSchema.getId())) {
+            throw new IllegalArgumentException("Label does not belong to this task schema");
+        }
+
+        verifyLabelOwnership(label, userId);
+        labelRepository.delete(label);
     }
 
     /**
@@ -442,7 +483,37 @@ public class AnnotationService {
             Label label = new Label();
             label.setLabelSchema(taskSchema);
             label.setLabelName(normalizedName);
+            label.setCreatedBy(task.getAnnotator());
             labelRepository.save(label);
+        }
+    }
+
+    private AnnotatorTask validateAnnotatorTaskAccess(Long projectId, Long taskId, Long userId) {
+        AnnotatorTask annotatorTask = annotatorTaskRepository.findById(taskId)
+                .orElseThrow(() -> new IllegalArgumentException("Annotator task not found: " + taskId));
+
+        if (!annotatorTask.getAnnotator().getId().equals(userId)) {
+            throw new IllegalArgumentException("This task does not belong to you");
+        }
+
+        if (!annotatorTask.getProject().getId().equals(projectId)) {
+            throw new IllegalArgumentException("This task does not belong to the project");
+        }
+
+        return annotatorTask;
+    }
+
+    private LabelSchema getTaskSchema(AnnotatorTask annotatorTask) {
+        LabelSchema taskSchema = annotatorTask.getLabelSchema();
+        if (taskSchema == null) {
+            throw new IllegalArgumentException("Task does not have a label schema");
+        }
+        return taskSchema;
+    }
+
+    private void verifyLabelOwnership(Label label, Long userId) {
+        if (label.getCreatedBy() == null || !label.getCreatedBy().getId().equals(userId)) {
+            throw new IllegalArgumentException("You can only modify labels created by yourself");
         }
     }
 
@@ -479,7 +550,8 @@ public class AnnotationService {
         return new LabelResponse(
                 label.getId(),
                 label.getLabelSchema().getId(),
-                label.getLabelName());
+                label.getLabelName(),
+                label.getCreatedBy() != null ? label.getCreatedBy().getId() : null);
     }
 
     /**

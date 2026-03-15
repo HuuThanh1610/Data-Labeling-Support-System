@@ -272,6 +272,7 @@ public class DataInitializer {
         Label label = new Label();
         label.setLabelSchema(schema);
         label.setLabelName(name);
+                label.setCreatedBy(schema.getProject().getManager());
         labelRepository.save(label);
         log.info("Created label: {}", name);
     }

@@ -439,6 +439,7 @@ public class ProjectService {
                     Label newLabel = new Label();
                     newLabel.setLabelSchema(schema);
                     newLabel.setLabelName(labelRequest.getLabelName());
+                    newLabel.setCreatedBy(resolveCurrentUser().orElse(project.getManager()));
                     labelRepository.save(newLabel);
                 }
             }
@@ -554,7 +555,18 @@ public class ProjectService {
         return new LabelResponse(
                 label.getId(),
                 label.getLabelSchema().getId(),
-                label.getLabelName());
+                label.getLabelName(),
+                label.getCreatedBy() != null ? label.getCreatedBy().getId() : null);
+    }
+
+    private Optional<User> resolveCurrentUser() {
+        Object principal = SecurityContextHolder.getContext().getAuthentication() != null
+                ? SecurityContextHolder.getContext().getAuthentication().getPrincipal()
+                : null;
+        if (principal instanceof User user) {
+            return Optional.of(user);
+        }
+        return Optional.empty();
     }
 
     private GuidelineResponse mapToGuidelineResponse(LabelingGuideline guideline) {

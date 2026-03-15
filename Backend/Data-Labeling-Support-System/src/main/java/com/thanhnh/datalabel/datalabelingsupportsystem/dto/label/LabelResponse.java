@@ -11,4 +11,5 @@ public class LabelResponse {
     private Long id;
     private Long schemaId;
     private String labelName;
+    private Long createdById;
 }
