@@ -10,6 +10,12 @@ import {
   updateProjectRequest,
 } from "../../../feature/project/projectSlice";
 import { normalizeInputDateTime } from "../../../util/format";
+import {
+  getCurrentProjectDateTimeValue,
+  getMinProjectEndDateTimeValue,
+  hasMinimumProjectDuration,
+  isProjectDateTimeBeforeCurrent,
+} from "../../../util/projectDateValidation";
 import DatasetDetails from "./components/DatasetDetails";
 import Step3Dataset from "../ManagerProjects/components/ProjectWizardModal/components/Step3Dataset";
 import Step4Guideline from "../ManagerProjects/components/ProjectWizardModal/components/Step4Guideline";
@@ -89,10 +95,6 @@ function ManagerProjectsDetailPage() {
     loadProjectData();
   }, [loadProjectData]);
 
-  useEffect(() => {
-    setShowEditStepErrors(false);
-  }, [editStep]);
-
   const formatDate = (d) => (d ? new Date(d).toLocaleString() : "-");
   const toInputDateTime = (d) => {
     if (!d) return "";
@@ -136,6 +138,100 @@ function ManagerProjectsDetailPage() {
     [currentSnapshot, initialSnapshot, openEditModal],
   );
 
+  const [currentEditDateTime, setCurrentEditDateTime] = useState(() =>
+    getCurrentProjectDateTimeValue(),
+  );
+  const minEditEndDateTime = editForm.startDate
+    ? getMinProjectEndDateTimeValue(editForm.startDate, currentEditDateTime)
+    : "";
+
+  const setEditStepAndHideErrors = useCallback((nextStep) => {
+    setShowEditStepErrors(false);
+    setEditStep(nextStep);
+  }, []);
+
+  const refreshEditDateConstraints = useCallback(
+    (event) => {
+      const nextCurrentDateTime = getCurrentProjectDateTimeValue();
+      setCurrentEditDateTime(nextCurrentDateTime);
+
+      if (!event?.currentTarget) return;
+
+      if (event.currentTarget.name === "startDate") {
+        event.currentTarget.min = nextCurrentDateTime;
+        return;
+      }
+
+      if (event.currentTarget.name === "endDateTime") {
+        event.currentTarget.min = editForm.startDate
+          ? getMinProjectEndDateTimeValue(
+              editForm.startDate,
+              nextCurrentDateTime,
+            )
+          : "";
+      }
+    },
+    [editForm.startDate],
+  );
+
+  const handleEditStartDateChange = useCallback((e) => {
+    const newStartDate = e.target.value;
+    setEditForm((previousForm) => {
+      if (!newStartDate) {
+        return {
+          ...previousForm,
+          startDate: "",
+          endDateTime: "",
+        };
+      }
+
+      if (isProjectDateTimeBeforeCurrent(newStartDate)) {
+        return previousForm;
+      }
+
+      if (
+        previousForm.endDateTime &&
+        !hasMinimumProjectDuration(newStartDate, previousForm.endDateTime)
+      ) {
+        return {
+          ...previousForm,
+          startDate: newStartDate,
+          endDateTime: "",
+        };
+      }
+
+      return {
+        ...previousForm,
+        startDate: newStartDate,
+      };
+    });
+  }, []);
+
+  const handleEditEndDateChange = useCallback(
+    (e) => {
+      const newEndDate = e.target.value;
+
+      if (!newEndDate) {
+        setEditForm((previousForm) => ({
+          ...previousForm,
+          endDateTime: "",
+        }));
+        return;
+      }
+
+      if (!editForm.startDate) return;
+      if (isProjectDateTimeBeforeCurrent(newEndDate)) return;
+
+      if (hasMinimumProjectDuration(editForm.startDate, newEndDate)) {
+        setEditForm((previousForm) => ({
+          ...previousForm,
+          endDateTime: newEndDate,
+        }));
+      }
+    },
+    [editForm.startDate],
+  );
+
   const getEditStepErrors = useCallback(
     (step) => {
       if (step === 0) {
@@ -143,10 +239,30 @@ function ManagerProjectsDetailPage() {
         if (!editForm.name?.trim()) errors.name = "Project name is required.";
         if (!editForm.startDate) errors.startDate = "Start date is required.";
         if (!editForm.endDateTime) errors.endDateTime = "End date is required.";
+        if (
+          editForm.startDate &&
+          isProjectDateTimeBeforeCurrent(editForm.startDate)
+        ) {
+          errors.startDate =
+            "Start date cannot be earlier than the current date and time.";
+        }
+        if (
+          editForm.endDateTime &&
+          isProjectDateTimeBeforeCurrent(editForm.endDateTime)
+        ) {
+          errors.endDateTime =
+            "End date cannot be earlier than the current date and time.";
+        }
         if (editForm.startDate && editForm.endDateTime) {
           const start = new Date(editForm.startDate).getTime();
           const end = new Date(editForm.endDateTime).getTime();
-          if (end <= start) errors.dateRange = "End date must be later than start date.";
+          if (end <= start) {
+            errors.dateRange = "End date must be later than start date.";
+          } else if (
+            !hasMinimumProjectDuration(editForm.startDate, editForm.endDateTime)
+          ) {
+            errors.dateRange = "Project duration must be at least 1 day.";
+          }
         }
         return errors;
       }
@@ -220,8 +336,6 @@ function ManagerProjectsDetailPage() {
         id: label.id,
         schemaId: schema.id,
         labelName: label.labelName || "",
-        colorCode: label.colorCode ?? null,
-        shortcutKey: label.shortcutKey ?? null,
       })),
     );
     const datasetIds = (datasets || []).map((d) => String(d.id));
@@ -259,7 +373,7 @@ function ManagerProjectsDetailPage() {
   const addLabelForSchema = (schemaId) => {
     setEditLabels((prev) => [
       ...prev,
-      { id: null, schemaId, labelName: "", colorCode: null, shortcutKey: null },
+      { id: null, schemaId, labelName: "" },
     ]);
   };
   const updateLabelName = (index, labelName) => {
@@ -292,8 +406,6 @@ function ManagerProjectsDetailPage() {
           ...(l.id ? { id: l.id } : {}),
           schemaId: Number(l.schemaId),
           labelName: l.labelName.trim(),
-          colorCode: l.colorCode ?? null,
-          shortcutKey: l.shortcutKey ?? null,
         })),
       guidelines: editGuidelines
         .filter((g) => g.title?.trim())
@@ -410,7 +522,7 @@ function ManagerProjectsDetailPage() {
               <button onClick={handleCloseEdit} disabled={updating} className="text-sm font-semibold text-slate-600 hover:text-slate-800 disabled:opacity-50">Close</button>
             </div>
             <div className="space-y-5 px-5 py-4">
-              <div className="flex flex-wrap items-center gap-2">{editStepTitles.map((title, idx) => <button key={title} onClick={() => setEditStep(idx)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${editStep === idx ? "border-indigo-200 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}>{idx + 1}. {title}</button>)}</div>
+              <div className="flex flex-wrap items-center gap-2">{editStepTitles.map((title, idx) => <button key={title} onClick={() => setEditStepAndHideErrors(idx)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${editStep === idx ? "border-indigo-200 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}>{idx + 1}. {title}</button>)}</div>
 
               {editStep === 0 && (
                 <div className="grid gap-4 md:grid-cols-2">
@@ -424,8 +536,8 @@ function ManagerProjectsDetailPage() {
                     <textarea value={editForm.description} onChange={(e) => setEditForm((p) => ({ ...p, description: e.target.value }))} rows={3} className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none" />
                   </div>
                   <div className="flex flex-col gap-2"><label className="text-sm font-medium text-slate-700">Status</label><select value={editForm.status} onChange={(e) => setEditForm((p) => ({ ...p, status: e.target.value }))} className="rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"><option value="DRAFT">DRAFT</option><option value="ACTIVE">ACTIVE</option><option value="ARCHIVED">ARCHIVED</option></select></div>
-                  <div className="flex flex-col gap-2"><label className="text-sm font-medium text-slate-700">Start date</label><input type="datetime-local" value={editForm.startDate} onChange={(e) => setEditForm((p) => ({ ...p, startDate: e.target.value }))} className={`rounded-lg border px-3 py-2 text-sm focus:ring-2 focus:outline-none ${showEditStepErrors && editStepErrors?.startDate ? "border-rose-300 focus:ring-rose-300" : "border-slate-200 focus:ring-indigo-400"}`} />{showEditStepErrors && editStepErrors?.startDate && <p className="text-xs text-rose-600">{editStepErrors.startDate}</p>}</div>
-                  <div className="flex flex-col gap-2"><label className="text-sm font-medium text-slate-700">End date</label><input type="datetime-local" value={editForm.endDateTime} onChange={(e) => setEditForm((p) => ({ ...p, endDateTime: e.target.value }))} className={`rounded-lg border px-3 py-2 text-sm focus:ring-2 focus:outline-none ${showEditStepErrors && (editStepErrors?.endDateTime || editStepErrors?.dateRange) ? "border-rose-300 focus:ring-rose-300" : "border-slate-200 focus:ring-indigo-400"}`} />{showEditStepErrors && editStepErrors?.endDateTime && <p className="text-xs text-rose-600">{editStepErrors.endDateTime}</p>}{showEditStepErrors && editStepErrors?.dateRange && <p className="text-xs text-rose-600">{editStepErrors.dateRange}</p>}</div>
+                  <div className="flex flex-col gap-2"><label className="text-sm font-medium text-slate-700">Start date</label><input name="startDate" type="datetime-local" value={editForm.startDate} min={currentEditDateTime} onFocus={refreshEditDateConstraints} onClick={refreshEditDateConstraints} onChange={handleEditStartDateChange} className={`rounded-lg border px-3 py-2 text-sm focus:ring-2 focus:outline-none ${showEditStepErrors && editStepErrors?.startDate ? "border-rose-300 focus:ring-rose-300" : "border-slate-200 focus:ring-indigo-400"}`} />{showEditStepErrors && editStepErrors?.startDate && <p className="text-xs text-rose-600">{editStepErrors.startDate}</p>}</div>
+                  <div className="flex flex-col gap-2"><label className="text-sm font-medium text-slate-700">End date</label><input name="endDateTime" type="datetime-local" value={editForm.endDateTime} min={minEditEndDateTime} disabled={!editForm.startDate} onFocus={refreshEditDateConstraints} onClick={refreshEditDateConstraints} onChange={handleEditEndDateChange} className={`rounded-lg border px-3 py-2 text-sm focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 ${showEditStepErrors && (editStepErrors?.endDateTime || editStepErrors?.dateRange) ? "border-rose-300 focus:ring-rose-300" : "border-slate-200 focus:ring-indigo-400"}`} />{showEditStepErrors && editStepErrors?.endDateTime && <p className="text-xs text-rose-600">{editStepErrors.endDateTime}</p>}{showEditStepErrors && editStepErrors?.dateRange && <p className="text-xs text-rose-600">{editStepErrors.dateRange}</p>}</div>
                 </div>
               )}
 
@@ -466,8 +578,8 @@ function ManagerProjectsDetailPage() {
             </div>
             <div className="flex justify-end gap-3 border-t border-slate-100 px-5 py-3">
               <button onClick={handleCloseEdit} disabled={updating} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50">Cancel</button>
-              {editStep > 0 && <button onClick={() => setEditStep((s) => Math.max(s - 1, 0))} disabled={updating} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-indigo-200 hover:text-indigo-700 disabled:opacity-50">Back</button>}
-              {editStep < editStepTitles.length - 1 && <button onClick={() => { if (!canGoNext) { setShowEditStepErrors(true); return; } setEditStep((s) => Math.min(s + 1, editStepTitles.length - 1)); }} disabled={updating} className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50">Next</button>}
+              {editStep > 0 && <button onClick={() => setEditStepAndHideErrors((currentStep) => Math.max(currentStep - 1, 0))} disabled={updating} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-indigo-200 hover:text-indigo-700 disabled:opacity-50">Back</button>}
+              {editStep < editStepTitles.length - 1 && <button onClick={() => { if (!canGoNext) { setShowEditStepErrors(true); return; } setEditStepAndHideErrors((currentStep) => Math.min(currentStep + 1, editStepTitles.length - 1)); }} disabled={updating} className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50">Next</button>}
               <button onClick={handleSaveProject} disabled={updating} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">{updating ? "Saving..." : "Save changes"}</button>
             </div>
           </div>

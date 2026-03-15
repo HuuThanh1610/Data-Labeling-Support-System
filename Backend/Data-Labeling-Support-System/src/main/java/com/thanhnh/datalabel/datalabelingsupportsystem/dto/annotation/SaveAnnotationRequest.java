@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
 import java.util.Map;
 
 @Data
@@ -22,4 +23,7 @@ public class SaveAnnotationRequest {
     // Task ID is required to link annotation to a specific annotator task
     @NotNull(message = "Annotator task ID is required")
     private Long annotatorTaskId;
+
+    // Optional: labels created by annotator during annotation if not existing yet
+    private List<NewLabelRequest> newLabels;
 }

@@ -140,9 +140,9 @@ public class DataInitializer {
         LabelSchema schema1 = createLabelSchema(project1, "Traffic Sign Types", AnnotationType.BOUNDING_BOX,
                 "Label schema for traffic sign classification");
 
-        createLabel(schema1, "Stop Sign", "#FF0000", "S");
-        createLabel(schema1, "Yield Sign", "#FFA500", "Y");
-        createLabel(schema1, "Speed Limit", "#0000FF", "L");
+        createLabel(schema1, "Stop Sign");
+        createLabel(schema1, "Yield Sign");
+        createLabel(schema1, "Speed Limit");
 
         // Create annotator tasks
         AnnotatorTask annotatorTask1 = createAnnotatorTask(
@@ -268,12 +268,11 @@ public class DataInitializer {
         return saved;
     }
 
-    private void createLabel(LabelSchema schema, String name, String color, String shortcut) {
+        private void createLabel(LabelSchema schema, String name) {
         Label label = new Label();
         label.setLabelSchema(schema);
         label.setLabelName(name);
-        label.setColorCode(color);
-        label.setShortcutKey(shortcut);
+                label.setCreatedBy(schema.getProject().getManager());
         labelRepository.save(label);
         log.info("Created label: {}", name);
     }

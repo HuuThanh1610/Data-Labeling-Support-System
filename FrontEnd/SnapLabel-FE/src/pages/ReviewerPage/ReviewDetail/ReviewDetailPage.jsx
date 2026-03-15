@@ -114,13 +114,13 @@ const resolveLabelColor = (value, labelById, labelByName) => {
     value.labelId ?? value.category_id ?? value.categoryId ?? value.id;
   if (labelId !== undefined && labelId !== null) {
     const foundById = labelById.get(String(labelId));
-    if (foundById?.colorCode) return foundById.colorCode;
+    if (foundById?.color) return foundById.color;
   }
 
   const rawName = value.labelName || value.label || value.name;
   if (rawName) {
     const foundByName = labelByName.get(String(rawName).toLowerCase());
-    if (foundByName?.colorCode) return foundByName.colorCode;
+    if (foundByName?.color) return foundByName.color;
   }
 
   return null;
@@ -138,7 +138,7 @@ const parseAnnotationResult = (
     externalLabelById.set(String(key), {
       id: label?.id ?? key,
       name: label?.labelName || label?.name || `Label #${key}`,
-      color: label?.colorCode || label?.color || null,
+      color: label?.color || null,
     });
   });
   const parsedCoco = parseCocoResultData(resultData, { externalLabelById });

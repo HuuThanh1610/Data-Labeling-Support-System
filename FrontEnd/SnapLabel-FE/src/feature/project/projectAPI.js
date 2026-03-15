@@ -93,6 +93,13 @@ export const fetchDatasetFiles = async (datasetId) => {
   return response.data?.data || response.data;
 };
 
+export const deleteDatasetDataItems = async (datasetId, payload) => {
+  const response = await apiClient().delete(`/datasets/${datasetId}/items`, {
+    data: payload,
+  });
+  return response.data?.data || response.data;
+};
+
 export const uploadFilesToIndependentDataset = async (datasetId, formData) => {
   const response = await apiClient().post(
     `/datasets/${datasetId}/upload-files`,

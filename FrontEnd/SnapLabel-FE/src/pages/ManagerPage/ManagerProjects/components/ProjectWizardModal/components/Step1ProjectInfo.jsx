@@ -1,4 +1,10 @@
-import React from "react";
+import React, { useCallback, useState } from "react";
+import {
+  getCurrentProjectDateTimeValue,
+  getMinProjectEndDateTimeValue,
+  hasMinimumProjectDuration,
+  isProjectDateTimeBeforeCurrent,
+} from "../../../../../../util/projectDateValidation";
 
 const Step1ProjectInfo = ({
   projectInfo,
@@ -6,32 +12,50 @@ const Step1ProjectInfo = ({
   errors,
   showErrors = false,
 }) => {
-  const now = new Date();
-  const currentDateTime = new Date(
-    now.getTime() - now.getTimezoneOffset() * 60000,
-  )
-    .toISOString()
-    .slice(0, 16);
+  const [currentDateTime, setCurrentDateTime] = useState(() =>
+    getCurrentProjectDateTimeValue(),
+  );
+  const minEndDateTime = projectInfo.startDate
+    ? getMinProjectEndDateTimeValue(projectInfo.startDate, currentDateTime)
+    : "";
 
-  const getMinEndDateTime = () => {
-    if (!projectInfo.startDate) return "";
-    const startDate = new Date(projectInfo.startDate);
-    const minEndDate = new Date(startDate.getTime() + 60000);
-    const pad = (n) => String(n).padStart(2, "0");
-    return `${minEndDate.getFullYear()}-${pad(minEndDate.getMonth() + 1)}-${pad(
-      minEndDate.getDate(),
-    )}T${pad(minEndDate.getHours())}:${pad(minEndDate.getMinutes())}`;
-  };
+  const refreshDateConstraints = useCallback(
+    (event) => {
+      const nextCurrentDateTime = getCurrentProjectDateTimeValue();
+      setCurrentDateTime(nextCurrentDateTime);
 
-  const minEndDateTime = getMinEndDateTime();
+      if (!event?.currentTarget) return;
+
+      if (event.currentTarget.name === "startDate") {
+        event.currentTarget.min = nextCurrentDateTime;
+        return;
+      }
+
+      if (event.currentTarget.name === "endDateTime") {
+        event.currentTarget.min = projectInfo.startDate
+          ? getMinProjectEndDateTimeValue(
+              projectInfo.startDate,
+              nextCurrentDateTime,
+            )
+          : "";
+      }
+    },
+    [projectInfo.startDate],
+  );
 
   const handleStartDateChange = (e) => {
     const newStartDate = e.target.value;
     setProjectInfo((p) => {
+      if (!newStartDate) {
+        return { ...p, startDate: "", endDateTime: "" };
+      }
+
+      if (isProjectDateTimeBeforeCurrent(newStartDate)) {
+        return p;
+      }
+
       if (p.endDateTime && newStartDate) {
-        const startTime = new Date(newStartDate).getTime();
-        const endTime = new Date(p.endDateTime).getTime();
-        if (endTime <= startTime) {
+        if (!hasMinimumProjectDuration(newStartDate, p.endDateTime)) {
           return { ...p, startDate: newStartDate, endDateTime: "" };
         }
       }
@@ -41,11 +65,16 @@ const Step1ProjectInfo = ({
 
   const handleEndDateChange = (e) => {
     const newEndDate = e.target.value;
-    if (!projectInfo.startDate) return;
 
-    const startTime = new Date(projectInfo.startDate).getTime();
-    const endTime = new Date(newEndDate).getTime();
-    if (endTime > startTime) {
+    if (!newEndDate) {
+      setProjectInfo((p) => ({ ...p, endDateTime: "" }));
+      return;
+    }
+
+    if (!projectInfo.startDate) return;
+    if (isProjectDateTimeBeforeCurrent(newEndDate)) return;
+
+    if (hasMinimumProjectDuration(projectInfo.startDate, newEndDate)) {
       setProjectInfo((p) => ({ ...p, endDateTime: newEndDate }));
     }
   };
@@ -91,9 +120,12 @@ const Step1ProjectInfo = ({
           Start date <span className="text-rose-500">*</span>
         </label>
         <input
+          name="startDate"
           type="datetime-local"
           value={projectInfo.startDate}
           min={currentDateTime}
+          onFocus={refreshDateConstraints}
+          onClick={refreshDateConstraints}
           onChange={handleStartDateChange}
           className={`rounded-xl border px-4 py-2 text-sm focus:ring-2 focus:outline-none ${
             showErrors && errors?.startDate
@@ -110,10 +142,13 @@ const Step1ProjectInfo = ({
           End date <span className="text-rose-500">*</span>
         </label>
         <input
+          name="endDateTime"
           type="datetime-local"
           value={projectInfo.endDateTime}
           min={minEndDateTime}
           disabled={!projectInfo.startDate}
+          onFocus={refreshDateConstraints}
+          onClick={refreshDateConstraints}
           onChange={handleEndDateChange}
           className={`rounded-xl border px-4 py-2 text-sm focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 ${
             showErrors && (errors?.endDateTime || errors?.dateRange)
