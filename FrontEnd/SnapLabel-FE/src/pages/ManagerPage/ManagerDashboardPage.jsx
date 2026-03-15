@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { apiClient } from "../../constant/common";
+import { ManagerDashboardLoadingSkeleton } from "./components/ManagerFlowSkeletons";
 
 const TASK_STATUSES = [
   "ASSIGNED",
@@ -509,17 +510,7 @@ function ManagerDashboardPage() {
   );
 
   if (loading) {
-    return (
-      <div className="space-y-4">
-        <div>
-          <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Dashboard</p>
-          <h1 className="text-3xl font-semibold text-slate-900">Manager Overview</h1>
-        </div>
-        <div className="rounded-xl border border-slate-100 bg-white p-6 text-sm text-slate-600 shadow-sm">
-          Loading dashboard data...
-        </div>
-      </div>
-    );
+    return <ManagerDashboardLoadingSkeleton />;
   }
 
   return (

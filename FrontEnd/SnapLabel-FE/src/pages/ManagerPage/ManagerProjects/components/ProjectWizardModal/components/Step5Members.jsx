@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { MemberSelectionSkeleton } from "../../ProjectFlowSkeletons";
 
 const memberRoles = ["ANNOTATOR", "REVIEWER"];
 
@@ -144,7 +145,7 @@ const Step5Members = ({
           </div>
         );
       })}
-      {loadingUsers && <p className="text-xs text-slate-500">Loading list...</p>}
+      {loadingUsers && <MemberSelectionSkeleton rowCount={2} />}
       {userError && <p className="text-xs text-rose-500">{userError}</p>}
       {showErrors && errors?.summary && (
         <p className="text-xs text-rose-600">{errors.summary}</p>
