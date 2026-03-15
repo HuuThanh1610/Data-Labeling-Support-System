@@ -23,10 +23,4 @@ public class Label {
 
     @Column(name = "label_name", nullable = false)
     private String labelName;
-
-    @Column(name = "color_code")
-    private String colorCode;
-
-    @Column(name = "shortcut_key")
-    private String shortcutKey;
 }

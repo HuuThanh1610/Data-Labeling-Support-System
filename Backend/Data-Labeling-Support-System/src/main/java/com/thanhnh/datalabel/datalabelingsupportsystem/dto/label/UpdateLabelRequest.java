@@ -10,11 +10,7 @@ public class UpdateLabelRequest {
     
     @NotBlank(message = "Label name is required")
     private String labelName;
-    
-    private String colorCode;
-    
-    private String shortcutKey;
-    
+
     // Schema ID mà label này thuộc về
     private Long schemaId;
 }

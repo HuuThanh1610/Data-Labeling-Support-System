@@ -424,8 +424,6 @@ public class ProjectService {
                             .orElseThrow(
                                     () -> new RuntimeException("Label not found with id: " + labelRequest.getId()));
                     existingLabel.setLabelName(labelRequest.getLabelName());
-                    existingLabel.setColorCode(labelRequest.getColorCode());
-                    existingLabel.setShortcutKey(labelRequest.getShortcutKey());
                     labelRepository.save(existingLabel);
                 } else if (labelRequest.getSchemaId() != null) {
                     // Create new label
@@ -441,8 +439,6 @@ public class ProjectService {
                     Label newLabel = new Label();
                     newLabel.setLabelSchema(schema);
                     newLabel.setLabelName(labelRequest.getLabelName());
-                    newLabel.setColorCode(labelRequest.getColorCode());
-                    newLabel.setShortcutKey(labelRequest.getShortcutKey());
                     labelRepository.save(newLabel);
                 }
             }
@@ -558,9 +554,7 @@ public class ProjectService {
         return new LabelResponse(
                 label.getId(),
                 label.getLabelSchema().getId(),
-                label.getLabelName(),
-                label.getColorCode(),
-                label.getShortcutKey());
+                label.getLabelName());
     }
 
     private GuidelineResponse mapToGuidelineResponse(LabelingGuideline guideline) {
