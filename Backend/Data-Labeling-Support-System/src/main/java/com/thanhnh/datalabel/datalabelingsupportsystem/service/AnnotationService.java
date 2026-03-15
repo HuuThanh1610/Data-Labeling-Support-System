@@ -18,6 +18,7 @@ import org.springframework.util.StringUtils;
 import java.util.List;
 import java.util.Optional;
 import java.util.Comparator;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -154,12 +155,10 @@ public class AnnotationService {
             throw new IllegalArgumentException("This task does not belong to the project");
         }
 
-        // Check if annotation already exists for this user and data item
+        // Check if annotation already exists for this task and data item
         Optional<Annotation> existingAnnotation = annotationRepository
-                .findByDataItemId(dataItem.getId())
-                .stream()
-                .filter(a -> a.getAnnotator().getId().equals(userId))
-                .findFirst();
+                .findByAnnotatorTaskIdAndDataItemId(annotatorTask.getId(), dataItem.getId())
+                .filter(a -> a.getAnnotator().getId().equals(userId));
 
         Review latestReview = existingAnnotation
                 .map(annotation -> getLatestReview(annotation.getId()))
@@ -755,15 +754,17 @@ public class AnnotationService {
         // Get data items from task's dataset
         Long datasetId = task.getDataset().getId();
         Page<DataItem> dataItemsPage = dataItemRepository.findByDatasetIdAndIsDeletedFalse(datasetId, pageable);
+        Map<Long, Annotation> annotationByDataItemId = annotationRepository.findByAnnotatorTaskId(taskId)
+                .stream()
+                .collect(Collectors.toMap(
+                        annotation -> annotation.getDataItem().getId(),
+                        annotation -> annotation,
+                        (first, second) -> first));
 
         // Map to response with annotation status
         List<DataItemResponse> responses = dataItemsPage.getContent().stream()
                 .map(dataItem -> {
-                    Optional<Annotation> existingAnnotation = annotationRepository
-                            .findByDataItemId(dataItem.getId())
-                            .stream()
-                            .filter(a -> a.getAnnotator().getId().equals(userId))
-                            .findFirst();
+                    Annotation existingAnnotation = annotationByDataItemId.get(dataItem.getId());
 
                     return DataItemResponse.builder()
                             .id(dataItem.getId())
@@ -771,8 +772,8 @@ public class AnnotationService {
                             .fileName(dataItem.getFileName())
                             .fileUrl(dataItem.getFileUrl())
                             .metadata(dataItem.getMetadata())
-                            .hasAnnotation(existingAnnotation.isPresent())
-                            .existingAnnotationId(existingAnnotation.map(Annotation::getId).orElse(null))
+                            .hasAnnotation(existingAnnotation != null)
+                            .existingAnnotationId(existingAnnotation != null ? existingAnnotation.getId() : null)
                             .build();
                 })
                 .collect(Collectors.toList());
