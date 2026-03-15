@@ -7,6 +7,10 @@ import {
   submitProjectWizardRequest,
 } from "../../../../../feature/project/projectSlice";
 import { normalizeInputDateTime } from "../../../../../util/format";
+import {
+  hasMinimumProjectDuration,
+  isProjectDateTimeBeforeCurrent,
+} from "../../../../../util/projectDateValidation";
 import Step1ProjectInfo from "./components/Step1ProjectInfo";
 import Step2LabelSchema from "./components/Step2LabelSchema";
 import Step3Dataset from "./components/Step3Dataset";
@@ -115,15 +119,15 @@ const ProjectWizardModal = ({ open, onClose }) => {
     setMembers(initialMembers);
   }, []);
 
-  useEffect(() => {
-    if (!open) return;
-    resetWizardState();
-    dispatch(fetchWizardBootstrapRequest());
-  }, [dispatch, open, resetWizardState]);
+  const setStepAndHideErrors = useCallback((nextStep) => {
+    setShowStepErrors(false);
+    setStep(nextStep);
+  }, []);
 
   useEffect(() => {
-    setShowStepErrors(false);
-  }, [step]);
+    if (!open) return;
+    dispatch(fetchWizardBootstrapRequest());
+  }, [dispatch, open]);
 
   const getStepErrors = useCallback(
     (stepIndex) => {
@@ -132,11 +136,33 @@ const ProjectWizardModal = ({ open, onClose }) => {
         if (!projectInfo.name?.trim()) errors.name = "Project name is required.";
         if (!projectInfo.startDate) errors.startDate = "Start date is required.";
         if (!projectInfo.endDateTime) errors.endDateTime = "End date is required.";
+        if (
+          projectInfo.startDate &&
+          isProjectDateTimeBeforeCurrent(projectInfo.startDate)
+        ) {
+          errors.startDate =
+            "Start date cannot be earlier than the current date and time.";
+        }
+        if (
+          projectInfo.endDateTime &&
+          isProjectDateTimeBeforeCurrent(projectInfo.endDateTime)
+        ) {
+          errors.endDateTime =
+            "End date cannot be earlier than the current date and time.";
+        }
         if (projectInfo.startDate && projectInfo.endDateTime) {
-          const start = new Date(projectInfo.startDate).getTime();
-          const end = new Date(projectInfo.endDateTime).getTime();
-          if (end <= start) {
+          if (
+            new Date(projectInfo.endDateTime).getTime() <=
+            new Date(projectInfo.startDate).getTime()
+          ) {
             errors.dateRange = "End date must be later than start date.";
+          } else if (
+            !hasMinimumProjectDuration(
+              projectInfo.startDate,
+              projectInfo.endDateTime,
+            )
+          ) {
+            errors.dateRange = "Project duration must be at least 1 day.";
           }
         }
         return errors;
@@ -321,11 +347,15 @@ const ProjectWizardModal = ({ open, onClose }) => {
       setShowStepErrors(true);
       return;
     }
-    if (step < stepTitles.length - 1) setStep((s) => s + 1);
+    if (step < stepTitles.length - 1) {
+      setStepAndHideErrors((currentStep) => currentStep + 1);
+    }
   };
 
   const goBack = () => {
-    if (step > 0) setStep((s) => s - 1);
+    if (step > 0) {
+      setStepAndHideErrors((currentStep) => currentStep - 1);
+    }
   };
 
   if (!open) return null;
