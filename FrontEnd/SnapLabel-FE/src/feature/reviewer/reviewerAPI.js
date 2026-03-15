@@ -2,7 +2,7 @@ import { apiClient } from "../../constant/common";
 import { getCookie } from "../../helper/cookie";
 
 const REVIEW_TASK_SCOPE_ENDPOINTS = {
-  pending: "/api/review-tasks/my-tasks/waiting-review",
+  pending: "/api/review-tasks/my-tasks/todo",
   todo: "/api/review-tasks/my-tasks/todo",
   in_progress: "/api/review-tasks/my-tasks/todo",
   completed: "/api/review-tasks/my-tasks/completed",
@@ -13,7 +13,6 @@ const normalizeScope = (scope = "todo") => {
   const normalized = String(scope || "todo").trim().toLowerCase();
   if (normalized === "all") return "all";
   if (normalized === "waiting-review") return "pending";
-  if (normalized === "assigned") return "pending";
   return REVIEW_TASK_SCOPE_ENDPOINTS[normalized] ? normalized : "todo";
 };
 
@@ -24,6 +23,10 @@ const mapQueueStatus = (tasks, queueStatus) =>
   (tasks || []).map((task) => ({ ...task, queueStatus }));
 const filterByRawStatus = (tasks, expectedStatus) =>
   (tasks || []).filter((task) => toRawStatus(task) === expectedStatus);
+const filterByAnyRawStatus = (tasks, expectedStatuses = []) => {
+  const lookup = new Set((expectedStatuses || []).map((status) => String(status || "").toUpperCase()));
+  return (tasks || []).filter((task) => lookup.has(toRawStatus(task)));
+};
 
 const mergeByTaskId = (...taskGroups) => {
   const taskMap = new Map();
@@ -51,39 +54,22 @@ export const fetchReviewTasksByScope = async (scope = "todo") => {
   const normalizedScope = normalizeScope(scope);
 
   if (normalizedScope === "all") {
-    const [waitingResult, todoResult] =
-      await Promise.allSettled([
-        client.get(REVIEW_TASK_SCOPE_ENDPOINTS.pending),
-        client.get(REVIEW_TASK_SCOPE_ENDPOINTS.todo),
-      ]);
+    const response = await client.get(REVIEW_TASK_SCOPE_ENDPOINTS.todo);
+    const todoTasks = extractData(response);
+    const waitingTasks = mapQueueStatus(
+      filterByAnyRawStatus(todoTasks, ["PENDING_REVIEW"]),
+      "pending",
+    );
+    const inProgressTasks = mapQueueStatus(
+      filterByRawStatus(todoTasks, "IN_PROGRESS"),
+      "in_progress",
+    );
 
-    const waitingTasks =
-      waitingResult.status === "fulfilled"
-        ? mapQueueStatus(
-            filterByRawStatus(extractData(waitingResult.value), "ASSIGNED"),
-            "pending",
-          )
-        : [];
-    const inProgressTasks =
-      todoResult.status === "fulfilled"
-        ? mapQueueStatus(
-            filterByRawStatus(extractData(todoResult.value), "IN_PROGRESS"),
-            "in_progress",
-          )
-        : [];
     // Queue "all" only includes pending and in-progress.
     const merged = mergeByTaskId(
       waitingTasks,
       inProgressTasks,
     );
-    if (merged.length > 0) {
-      return merged;
-    }
-
-    // If everything failed, surface the most useful error (prefer waiting/todo).
-    if (waitingResult.status === "rejected") throw waitingResult.reason;
-    if (todoResult.status === "rejected") throw todoResult.reason;
-
     return merged;
   }
 
@@ -100,7 +86,10 @@ export const fetchReviewTasksByScope = async (scope = "todo") => {
     const tasks = extractData(response);
 
     if (normalizedScope === "pending") {
-      return mapQueueStatus(filterByRawStatus(tasks, "ASSIGNED"), "pending");
+      return mapQueueStatus(
+        filterByAnyRawStatus(tasks, ["PENDING_REVIEW"]),
+        "pending",
+      );
     }
     if (normalizedScope === "todo" || normalizedScope === "in_progress") {
       return mapQueueStatus(

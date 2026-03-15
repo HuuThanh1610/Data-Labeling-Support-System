@@ -358,8 +358,8 @@ function ReviewDetailPage() {
         const task = await fetchReviewTaskById(reviewTaskId);
         const currentStatus = String(task?.status || "").toUpperCase();
 
-        // Start only when task is still ASSIGNED.
-        if (currentStatus && currentStatus !== "ASSIGNED") return;
+        // Start only when task is still PENDING_REVIEW.
+        if (currentStatus && currentStatus !== "PENDING_REVIEW") return;
 
         await startReviewTask(reviewTaskId);
       } catch (error) {
@@ -371,7 +371,7 @@ function ReviewDetailPage() {
         if (
           statusCode === 400 ||
           statusCode === 409 ||
-          message.includes("assigned status")
+          message.includes("pending_review status")
         ) {
           return;
         }

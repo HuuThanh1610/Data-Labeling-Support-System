@@ -18,8 +18,12 @@ function QueueTaskCard({
   const navigate = useNavigate();
   const displayStatus = task.isOverdue ? "overdue" : task.status;
   const [starting, setStarting] = useState(false);
+  const rawStatus = String(task.rawStatus || "").toUpperCase();
+  const isPendingReview = rawStatus === "PENDING_REVIEW";
+  const isInProgress = rawStatus === "IN_PROGRESS" || task.status === "in_progress";
   const canOpenReviewDetail =
-    allowViewDetailWhenNoPending || task.needReviewCount > 0;
+    Boolean(task.reviewTaskId) &&
+    (allowViewDetailWhenNoPending || task.status === "pending" || isInProgress);
 
   const openReviewDetail = () => {
     if (!canOpenReviewDetail || starting) return;
@@ -38,7 +42,7 @@ function QueueTaskCard({
         reviewTaskId: task.reviewTaskId,
         annotatorTaskId: task.annotatorTaskId,
         annotations: task.annotationItems || [],
-        shouldMarkInProgress: !readOnlyDetail && task.status === "pending",
+        shouldMarkInProgress: !readOnlyDetail && isPendingReview,
         readOnly: readOnlyDetail,
         backTo,
       },
@@ -109,14 +113,14 @@ function QueueTaskCard({
               }`}
             >
               {starting
-                  ? "Opening..."
+                ? "Opening..."
                 : readOnlyDetail
                   ? "View detail"
-                  : task.needReviewCount === 0
-                    ? "No pending item"
-                  : task.status === "in_progress"
+                  : isPendingReview
+                    ? "Start review"
+                  : isInProgress
                     ? "Continue review"
-                    : "Start review"}
+                    : "Open review"}
             </button>
           </div>
         </div>

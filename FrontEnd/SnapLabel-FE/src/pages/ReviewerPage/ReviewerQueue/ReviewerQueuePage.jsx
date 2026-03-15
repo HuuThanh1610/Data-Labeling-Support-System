@@ -25,7 +25,7 @@ const toPercent = (value) => {
 
 const normalizeTaskStatus = (status) => {
   const raw = String(status || "").toUpperCase();
-  if (raw === "ASSIGNED") return "pending";
+  if (raw === "PENDING_REVIEW") return "pending";
   if (raw === "IN_PROGRESS") return "in_progress";
   if (raw === "COMPLETED") return "completed";
   return "pending";
@@ -39,12 +39,13 @@ const resolveOverdue = (status, dueDate, backendOverdue) => {
 };
 
 const mapReviewTask = (task) => {
+  const rawStatus = String(task.status || "").toUpperCase();
   const totalCount = toCount(task.totalAnnotations);
   const reviewedCount = toCount(task.reviewedAnnotations);
   const needReviewCount = toCount(task.pendingAnnotations);
   const approvedCount = toCount(task.approvedAnnotations);
   const rejectedCount = toCount(task.rejectedAnnotations);
-  const status = normalizeTaskStatus(task.status);
+  const status = normalizeTaskStatus(rawStatus);
   const assignedDate = task.assignedDate || null;
   const dueDate = task.dueDate || null;
   const progressFromApi = toPercent(task.progress);
@@ -70,6 +71,7 @@ const mapReviewTask = (task) => {
     rejectedCount,
     progressPercent,
     status,
+    rawStatus,
     assignedDate,
     dueDate,
     submittedAt: formatDate(assignedDate),
@@ -130,18 +132,13 @@ function ReviewerQueuePage() {
   const filtered = useMemo(() => {
     const query = search.toLowerCase();
     return sortedTasks.filter((task) => {
-      const hasPending = toCount(task.needReviewCount) > 0;
       const matchStatus =
         filterStatus === "all" ||
         String(task.status) === String(filterStatus);
-      const requiresPendingOnly =
-        filterStatus === "pending" || filterStatus === "in_progress";
-      const matchPendingRule =
-        requiresPendingOnly ? hasPending : true;
       const matchSearch =
         task.projectName.toLowerCase().includes(query) ||
         task.annotatorNamesText.toLowerCase().includes(query);
-      return matchStatus && matchPendingRule && matchSearch;
+      return matchStatus && matchSearch;
     });
   }, [filterStatus, search, sortedTasks]);
 

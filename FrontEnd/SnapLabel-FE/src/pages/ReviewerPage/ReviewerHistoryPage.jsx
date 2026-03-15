@@ -22,7 +22,7 @@ const toPercent = (value) => {
 
 const normalizeTaskStatus = (status) => {
   const raw = String(status || "").toUpperCase();
-  if (raw === "ASSIGNED") return "pending";
+  if (raw === "PENDING_REVIEW") return "pending";
   if (raw === "IN_PROGRESS") return "in_progress";
   if (raw === "COMPLETED") return "completed";
   return "pending";

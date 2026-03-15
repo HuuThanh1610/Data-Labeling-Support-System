@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { logoutRequest } from "../feature/auth/authSlice";
+import notificationIcon from "../assets/notification.svg";
 
 const navItems = [
   { to: "/reviewer/queue", label: "Review Queue", end: true },
@@ -90,20 +91,12 @@ function LayoutReviewer() {
                 className="relative p-2 rounded-lg border border-slate-200 hover:bg-slate-100 transition"
                 aria-label="Open notifications"
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="w-5 h-5 text-slate-600"
-                >
-                  <path
-                    d="M15 17H9M18 8C18 6.4087 17.3679 4.88258 16.2426 3.75736C15.1174 2.63214 13.5913 2 12 2C10.4087 2 8.88258 2.63214 7.75736 3.75736C6.63214 4.88258 6 6.4087 6 8V11.528C6 12.4635 5.737 13.3802 5.241 14.173L4 16.157V17H20V16.157L18.759 14.173C18.263 13.3802 18 12.4635 18 11.528V8Z"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+                <img
+                  src={notificationIcon}
+                  alt=""
+                  aria-hidden="true"
+                  className="w-5 h-5 object-contain"
+                />
 
                 {unreadCount > 0 && (
                   <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] leading-4 text-center">
