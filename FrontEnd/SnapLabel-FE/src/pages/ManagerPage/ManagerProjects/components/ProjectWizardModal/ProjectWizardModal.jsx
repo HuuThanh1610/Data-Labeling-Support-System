@@ -308,7 +308,7 @@ const ProjectWizardModal = ({ open, onClose }) => {
     const projectPayload = {
       name: projectInfo.name?.trim(),
       description: projectInfo.description,
-      status: projectInfo.status,
+      status: "DRAFT",
       startDate: normalizeInputDateTime(projectInfo.startDate),
       endDate: normalizeInputDateTime(projectInfo.endDateTime),
       members: members
