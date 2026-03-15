@@ -31,7 +31,10 @@ const Step6Confirmation = ({
           <span className="font-semibold">Name:</span> {projectInfo.name}
         </div>
         <div>
-          <span className="font-semibold">Status:</span> {projectInfo.status}
+          <span className="font-semibold">Status:</span> DRAFT
+          <span className="ml-2 text-xs text-slate-500">
+            (auto changes to ACTIVE on the start date)
+          </span>
         </div>
         <div>
           <span className="font-semibold">Time:</span>{" "}
