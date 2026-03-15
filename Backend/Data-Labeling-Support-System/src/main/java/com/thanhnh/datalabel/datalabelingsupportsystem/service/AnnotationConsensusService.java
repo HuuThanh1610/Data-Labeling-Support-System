@@ -8,9 +8,14 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.exception.ResourceNotFoun
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotationConsensus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTask;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.DataItem;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.Project;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectStatus;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTask;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTaskStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotationConsensusRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotatorTaskRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DataItemRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ReviewTaskRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -30,12 +35,15 @@ public class AnnotationConsensusService {
     private final AnnotationConsensusRepository consensusRepository;
     private final AnnotatorTaskRepository taskRepository;
     private final DataItemRepository dataItemRepository;
+    private final ReviewTaskRepository reviewTaskRepository;
 
     @Transactional
     public ConsensusResponse createConsensus(CreateConsensusRequest request) {
         // Validate task exists
         AnnotatorTask task = taskRepository.findById(request.getTaskId())
                 .orElseThrow(() -> new ResourceNotFoundException("Task not found with id: " + request.getTaskId()));
+
+        validateConsensusWriteGate(task.getProject());
 
         // Validate data item exists
         DataItem dataItem = dataItemRepository.findById(request.getDataItemId())
@@ -128,6 +136,8 @@ public class AnnotationConsensusService {
         AnnotationConsensus consensus = consensusRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Consensus not found with id: " + id));
 
+        validateConsensusWriteGate(consensus.getAnnotatorTask().getProject());
+
         if (request.getFinalResult() != null) {
             consensus.setFinalResult(request.getFinalResult());
         }
@@ -163,6 +173,30 @@ public class AnnotationConsensusService {
     @Transactional(readOnly = true)
     public long countByTaskAndAcceptance(Long taskId, Boolean isAccepted) {
         return consensusRepository.countByAnnotatorTaskIdAndIsAccepted(taskId, isAccepted);
+    }
+
+    private void validateConsensusWriteGate(Project project) {
+        if (project == null) {
+            throw new BadRequestException("Project is required to write consensus");
+        }
+
+        // Closed projects can always be adjudicated by manager/admin for finalization.
+        if (isProjectClosed(project.getStatus())) {
+            return;
+        }
+
+        List<ReviewTask> reviewTasks = reviewTaskRepository.findByProjectId(project.getId());
+        boolean allCompleted = reviewTasks.stream()
+                .allMatch(task -> task.getStatus() == ReviewTaskStatus.COMPLETED);
+
+        if (!allCompleted) {
+            throw new BadRequestException(
+                    "Cannot create/update consensus before all review tasks are completed (or project is closed)");
+        }
+    }
+
+    private boolean isProjectClosed(ProjectStatus status) {
+        return status == ProjectStatus.ARCHIVED || status == ProjectStatus.DELETED;
     }
 
     private ConsensusResponse mapToResponse(AnnotationConsensus consensus) {

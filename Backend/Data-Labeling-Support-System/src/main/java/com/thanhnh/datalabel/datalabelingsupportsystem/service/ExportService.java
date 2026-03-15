@@ -8,6 +8,7 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.model.*;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +32,9 @@ public class ExportService {
     private final AnnotatorTaskRepository annotatorTaskRepository;
     private final CloudinaryService cloudinaryService;
     private final ObjectMapper objectMapper;
+
+    @Value("${app.export.final-result-policy:FALLBACK_APPROVED}")
+    private String finalResultPolicy;
 
     /**
      * Create export job and generate export data
@@ -158,12 +162,8 @@ public class ExportService {
         // Get all annotations
         List<Annotation> annotations = getAnnotationsForExport(projectId, onlyApproved);
 
-        // Get consensus data if requested
-        Map<Long, AnnotationConsensus> consensusMap = new HashMap<>();
-        if (includeConsensus != null && includeConsensus) {
-            List<AnnotationConsensus> consensusList = getConsensusForProject(projectId);
-            consensusList.forEach(c -> consensusMap.put(c.getDataItem().getId(), c));
-        }
+        // Resolve consensus map for finalResult-first export behavior
+        Map<Long, AnnotationConsensus> consensusMap = buildConsensusMapForProject(projectId);
 
         // Build categories from label schemas
         Map<String, Integer> labelToId = new HashMap<>();
@@ -223,7 +223,7 @@ public class ExportService {
             }
 
             // Parse annotation result data
-            Map<String, Object> resultData = annotation.getResultData();
+            Map<String, Object> resultData = resolveExportResultData(annotation, consensusMap);
             if (resultData == null || resultData.isEmpty()) {
                 continue;
             }
@@ -301,12 +301,8 @@ public class ExportService {
         // YOLO format: class_id center_x center_y width height (all normalized 0-1)
         List<Annotation> annotations = getAnnotationsForExport(projectId, onlyApproved);
 
-        // Get consensus data if requested
-        Map<Long, AnnotationConsensus> consensusMap = new HashMap<>();
-        if (includeConsensus != null && includeConsensus) {
-            List<AnnotationConsensus> consensusList = getConsensusForProject(projectId);
-            consensusList.forEach(c -> consensusMap.put(c.getDataItem().getId(), c));
-        }
+        // Resolve consensus map for finalResult-first export behavior
+        Map<Long, AnnotationConsensus> consensusMap = buildConsensusMapForProject(projectId);
 
         Map<String, List<String>> yoloData = new HashMap<>();
         StringBuilder classes = new StringBuilder();
@@ -319,7 +315,7 @@ public class ExportService {
 
         for (Annotation annotation : annotations) {
             DataItem dataItem = annotation.getDataItem();
-            Map<String, Object> resultData = annotation.getResultData();
+            Map<String, Object> resultData = resolveExportResultData(annotation, consensusMap);
 
             if (resultData == null) continue;
 
@@ -403,12 +399,11 @@ public class ExportService {
         Project project = projectRepository.findById(projectId).orElseThrow();
         List<Annotation> annotations = getAnnotationsForExport(projectId, onlyApproved);
 
-        // Get consensus data if requested
-        Map<Long, AnnotationConsensus> consensusMap = new HashMap<>();
+        // Resolve consensus map for finalResult-first export behavior
+        Map<Long, AnnotationConsensus> consensusMap = buildConsensusMapForProject(projectId);
         List<Map<String, Object>> consensusList = new ArrayList<>();
         if (includeConsensus != null && includeConsensus) {
-            List<AnnotationConsensus> consensusData = getConsensusForProject(projectId);
-            consensusData.forEach(c -> consensusMap.put(c.getDataItem().getId(), c));
+            List<AnnotationConsensus> consensusData = new ArrayList<>(consensusMap.values());
             
             // Build consensus list for export
             for (AnnotationConsensus consensus : consensusData) {
@@ -441,7 +436,7 @@ public class ExportService {
                     annData.put("dataItemId", dataItem.getId());
                     annData.put("fileName", dataItem.getFileName());
                     annData.put("fileUrl", dataItem.getFileUrl());
-                    annData.put("resultData", ann.getResultData());
+                    annData.put("resultData", resolveExportResultData(ann, consensusMap));
                     annData.put("timeSpentSeconds", ann.getTimeSpentSeconds());
                     annData.put("annotatorId", ann.getAnnotator().getId());
                     annData.put("annotatorName", ann.getAnnotator().getFullName());
@@ -524,6 +519,48 @@ public class ExportService {
         return tasks.stream()
                 .flatMap(task -> consensusRepository.findByAnnotatorTaskId(task.getId()).stream())
                 .collect(Collectors.toList());
+    }
+
+    private Map<Long, AnnotationConsensus> buildConsensusMapForProject(Long projectId) {
+        List<AnnotationConsensus> consensusList = getConsensusForProject(projectId);
+
+        Map<Long, AnnotationConsensus> consensusMap = new HashMap<>();
+        for (AnnotationConsensus consensus : consensusList) {
+            Long dataItemId = consensus.getDataItem() != null ? consensus.getDataItem().getId() : null;
+            if (dataItemId == null) {
+                continue;
+            }
+
+            AnnotationConsensus existing = consensusMap.get(dataItemId);
+            if (existing == null) {
+                consensusMap.put(dataItemId, consensus);
+                continue;
+            }
+
+            LocalDateTime existingAt = existing.getDecidedAt();
+            LocalDateTime currentAt = consensus.getDecidedAt();
+            if (existingAt == null || (currentAt != null && currentAt.isAfter(existingAt))) {
+                consensusMap.put(dataItemId, consensus);
+            }
+        }
+
+        return consensusMap;
+    }
+
+    private Map<String, Object> resolveExportResultData(Annotation annotation,
+            Map<Long, AnnotationConsensus> consensusMap) {
+        AnnotationConsensus consensus = consensusMap.get(annotation.getDataItem().getId());
+        if (consensus != null && consensus.getFinalResult() != null && !consensus.getFinalResult().isEmpty()) {
+            return consensus.getFinalResult();
+        }
+
+        if ("STRICT_CONSENSUS".equalsIgnoreCase(finalResultPolicy)) {
+            throw new IllegalStateException(
+                    "Missing finalResult for data item " + annotation.getDataItem().getId()
+                            + " under STRICT_CONSENSUS policy");
+        }
+
+        return annotation.getResultData();
     }
 
     /**
