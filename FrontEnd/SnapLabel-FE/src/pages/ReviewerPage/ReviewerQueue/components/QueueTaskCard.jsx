@@ -9,13 +9,20 @@ const STATUS_LABEL = {
   overdue: { text: "Overdue", cls: "bg-rose-100 text-rose-700" },
 };
 
-function QueueTaskCard({ task }) {
+function QueueTaskCard({
+  task,
+  allowViewDetailWhenNoPending = false,
+  readOnlyDetail = false,
+  backTo = "/reviewer/queue",
+}) {
   const navigate = useNavigate();
   const displayStatus = task.isOverdue ? "overdue" : task.status;
   const [starting, setStarting] = useState(false);
+  const canOpenReviewDetail =
+    allowViewDetailWhenNoPending || task.needReviewCount > 0;
 
   const openReviewDetail = () => {
-    if (task.needReviewCount === 0 || starting) return;
+    if (!canOpenReviewDetail || starting) return;
     if (!task.reviewTaskId) {
       toast.error("Missing reviewTaskId for this task");
       return;
@@ -31,7 +38,9 @@ function QueueTaskCard({ task }) {
         reviewTaskId: task.reviewTaskId,
         annotatorTaskId: task.annotatorTaskId,
         annotations: task.annotationItems || [],
-        shouldMarkInProgress: task.status === "pending",
+        shouldMarkInProgress: !readOnlyDetail && task.status === "pending",
+        readOnly: readOnlyDetail,
+        backTo,
       },
     });
   };
@@ -92,17 +101,19 @@ function QueueTaskCard({ task }) {
           <div className="mt-2 flex flex-wrap gap-2">
             <button
               onClick={openReviewDetail}
-              disabled={task.needReviewCount === 0 || starting}
+              disabled={!canOpenReviewDetail || starting}
               className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
-                task.needReviewCount === 0 || starting
+                !canOpenReviewDetail || starting
                   ? "bg-slate-100 text-slate-400 cursor-not-allowed"
                   : "bg-violet-600 hover:bg-violet-700 text-white"
               }`}
             >
-              {task.needReviewCount === 0
-                ? "No pending item"
-                : starting
+              {starting
                   ? "Opening..."
+                : readOnlyDetail
+                  ? "View detail"
+                  : task.needReviewCount === 0
+                    ? "No pending item"
                   : task.status === "in_progress"
                     ? "Continue review"
                     : "Start review"}

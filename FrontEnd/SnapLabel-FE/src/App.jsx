@@ -18,6 +18,8 @@ import LayoutReviewer from "./layout/LayoutReviewer.jsx";
 import ReviewerQueuePage from "./pages/ReviewerPage/ReviewerQueue/ReviewerQueuePage.jsx";
 import ReviewDetailPage from "./pages/ReviewerPage/ReviewDetail/ReviewDetailPage.jsx";
 import ReviewerGuidelinesPage from "./pages/ReviewerPage/ReviewerGuidelinesPage.jsx";
+import ReviewerHistoryPage from "./pages/ReviewerPage/ReviewerHistoryPage.jsx";
+import ReviewerReReviewPage from "./pages/ReviewerPage/ReviewerReReviewPage.jsx";
 import { ToastContainer } from "react-toastify";
 import ManagerDashboardPage from "./pages/ManagerPage/ManagerDashboardPage.jsx";
 
@@ -112,6 +114,11 @@ function App() {
             }
           >
             <Route path="/reviewer/queue" element={<ReviewerQueuePage />} />
+            <Route path="/reviewer/history" element={<ReviewerHistoryPage />} />
+            <Route
+              path="/reviewer/re-review"
+              element={<ReviewerReReviewPage />}
+            />
             <Route
               path="/reviewer/review/task/:reviewTaskId"
               element={<ReviewDetailPage />}

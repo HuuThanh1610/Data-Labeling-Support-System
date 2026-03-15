@@ -5,6 +5,8 @@ import QueueHeader from "./components/QueueHeader";
 import QueueSearch from "./components/QueueSearch";
 import QueueTaskCard from "./components/QueueTaskCard";
 
+const SKELETON_TASK_COUNT = 3;
+
 const formatDate = (dateString) => {
   if (!dateString) return "-";
   return dateString.split("T")[0];
@@ -77,6 +79,26 @@ const mapReviewTask = (task) => {
   };
 };
 
+function QueueTaskCardSkeleton() {
+  return (
+    <div className="bg-white rounded-xl p-5 shadow-sm border border-slate-100 animate-pulse">
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex-1 min-w-0 space-y-3">
+          <div className="flex items-center gap-2">
+            <div className="h-5 w-44 rounded bg-slate-200" />
+            <div className="h-5 w-20 rounded-full bg-slate-200" />
+          </div>
+          <div className="h-4 w-72 rounded bg-slate-200" />
+          <div className="h-2 w-full rounded bg-slate-200" />
+          <div className="h-4 w-56 rounded bg-slate-200" />
+          <div className="h-10 w-32 rounded-lg bg-slate-200" />
+        </div>
+        <div className="h-10 w-32 rounded-lg bg-slate-200 shrink-0" />
+      </div>
+    </div>
+  );
+}
+
 function ReviewerQueuePage() {
   const dispatch = useDispatch();
   const { reviewerTasks, reviewerTasksLoading, reviewerTasksError } =
@@ -111,7 +133,6 @@ function ReviewerQueuePage() {
       const hasPending = toCount(task.needReviewCount) > 0;
       const matchStatus =
         filterStatus === "all" ||
-        (filterStatus === "overdue" && task.isOverdue) ||
         String(task.status) === String(filterStatus);
       const requiresPendingOnly =
         filterStatus === "pending" || filterStatus === "in_progress";
@@ -125,33 +146,30 @@ function ReviewerQueuePage() {
   }, [filterStatus, search, sortedTasks]);
 
   const headerStats = useMemo(
-    () => ({
-      total: filtered.reduce((sum, item) => sum + toCount(item.totalCount), 0),
-      submitted: filtered.reduce(
-        (sum, item) => sum + toCount(item.needReviewCount),
-        0,
-      ),
-      approved: filtered.reduce(
-        (sum, item) => sum + toCount(item.approvedCount),
-        0,
-      ),
-      rejected: filtered.reduce(
-        (sum, item) => sum + toCount(item.rejectedCount),
-        0,
-      ),
-    }),
+    () => {
+      const submitted = filtered.filter((item) => item.status === "pending").length;
+      const inProgress = filtered.filter((item) => item.status === "in_progress").length;
+
+      return {
+        // Total queue tasks only (do not derive from approved/rejected counts).
+        total: filtered.length,
+        submitted,
+        inProgress,
+        approved: filtered.reduce(
+          (sum, item) => sum + toCount(item.approvedCount),
+          0,
+        ),
+        rejected: filtered.reduce(
+          (sum, item) => sum + toCount(item.rejectedCount),
+          0,
+        ),
+      };
+    },
     [filtered],
   );
+  const hasAnyTasks = reviewTasks.length > 0;
 
-  if (reviewerTasksLoading) {
-    return (
-      <div className="flex items-center justify-center py-24">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-violet-500" />
-      </div>
-    );
-  }
-
-  if (reviewerTasksError) {
+  if (reviewerTasksError && !hasAnyTasks) {
     return (
       <div className="bg-white rounded-xl p-12 shadow-sm border border-slate-100 text-center">
         <p className="text-rose-500">{reviewerTasksError}</p>
@@ -161,7 +179,15 @@ function ReviewerQueuePage() {
 
   return (
     <div className="space-y-6">
-      <QueueHeader stats={headerStats} />
+      <QueueHeader stats={headerStats} loading={reviewerTasksLoading && !hasAnyTasks} />
+      {reviewerTasksLoading && hasAnyTasks && (
+        <p className="text-xs text-slate-400 px-1">Refreshing task data...</p>
+      )}
+      {reviewerTasksError && hasAnyTasks && (
+        <p className="text-xs text-rose-500 px-1">
+          {reviewerTasksError}
+        </p>
+      )}
       <QueueSearch
         search={search}
         onSearch={setSearch}
@@ -170,7 +196,12 @@ function ReviewerQueuePage() {
       />
 
       <div className="space-y-3">
-        {filtered.length === 0 && (
+        {reviewerTasksLoading && !hasAnyTasks && (
+          Array.from({ length: SKELETON_TASK_COUNT }).map((_, index) => (
+            <QueueTaskCardSkeleton key={`queue-skeleton-${index}`} />
+          ))
+        )}
+        {!reviewerTasksLoading && filtered.length === 0 && (
           <div className="bg-white rounded-xl p-12 text-center shadow-sm border border-slate-100">
             <div className="text-5xl mb-3">No Results</div>
             <p className="text-slate-500">No review tasks found.</p>

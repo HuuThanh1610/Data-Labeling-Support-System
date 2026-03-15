@@ -341,8 +341,11 @@ function ReviewDetailPage() {
     : Number.isFinite(reviewTaskIdFromState)
       ? reviewTaskIdFromState
       : reviewTaskIdFromStateAnnotations;
+  const isReadOnly = Boolean(location.state?.readOnly);
   const shouldMarkInProgress =
-    Boolean(location.state?.shouldMarkInProgress) && Boolean(reviewTaskId);
+    !isReadOnly &&
+    Boolean(location.state?.shouldMarkInProgress) &&
+    Boolean(reviewTaskId);
 
   useEffect(() => {
     if (!shouldMarkInProgress || !reviewTaskId) return;
@@ -385,6 +388,12 @@ function ReviewDetailPage() {
   }, [reviewTaskId, shouldMarkInProgress]);
 
   useEffect(() => {
+    if (isReadOnly) {
+      setErrorTypes([]);
+      setErrorTypeLoading(false);
+      return undefined;
+    }
+
     let isMounted = true;
 
     const loadErrorTypes = async () => {
@@ -425,25 +434,40 @@ function ReviewDetailPage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [isReadOnly]);
 
   useEffect(() => {
     let isMounted = true;
+    const deriveDecisionFromAnnotation = (annotation) => {
+      const status = normalizeReviewStatus(annotation.reviewStatus || annotation.status);
+      if (status === "approved") {
+        return { decision: "approve", selectedReason: "" };
+      }
+      if (status === "rejected") {
+        return { decision: "reject", selectedReason: "" };
+      }
+      return { decision: null, selectedReason: "" };
+    };
+
     const initializeDecisions = (sourceAnnotations) => {
       setDecisions((previous) => {
         const next = {};
         sourceAnnotations
-          .filter(
-            (annotation) =>
+          .filter((annotation) => {
+            if (isReadOnly) return true;
+            return (
               normalizeReviewStatus(annotation.reviewStatus || annotation.status) ===
-              "submitted",
-          )
+              "submitted"
+            );
+          })
           .forEach((annotation) => {
             const key = String(annotation.id);
-            next[key] = previous[key] || {
-              decision: null,
-              selectedReason: "",
-            };
+            next[key] = isReadOnly
+              ? deriveDecisionFromAnnotation(annotation)
+              : previous[key] || {
+                  decision: null,
+                  selectedReason: "",
+                };
           });
         return next;
       });
@@ -502,7 +526,7 @@ function ReviewDetailPage() {
     return () => {
       isMounted = false;
     };
-  }, [annotatorTaskId, reviewTaskId, stateAnnotations]);
+  }, [annotatorTaskId, isReadOnly, reviewTaskId, stateAnnotations]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -522,12 +546,14 @@ function ReviewDetailPage() {
 
   const reviewableAnnotations = useMemo(
     () =>
-      annotations.filter(
-        (annotation) =>
+      annotations.filter((annotation) => {
+        if (isReadOnly) return true;
+        return (
           normalizeReviewStatus(annotation.reviewStatus || annotation.status) ===
-          "submitted",
-      ),
-    [annotations],
+          "submitted"
+        );
+      }),
+    [annotations, isReadOnly],
   );
 
   const items = useMemo(
@@ -656,6 +682,7 @@ function ReviewDetailPage() {
   };
 
   const handleSubmit = async () => {
+    if (isReadOnly) return;
     if (submitting) return;
     if (items.length === 0) return;
     if (!reviewTaskId) {
@@ -786,6 +813,7 @@ function ReviewDetailPage() {
     annotations[0]?.task?.projectName ||
     annotations[0]?.task?.project?.name ||
     (projectId ? `Project #${projectId}` : "Review Queue");
+  const backTarget = location.state?.backTo || "/reviewer/queue";
 
   if (!currentItem) {
     return (
@@ -798,7 +826,7 @@ function ReviewDetailPage() {
             <p className="text-sm text-slate-500">No image is waiting for review in this project.</p>
           </div>
           <button
-            onClick={() => navigate("/reviewer/queue")}
+            onClick={() => navigate(backTarget)}
             className="text-sm text-slate-500 hover:text-slate-700 font-medium"
           >
             Back
@@ -826,10 +854,15 @@ function ReviewDetailPage() {
               Project datasets: {datasetNames.join(", ")}
             </p>
           )}
+          {isReadOnly && (
+            <p className="text-xs text-amber-700 mt-1 font-medium">
+              View-only mode from history
+            </p>
+          )}
         </div>
 
         <button
-          onClick={() => navigate("/reviewer/queue")}
+          onClick={() => navigate(backTarget)}
           className="text-sm text-slate-500 hover:text-slate-700 font-medium"
         >
           Back
@@ -853,7 +886,7 @@ function ReviewDetailPage() {
             loadingReasons={errorTypeLoading}
             onDecision={handleDecision}
             onReasonSelect={handleReasonSelect}
-            readOnly={false}
+            readOnly={isReadOnly}
           />
 
           <div className="lg:mt-auto">
@@ -866,7 +899,7 @@ function ReviewDetailPage() {
               rejectedCount={rejectedCount}
               onNavigate={setCurrentIndex}
               onSubmit={handleSubmit}
-              readOnly={false}
+              readOnly={isReadOnly}
               submitting={submitting}
             />
           </div>

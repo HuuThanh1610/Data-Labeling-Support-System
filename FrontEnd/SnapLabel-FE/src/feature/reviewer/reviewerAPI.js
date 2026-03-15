@@ -51,12 +51,10 @@ export const fetchReviewTasksByScope = async (scope = "todo") => {
   const normalizedScope = normalizeScope(scope);
 
   if (normalizedScope === "all") {
-    const [waitingResult, todoResult, overdueResult, completedResult] =
+    const [waitingResult, todoResult] =
       await Promise.allSettled([
         client.get(REVIEW_TASK_SCOPE_ENDPOINTS.pending),
         client.get(REVIEW_TASK_SCOPE_ENDPOINTS.todo),
-        safeClient.get(REVIEW_TASK_SCOPE_ENDPOINTS.overdue),
-        safeClient.get(REVIEW_TASK_SCOPE_ENDPOINTS.completed),
       ]);
 
     const waitingTasks =
@@ -73,24 +71,10 @@ export const fetchReviewTasksByScope = async (scope = "todo") => {
             "in_progress",
           )
         : [];
-    const overdueTasks =
-      overdueResult.status === "fulfilled"
-        ? mapQueueStatus(extractData(overdueResult.value), "overdue")
-        : [];
-    const completedTasks =
-      completedResult.status === "fulfilled"
-        ? mapQueueStatus(
-            filterByRawStatus(extractData(completedResult.value), "COMPLETED"),
-            "completed",
-          )
-        : [];
-
-    // Last group wins on duplicated IDs.
+    // Queue "all" only includes pending and in-progress.
     const merged = mergeByTaskId(
       waitingTasks,
       inProgressTasks,
-      overdueTasks,
-      completedTasks,
     );
     if (merged.length > 0) {
       return merged;
@@ -99,8 +83,6 @@ export const fetchReviewTasksByScope = async (scope = "todo") => {
     // If everything failed, surface the most useful error (prefer waiting/todo).
     if (waitingResult.status === "rejected") throw waitingResult.reason;
     if (todoResult.status === "rejected") throw todoResult.reason;
-    if (overdueResult.status === "rejected") throw overdueResult.reason;
-    if (completedResult.status === "rejected") throw completedResult.reason;
 
     return merged;
   }
