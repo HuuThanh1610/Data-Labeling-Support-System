@@ -1,16 +1,42 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.service;
 
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.PageResponse;
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.review.*;
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.*;
-import com.thanhnh.datalabel.datalabelingsupportsystem.repository.*;
-import lombok.RequiredArgsConstructor;
+import java.util.List;
+import java.util.stream.Collectors;
+
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
-import java.util.stream.Collectors;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.PageResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.review.ErrorTypeResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.review.PendingAnnotationResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.review.ResubmittedAnnotationResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.review.ReviewRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.review.ReviewResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.review.ReviewStatsResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.Annotation;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTask;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ErrorType;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.Project;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectMember;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectRole;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.Review;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewError;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewErrorId;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewStatus;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTask;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTaskStatus;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.User;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotationRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ErrorTypeRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectMemberRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ReviewErrorRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ReviewRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ReviewTaskRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.UserRepository;
+
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
@@ -140,7 +166,7 @@ public class ReviewService {
                 && (request.getComment() == null || request.getComment().trim().isEmpty())) {
             throw new IllegalArgumentException("Comment is required when rejecting or requesting fixes");
         }
-        
+
         // Get and validate ReviewTask
         ReviewTask reviewTask = reviewTaskRepository.findById(request.getReviewTaskId())
                 .orElseThrow(() -> new IllegalArgumentException("Review task not found: " + request.getReviewTaskId()));
@@ -155,14 +181,17 @@ public class ReviewService {
             throw new IllegalArgumentException("This review task does not belong to the project");
         }
         
-        // Verify task status is valid for review (ASSIGNED or IN_PROGRESS)
-        if (reviewTask.getStatus() != ReviewTaskStatus.ASSIGNED 
-                && reviewTask.getStatus() != ReviewTaskStatus.IN_PROGRESS) {
+        // Verify task status is valid for review (PENDING_REVIEW or IN_PROGRESS).
+        // Keep ASSIGNED for backward compatibility with old data.
+        if (reviewTask.getStatus() != ReviewTaskStatus.PENDING_REVIEW
+            && reviewTask.getStatus() != ReviewTaskStatus.ASSIGNED
+            && reviewTask.getStatus() != ReviewTaskStatus.IN_PROGRESS) {
             throw new IllegalArgumentException("Cannot submit review for a task with status: " + reviewTask.getStatus());
         }
         
-        // Auto-update task status to IN_PROGRESS if it's ASSIGNED
-        if (reviewTask.getStatus() == ReviewTaskStatus.ASSIGNED) {
+        // Auto-update task status to IN_PROGRESS if reviewer starts from waiting state.
+        if (reviewTask.getStatus() == ReviewTaskStatus.PENDING_REVIEW
+            || reviewTask.getStatus() == ReviewTaskStatus.ASSIGNED) {
             reviewTask.setStatus(ReviewTaskStatus.IN_PROGRESS);
             reviewTaskRepository.save(reviewTask);
         }

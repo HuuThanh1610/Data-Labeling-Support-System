@@ -1,20 +1,27 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.controller;
 
+import java.util.List;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.ApiResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.AnnotationResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.task.ReviewTaskResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTaskStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.User;
 import com.thanhnh.datalabel.datalabelingsupportsystem.service.ReviewTaskService;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/review-tasks")
@@ -43,7 +50,7 @@ public class ReviewTaskController {
     }
 
     @GetMapping("/my-tasks/todo")
-    @Operation(summary = "Lấy task cần làm", description = "Lấy các review task đang ở trạng thái ASSIGNED hoặc IN_PROGRESS")
+        @Operation(summary = "Lấy task cần làm", description = "Lấy các review task đang ở trạng thái PENDING_REVIEW hoặc IN_PROGRESS")
     public ResponseEntity<ApiResponse<List<ReviewTaskResponse>>> getMyTodoTasks(
             @AuthenticationPrincipal User currentUser) {
 
@@ -65,7 +72,7 @@ public class ReviewTaskController {
     }
 
     @GetMapping("/my-tasks/waiting-review")
-    @Operation(summary = "Lấy task chờ review", description = "Lấy các review task có annotator task ở trạng thái SUBMITTED")
+        @Operation(summary = "Lấy task chờ review", description = "Lấy các review task ở trạng thái PENDING_REVIEW")
     public ResponseEntity<ApiResponse<List<ReviewTaskResponse>>> getMyWaitingReviewTasks(
             @AuthenticationPrincipal User currentUser) {
 
@@ -124,7 +131,7 @@ public class ReviewTaskController {
         }
 
     @PutMapping("/{taskId}/start")
-    @Operation(summary = "Bắt đầu làm review task", description = "Chuyển review task từ ASSIGNED sang IN_PROGRESS")
+        @Operation(summary = "Bắt đầu làm review task", description = "Chuyển review task từ PENDING_REVIEW sang IN_PROGRESS")
     public ResponseEntity<ApiResponse<ReviewTaskResponse>> startTask(
             @PathVariable Long taskId,
             @AuthenticationPrincipal User currentUser) {
@@ -145,5 +152,17 @@ public class ReviewTaskController {
 
         return ResponseEntity.ok(ApiResponse.success(
                 "Hoàn thành review task thành công", task));
+    }
+
+    @PutMapping("/{taskId}/request-relabel")
+    @Operation(summary = "Yêu cầu re-label", description = "Reviewer đang review (IN_PROGRESS) chủ động yêu cầu annotator re-label bằng cách chuyển annotator task sang REWORK_REQUIRED")
+    public ResponseEntity<ApiResponse<ReviewTaskResponse>> requestReLabel(
+            @PathVariable Long taskId,
+            @AuthenticationPrincipal User currentUser) {
+
+        ReviewTaskResponse task = reviewTaskService.requestReLabel(taskId, currentUser.getId());
+
+        return ResponseEntity.ok(ApiResponse.success(
+                "Đã yêu cầu re-label thành công", task));
     }
 }

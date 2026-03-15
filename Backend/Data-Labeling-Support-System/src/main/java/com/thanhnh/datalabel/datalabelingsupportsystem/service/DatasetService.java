@@ -1,5 +1,17 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.service;
 
+import java.io.IOException;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.CreateDatasetRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.DatasetResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dataset.LinkDatasetResponse;
@@ -12,11 +24,11 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.DataItem;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Dataset;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.LabelSchema;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.Project;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectMember;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectRole;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTask;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTaskStatus;
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.Project;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotationRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotatorTaskRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DataItemRepository;
@@ -25,19 +37,9 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.repository.LabelSchemaRep
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectMemberRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ReviewTaskRepository;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
-
-import java.io.IOException;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -959,6 +961,7 @@ public class DatasetService {
 
         List<ProjectMember> reviewers = projectMemberRepository
                 .findByProjectIdAndProjectRoleAndIsActiveTrue(projectId, ProjectRole.REVIEWER);
+        TaskDateAllocation dates = calculateTaskDates(project.getStartDate(), project.getEndDate());
 
         for (AnnotatorTask oldTask : oldTasks) {
             if (oldTask.getStatus() == AnnotatorTaskStatus.ARCHIVED
@@ -1006,8 +1009,8 @@ public class DatasetService {
                 newTask.setTaskName("Label dataset: " + newDataset.getName());
                 newTask.setDescription("Annotate all items in dataset " + newDataset.getName());
                 newTask.setStatus(AnnotatorTaskStatus.ASSIGNED);
-                newTask.setStartDate(oldTask.getStartDate());
-                newTask.setDueDate(oldTask.getDueDate());
+                newTask.setStartDate(dates.annotationStart);
+                newTask.setDueDate(dates.annotationDue);
 
                 AnnotatorTask savedNewTask = annotatorTaskRepository.save(newTask);
                 createdTaskIds.add(savedNewTask.getId());
@@ -1020,8 +1023,8 @@ public class DatasetService {
                     reviewTask.setDescription("Review annotations by " + savedNewTask.getAnnotator().getUsername()
                             + " on dataset " + newDataset.getName());
                     reviewTask.setStatus(ReviewTaskStatus.ASSIGNED);
-                    reviewTask.setStartDate(savedNewTask.getStartDate());
-                    reviewTask.setDueDate(savedNewTask.getDueDate());
+                    reviewTask.setStartDate(dates.reviewStart);
+                    reviewTask.setDueDate(dates.reviewDue);
                     reviewTaskRepository.save(reviewTask);
                 }
             }
@@ -1105,7 +1108,9 @@ public class DatasetService {
                     continue;
                 }
 
-                if (task.getStatus() == AnnotatorTaskStatus.DELETED && reviewTask.getStatus() == ReviewTaskStatus.ASSIGNED) {
+                if (task.getStatus() == AnnotatorTaskStatus.DELETED
+                        && (reviewTask.getStatus() == ReviewTaskStatus.ASSIGNED
+                                || reviewTask.getStatus() == ReviewTaskStatus.PENDING_REVIEW)) {
                     reviewTask.setStatus(ReviewTaskStatus.DELETED);
                 } else {
                     reviewTask.setStatus(ReviewTaskStatus.ARCHIVED);
@@ -1196,27 +1201,24 @@ public class DatasetService {
             LocalDateTime now = LocalDateTime.now();
             return new TaskDateAllocation(
                     now,
-                    now.plusDays(30),
-                    now.plusDays(30),
-                    now.plusDays(43));
+                    now.plusDays(18),
+                    now,
+                    now.plusDays(30));
         }
 
         long totalDays = java.time.Duration.between(projectStart, projectEnd).toDays();
         long annotationDays = (long) (totalDays * 0.60);
-        long reviewDays = (long) (totalDays * 0.25);
 
         if (annotationDays < 1)
             annotationDays = 1;
-        if (reviewDays < 1)
-            reviewDays = 1;
 
         LocalDateTime annotationStart = projectStart;
         LocalDateTime annotationDue = projectStart.plusDays(annotationDays);
-        LocalDateTime reviewStart = annotationDue;
-        LocalDateTime reviewDue = reviewStart.plusDays(reviewDays);
+        LocalDateTime reviewStart = projectStart;
+        LocalDateTime reviewDue = projectEnd;
 
-        if (reviewDue.isAfter(projectEnd)) {
-            reviewDue = projectEnd;
+        if (annotationDue.isAfter(projectEnd)) {
+            annotationDue = projectEnd;
         }
 
         return new TaskDateAllocation(annotationStart, annotationDue, reviewStart, reviewDue);
