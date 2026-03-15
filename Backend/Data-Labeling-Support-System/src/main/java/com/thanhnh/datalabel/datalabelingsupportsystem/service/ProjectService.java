@@ -399,14 +399,58 @@ public class ProjectService {
 
         // Cập nhật labels nếu có
         if (request.getLabels() != null) {
+            // Sync mode: payload labels là danh sách cuối cùng cho các schema được gửi lên
+            // (upsert + remove labels cũ không còn trong payload)
+            Set<Long> touchedSchemaIds = new HashSet<>();
+            Map<Long, Set<Long>> keptLabelIdsBySchema = new HashMap<>();
+
+            if (request.getLabels().isEmpty()) {
+                // Empty list => clear all labels in all schemas of this project
+                List<LabelSchema> projectSchemas = labelSchemaRepository.findByProjectId(project.getId());
+                for (LabelSchema schema : projectSchemas) {
+                    List<Label> existingLabels = labelRepository.findByLabelSchemaId(schema.getId());
+                    if (!existingLabels.isEmpty()) {
+                        labelRepository.deleteAll(existingLabels);
+                    }
+                }
+            }
+
             for (UpdateLabelRequest labelRequest : request.getLabels()) {
                 if (labelRequest.getId() != null) {
                     // Update existing label
                     Label existingLabel = labelRepository.findById(labelRequest.getId())
                             .orElseThrow(
                                     () -> new RuntimeException("Label not found with id: " + labelRequest.getId()));
+
+                    // Verify label belongs to this project
+                    if (!existingLabel.getLabelSchema().getProject().getId().equals(project.getId())) {
+                        throw new RuntimeException("Label does not belong to this project");
+                    }
+
+                    Long oldSchemaId = existingLabel.getLabelSchema().getId();
+                    touchedSchemaIds.add(oldSchemaId);
+
+                    // Optional: move label to another schema in the same project
+                    if (labelRequest.getSchemaId() != null
+                            && !labelRequest.getSchemaId().equals(existingLabel.getLabelSchema().getId())) {
+                        LabelSchema targetSchema = labelSchemaRepository.findById(labelRequest.getSchemaId())
+                                .orElseThrow(() -> new RuntimeException(
+                                        "Label schema not found with id: " + labelRequest.getSchemaId()));
+
+                        if (!targetSchema.getProject().getId().equals(project.getId())) {
+                            throw new RuntimeException("Target label schema does not belong to this project");
+                        }
+
+                        existingLabel.setLabelSchema(targetSchema);
+                        touchedSchemaIds.add(targetSchema.getId());
+                    }
+
                     existingLabel.setLabelName(labelRequest.getLabelName());
-                    labelRepository.save(existingLabel);
+                    Label savedLabel = labelRepository.save(existingLabel);
+
+                    Long finalSchemaId = savedLabel.getLabelSchema().getId();
+                    keptLabelIdsBySchema.computeIfAbsent(finalSchemaId, key -> new HashSet<>())
+                            .add(savedLabel.getId());
                 } else if (labelRequest.getSchemaId() != null) {
                     // Create new label
                     LabelSchema schema = labelSchemaRepository.findById(labelRequest.getSchemaId())
@@ -418,11 +462,28 @@ public class ProjectService {
                         throw new RuntimeException("Label schema does not belong to this project");
                     }
 
+                    touchedSchemaIds.add(schema.getId());
+
                     Label newLabel = new Label();
                     newLabel.setLabelSchema(schema);
                     newLabel.setLabelName(labelRequest.getLabelName());
                     newLabel.setCreatedBy(resolveCurrentUser().orElse(project.getManager()));
-                    labelRepository.save(newLabel);
+                    Label savedLabel = labelRepository.save(newLabel);
+
+                    keptLabelIdsBySchema.computeIfAbsent(schema.getId(), key -> new HashSet<>())
+                            .add(savedLabel.getId());
+                }
+            }
+
+            // Remove stale labels in touched schemas
+            for (Long schemaId : touchedSchemaIds) {
+                Set<Long> keptIds = keptLabelIdsBySchema.getOrDefault(schemaId, Collections.emptySet());
+                List<Label> existingLabels = labelRepository.findByLabelSchemaId(schemaId);
+                List<Label> toDelete = existingLabels.stream()
+                        .filter(label -> !keptIds.contains(label.getId()))
+                        .collect(Collectors.toList());
+                if (!toDelete.isEmpty()) {
+                    labelRepository.deleteAll(toDelete);
                 }
             }
         }
