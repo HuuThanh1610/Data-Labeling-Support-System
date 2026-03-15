@@ -82,3 +82,19 @@ export const fetchMyAnnotationsByProject = async (
   );
   return response.data?.data || [];
 };
+
+export const fetchMyAnnotationsByTask = async (
+  taskId,
+  page = 0,
+  size = 20,
+  sortBy = "createdAt",
+  sortDir = "DESC",
+) => {
+  const response = await apiClient().get(
+    `/api/annotations/tasks/${taskId}/my-annotations`,
+    {
+      params: { page, size, sortBy, sortDir },
+    },
+  );
+  return response.data?.data || [];
+};

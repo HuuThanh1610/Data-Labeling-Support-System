@@ -1,44 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { fabric } from "fabric";
 import { useCanvasInitialization } from "../../../../../../../hooks/useCanvasInitialization";
+import { usePolygonSync } from "../../../../../../../hooks/usePolygonSync";
 import {
-  BOX_COLORS,
-  getBoxColor,
+  clampPolygonValue,
+  getNextPolygonColor,
+  getPolygonDistance,
   hexToRgba,
-} from "../../../../../../../helper/boundingBoxHelper";
+  resolvePolygonLabelPosition,
+} from "../../../../../../../helper/polygonHelper";
 import DrawingControls from "../BoundingBoxCanvas/components/DrawingControls";
-
-const clampValue = (value, min, max) => Math.min(max, Math.max(min, value));
-const distance = (a, b) => Math.hypot((a?.x || 0) - (b?.x || 0), (a?.y || 0) - (b?.y || 0));
-const POLYGON_LABEL_TOP_OFFSET = 19;
-const POLYGON_LABEL_BOTTOM_OFFSET = 5;
-
-const resolvePolygonLabelPosition = (
-  canvasPoints,
-  labelText,
-  imageRef,
-) => {
-  if (!Array.isArray(canvasPoints) || canvasPoints.length === 0 || !imageRef) {
-    return { x: 0, y: 0 };
-  }
-
-  const topMostPoint = canvasPoints.reduce((currentTop, point) =>
-    point.y < currentTop.y ? point : currentTop,
-  canvasPoints[0]);
-  const scaleX = imageRef.scaleX ?? imageRef.scale ?? 1;
-  const offsetX = imageRef.offsetX ?? 0;
-  const offsetY = imageRef.offsetY ?? 0;
-  const renderedWidth = (imageRef.width ?? 0) * scaleX;
-  const estimatedLabelWidth = Math.max(48, String(labelText || "").length * 7 + 10);
-  const maxLabelX = Math.max(offsetX, offsetX + renderedWidth - estimatedLabelWidth);
-  const x = clampValue(topMostPoint.x, offsetX, maxLabelX);
-  const y =
-    topMostPoint.y - POLYGON_LABEL_TOP_OFFSET < offsetY
-      ? topMostPoint.y + POLYGON_LABEL_BOTTOM_OFFSET
-      : topMostPoint.y - POLYGON_LABEL_TOP_OFFSET;
-
-  return { x, y };
-};
 
 const PolygonCanvas = ({
   imageUrl,
@@ -121,8 +92,8 @@ const PolygonCanvas = ({
       if (!bounds || !pointer) return pointer;
 
       return {
-        x: clampValue(pointer.x, bounds.left, bounds.right),
-        y: clampValue(pointer.y, bounds.top, bounds.bottom),
+        x: clampPolygonValue(pointer.x, bounds.left, bounds.right),
+        y: clampPolygonValue(pointer.y, bounds.top, bounds.bottom),
       };
     },
     [getImageBounds],
@@ -209,8 +180,8 @@ const PolygonCanvas = ({
       const maxY = Math.max(1, (imageRef.height ?? 1) - 1);
 
       return {
-        x: clampValue((canvasPoint.x - offsetX) / scaleX, 0, maxX),
-        y: clampValue((canvasPoint.y - offsetY) / scaleY, 0, maxY),
+        x: clampPolygonValue((canvasPoint.x - offsetX) / scaleX, 0, maxX),
+        y: clampPolygonValue((canvasPoint.y - offsetY) / scaleY, 0, maxY),
       };
     },
     [imageRef],
@@ -225,18 +196,7 @@ const PolygonCanvas = ({
 
       const currentPolygons = getCurrentItemPolygons();
       const fallbackName = `Polygon ${currentPolygons.length + 1}`;
-      const usedColors = new Set(
-        currentPolygons
-          .map((polygon) => String(polygon.color || "").trim().toLowerCase())
-          .filter(Boolean),
-      );
-
-      let polygonColor = BOX_COLORS.find(
-        (color) => !usedColors.has(color.toLowerCase()),
-      );
-      if (!polygonColor) {
-        polygonColor = BOX_COLORS[0];
-      }
+      const polygonColor = getNextPolygonColor(currentPolygons);
 
       const imagePoints = canvasPoints.map(toImagePoint);
       const newPolygon = {
@@ -414,109 +374,16 @@ const PolygonCanvas = ({
     renderTemporaryDrawing(drawingPoints, previewPointer);
   }, [drawingPoints, previewPointer, renderTemporaryDrawing]);
 
-  useEffect(() => {
-    if (!fabricCanvas || !isReady || !imageRef) return;
-
-    const objectsToRemove = fabricCanvas.getObjects().filter(
-      (object) =>
-        (object.type === "polygon" && object.polygonId) ||
-        (object.type === "text" && object.polygonId) ||
-        (object.type === "circle" && object.isPolygonVertexHandle),
-    );
-    objectsToRemove.forEach((object) => {
-      fabricCanvas.remove(object);
-    });
-
-    getCurrentItemPolygons().forEach((polygon, index) => {
-      const color = getBoxColor(polygon, labelSchema);
-      const scaleX = imageRef.scaleX ?? imageRef.scale ?? 1;
-      const scaleY = imageRef.scaleY ?? imageRef.scale ?? 1;
-      const offsetX = imageRef.offsetX ?? 0;
-      const offsetY = imageRef.offsetY ?? 0;
-      const canvasPoints = (polygon.points || []).map((point) => ({
-        x: offsetX + Number(point.x || 0) * scaleX,
-        y: offsetY + Number(point.y || 0) * scaleY,
-      }));
-
-      if (canvasPoints.length < 3) return;
-
-      const isSelected =
-        !readOnly &&
-        selectedPolygonId !== null &&
-        String(selectedPolygonId) === String(polygon.id);
-      const polygonObject = new fabric.Polygon(canvasPoints, {
-        fill: hexToRgba(color, isSelected ? 0.26 : 0.2),
-        stroke: color,
-        strokeWidth: isSelected ? 2.5 : 2,
-        selectable: false,
-        evented: false,
-        lockMovementX: true,
-        lockMovementY: true,
-        lockScalingX: true,
-        lockScalingY: true,
-        lockRotation: true,
-        hasControls: false,
-        hoverCursor: "default",
-        polygonId: polygon.id,
-      });
-      fabricCanvas.add(polygonObject);
-
-      const polygonLabel = polygon.name || `Polygon ${index + 1}`;
-      const labelPosition = resolvePolygonLabelPosition(
-        canvasPoints,
-        polygonLabel,
-        imageRef,
-      );
-      const text = new fabric.Text(polygonLabel, {
-        left: labelPosition.x,
-        top: labelPosition.y,
-        fontSize: 12,
-        fill: "#FFFFFF",
-        backgroundColor: color,
-        selectable: false,
-        evented: false,
-        polygonId: polygon.id,
-      });
-      fabricCanvas.add(text);
-
-      if (isSelected && !readOnly) {
-        const vertexRadius = 5;
-        canvasPoints.forEach((point, pointIndex) => {
-          const vertexHandle = new fabric.Circle({
-            left: point.x - vertexRadius,
-            top: point.y - vertexRadius,
-            radius: vertexRadius,
-            fill: "#ffffff",
-            stroke: color,
-            strokeWidth: 2,
-            selectable: true,
-            evented: true,
-            hasControls: false,
-            hasBorders: false,
-            lockScalingX: true,
-            lockScalingY: true,
-            lockRotation: true,
-            hoverCursor: "grab",
-            polygonId: polygon.id,
-            pointIndex,
-            isPolygonVertexHandle: true,
-          });
-          fabricCanvas.add(vertexHandle);
-        });
-      }
-    });
-
-    fabricCanvas.discardActiveObject();
-    fabricCanvas.requestRenderAll();
-  }, [
+  usePolygonSync(
     fabricCanvas,
-    getCurrentItemPolygons,
     imageRef,
-    isReady,
+    polygons,
+    currentItemId,
     labelSchema,
     readOnly,
     selectedPolygonId,
-  ]);
+    resolvePolygonLabelPosition,
+  );
 
   useEffect(() => {
     if (!fabricCanvas || !isReady) return;
@@ -545,7 +412,10 @@ const PolygonCanvas = ({
       if (!isPointerInsideImageBounds(pointer)) return;
 
       const currentPoints = drawingPointsRef.current;
-      if (currentPoints.length >= 3 && distance(pointer, currentPoints[0]) <= 12) {
+      if (
+        currentPoints.length >= 3 &&
+        getPolygonDistance(pointer, currentPoints[0]) <= 12
+      ) {
         finalizePolygon(currentPoints);
         return;
       }

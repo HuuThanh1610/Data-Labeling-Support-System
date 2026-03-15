@@ -165,6 +165,11 @@ export const fetchReviewTaskAnnotations = async (taskId) => {
   return response.data?.data || response.data || [];
 };
 
+export const fetchReviewTaskById = async (taskId) => {
+  const response = await apiClient().get(`/api/review-tasks/${taskId}`);
+  return response.data?.data || response.data || null;
+};
+
 export const startReviewTask = async (taskId) => {
   const response = await apiClient().put(`/api/review-tasks/${taskId}/start`, {});
   return response.data?.data || response.data || null;
@@ -186,6 +191,11 @@ export const fetchTaskDataItems = async (
     params: { page, size, sortBy, sortDir },
   });
   return response.data?.data || response.data || {};
+};
+
+export const fetchErrorTypes = async () => {
+  const response = await createSafeAuthClient().get("/api/error-types");
+  return response.data?.data || response.data || [];
 };
 
 export const submitReviewDecision = async ({

@@ -22,6 +22,7 @@ import {
 } from "./annotatorSlice";
 import {
   fetchMyTasks,
+  fetchMyAnnotationsByTask,
   fetchTaskById,
   fetchMyAnnotationsByProject,
   startAnnotatorTask as startAnnotatorTaskApi,
@@ -51,15 +52,15 @@ function* fetchTasksSaga(action) {
     let tasks = [];
 
     if (scope === "active") {
-      const [todoTasks, completedTasks] = yield all([
-        call(fetchMyTasks, "todo"),
-        call(fetchMyTasks, "completed"),
-      ]);
-      tasks = mergeTasksById(todoTasks, completedTasks);
+      tasks = yield call(fetchMyTasks, "todo");
     } else if (scope === "todo") {
       tasks = yield call(fetchMyTasks, "todo");
     } else if (scope === "history") {
-      tasks = yield call(fetchMyTasks, "overdue");
+      const [submittedTasks, overdueTasks] = yield all([
+        call(fetchMyTasks, "completed"),
+        call(fetchMyTasks, "overdue"),
+      ]);
+      tasks = mergeTasksById(submittedTasks, overdueTasks);
     } else if (scope === "completed" || scope === "overdue") {
       tasks = yield call(fetchMyTasks, scope);
     } else {
@@ -82,14 +83,17 @@ function* fetchTasksSaga(action) {
 function* fetchMyAnnotationsSaga(action) {
   try {
     const {
+      taskId,
       projectId,
       pageSize = 200,
       sortBy = "createdAt",
       sortDir = "DESC",
     } = action.payload || {};
 
-    if (!projectId) {
-      throw new Error("Missing projectId");
+    const hasTaskId = Boolean(taskId);
+    const hasProjectId = Boolean(projectId);
+    if (!hasTaskId && !hasProjectId) {
+      throw new Error("Missing taskId or projectId");
     }
 
     let currentPage = 0;
@@ -99,8 +103,8 @@ function* fetchMyAnnotationsSaga(action) {
 
     while (currentPage < totalPages) {
       const pageData = yield call(
-        fetchMyAnnotationsByProject,
-        projectId,
+        hasTaskId ? fetchMyAnnotationsByTask : fetchMyAnnotationsByProject,
+        hasTaskId ? taskId : projectId,
         currentPage,
         pageSize,
         sortBy,

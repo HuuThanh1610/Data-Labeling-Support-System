@@ -2,7 +2,6 @@
 import { fabric } from "fabric";
 import {
   hexToRgba,
-  findLabelById,
   getBoxColor,
 } from "../helper/boundingBoxHelper";
 
@@ -12,7 +11,6 @@ export const useBoundingBoxSync = (
   boundingBoxes,
   currentItemId,
   labelSchema,
-  isDrawing,
   readOnly = false,
   selectedBoxId = null,
 ) => {
@@ -152,20 +150,11 @@ export const useBoundingBoxSync = (
     imageRef,
     getCurrentItemBoxes,
     labelSchema,
-    isDrawing,
     readOnly,
     selectedBoxId,
   ]);
 
   useEffect(() => {
-    if (!fabricCanvas || !imageRef) return;
     syncBoundingBoxes();
   }, [syncBoundingBoxes]);
-
-  return {
-    syncBoundingBoxes,
-    getCurrentItemBoxes,
-    findLabelById: (id) => findLabelById(id, labelSchema),
-    getBoxColor: (box) => getBoxColor(box, labelSchema),
-  };
 };

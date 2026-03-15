@@ -212,8 +212,48 @@ function* replaceIndependentDatasetFilesSaga(action) {
 }
 
 function* fetchProjectDetailSaga(action) {
-  const { projectId, onSuccess, onError } = action.payload || {};
+  const { projectId, onSuccess, onError, minimal = false } =
+    action.payload || {};
   try {
+    if (minimal) {
+      const project = yield call(fetchProjectById, projectId);
+      if (!project) {
+        throw new Error("Failed to load project details");
+      }
+
+      const schemas = Array.isArray(project.labelSchemas)
+        ? project.labelSchemas
+        : [];
+      const labelsMap = {};
+      schemas.forEach((schema) => {
+        labelsMap[schema.id] = Array.isArray(schema.labels)
+          ? schema.labels
+          : [];
+      });
+
+      const detailData = {
+        project,
+        datasets: Array.isArray(project.datasetIds)
+          ? project.datasetIds.map((datasetId) => ({ id: datasetId }))
+          : [],
+        schemas,
+        labelsMap,
+        guidelines: Array.isArray(project.guidelines)
+          ? project.guidelines
+          : [],
+        sectionErrors: {
+          general: null,
+          datasets: null,
+          labels: null,
+          guidelines: null,
+        },
+      };
+
+      yield put(fetchProjectDetailSuccess(detailData));
+      if (onSuccess) onSuccess(detailData);
+      return;
+    }
+
     const toMessage = (error, fallback) =>
       error?.response?.data?.message || error?.message || fallback;
     const safeFetch = async (fetcher, fallback, fallbackMessage) => {

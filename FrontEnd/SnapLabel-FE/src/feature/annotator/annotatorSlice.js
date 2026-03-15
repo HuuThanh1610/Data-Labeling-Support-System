@@ -1,13 +1,6 @@
-import { createSlice } from "@reduxjs/toolkit";
+﻿import { createSlice } from "@reduxjs/toolkit";
 
 const initialState = {
-  dataItems: [],
-  currentItem: null,
-  currentItemIndex: 0,
-  labelSchema: [],
-  selectedLabels: [],
-  annotations: [],
-  annotationType: "", // '' | 'classification' | 'bounding_box' | 'polygon'
   tasks: [],
   tasksLoading: false,
   tasksError: null,
@@ -27,73 +20,6 @@ const annotatorSlice = createSlice({
   name: "annotator",
   initialState,
   reducers: {
-    // Data items
-    setDataItems: (state, action) => {
-      state.dataItems = action.payload;
-    },
-    setCurrentItem: (state, action) => {
-      state.currentItem = action.payload;
-    },
-    setCurrentItemIndex: (state, action) => {
-      state.currentItemIndex = action.payload;
-    },
-
-    // Navigation
-    nextItem: (state) => {
-      if (state.currentItemIndex < state.dataItems.length - 1) {
-        state.currentItemIndex += 1;
-        state.currentItem = state.dataItems[state.currentItemIndex];
-      }
-    },
-    previousItem: (state) => {
-      if (state.currentItemIndex > 0) {
-        state.currentItemIndex -= 1;
-        state.currentItem = state.dataItems[state.currentItemIndex];
-      }
-    },
-
-    // Label management
-    setLabelSchema: (state, action) => {
-      state.labelSchema = action.payload;
-    },
-    addSelectedLabel: (state, action) => {
-      const { schemaId, labelId } = action.payload;
-      state.selectedLabels.push({ schemaId, labelId });
-    },
-    removeSelectedLabel: (state, action) => {
-      const labelId = action.payload;
-      state.selectedLabels = state.selectedLabels.filter(
-        (item) => item.labelId !== labelId,
-      );
-    },
-    clearSelectedLabels: (state) => {
-      state.selectedLabels = [];
-    },
-
-    // Annotations
-    setAnnotations: (state, action) => {
-      state.annotations = action.payload;
-    },
-    addAnnotation: (state, action) => {
-      state.annotations.push(action.payload);
-    },
-
-    // Annotation type
-    setAnnotationType: (state, action) => {
-      state.annotationType = action.payload;
-    },
-
-    // Reset toàn bộ khi rời trang annotation
-    resetAnnotator: (state) => {
-      state.dataItems = [];
-      state.currentItem = null;
-      state.currentItemIndex = 0;
-      state.labelSchema = [];
-      state.selectedLabels = [];
-      state.annotations = [];
-      state.annotationType = "";
-    },
-
     // Tasks
     fetchTasksRequest: (state) => {
       state.tasksLoading = true;
@@ -220,19 +146,6 @@ const annotatorSlice = createSlice({
 });
 
 export const {
-  setDataItems,
-  setCurrentItem,
-  setCurrentItemIndex,
-  nextItem,
-  previousItem,
-  setLabelSchema,
-  addSelectedLabel,
-  removeSelectedLabel,
-  clearSelectedLabels,
-  setAnnotations,
-  addAnnotation,
-  setAnnotationType,
-  resetAnnotator,
   fetchTasksRequest,
   fetchTasksSuccess,
   fetchTasksFailure,
