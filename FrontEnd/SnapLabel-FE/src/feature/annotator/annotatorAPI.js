@@ -67,6 +67,21 @@ export const saveAnnotationToProject = async (
   return response.data?.data || null;
 };
 
+export const createLabelWhileAnnotating = async (
+  projectId,
+  taskId,
+  labelName,
+) => {
+  const payload = {
+    labelName: String(labelName || "").trim(),
+  };
+  const response = await apiClient().post(
+    `/labels/projects/${projectId}/tasks/${taskId}`,
+    payload,
+  );
+  return response.data?.data || null;
+};
+
 export const fetchMyAnnotationsByProject = async (
   projectId,
   page = 0,

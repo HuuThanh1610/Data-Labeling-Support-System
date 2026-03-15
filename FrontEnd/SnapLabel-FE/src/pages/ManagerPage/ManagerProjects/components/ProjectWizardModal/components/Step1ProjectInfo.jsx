@@ -103,17 +103,13 @@ const Step1ProjectInfo = ({
       </div>
       <div className="flex flex-col gap-2">
         <label className="text-sm font-medium text-slate-700">Status</label>
-        <select
-          value={projectInfo.status}
-          onChange={(e) =>
-            setProjectInfo((p) => ({ ...p, status: e.target.value }))
-          }
-          className="rounded-xl border border-slate-200 px-4 py-2 text-sm focus:ring-2 focus:ring-indigo-400 focus:outline-none"
-        >
-          {["DRAFT", "ACTIVE", "ARCHIVED"].map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700">
+          <span className="font-semibold">DRAFT</span>
+          <p className="mt-1 text-xs text-slate-500">
+            The project will be activated automatically when the start date is
+            reached.
+          </p>
+        </div>
       </div>
       <div className="flex flex-col gap-2">
         <label className="text-sm font-medium text-slate-700">
