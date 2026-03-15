@@ -63,7 +63,7 @@ public class AnnotationController {
         }
 
         @PostMapping("/projects/{projectId}")
-        @Operation(summary = "Save annotation", description = "Create or update an annotation for a data item")
+        @Operation(summary = "Create annotation", description = "Create a new annotation for a data item")
         public ResponseEntity<ApiResponse<AnnotationResponse>> saveAnnotation(
                         @PathVariable Long projectId,
                         @Valid @RequestBody SaveAnnotationRequest request,
@@ -72,7 +72,7 @@ public class AnnotationController {
                 AnnotationResponse response = annotationService.saveAnnotation(
                                 projectId, request, currentUser.getId());
 
-                return ResponseEntity.ok(ApiResponse.success("Annotation saved successfully", response));
+                return ResponseEntity.ok(ApiResponse.success("Annotation created successfully", response));
         }
 
         @PutMapping("/projects/{projectId}/{annotationId}")
