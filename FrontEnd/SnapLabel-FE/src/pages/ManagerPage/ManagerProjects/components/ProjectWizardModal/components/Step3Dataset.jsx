@@ -1,4 +1,5 @@
 import React from "react";
+import { DatasetSelectionSkeleton } from "../../ProjectFlowSkeletons";
 
 const Step3Dataset = ({
   availableDatasets,
@@ -31,9 +32,7 @@ const Step3Dataset = ({
       </div>
 
       <div className="divide-y divide-slate-100 rounded-xl border border-slate-100 bg-white">
-        {loadingDatasets && (
-          <div className="px-4 py-3 text-sm text-slate-600">Loading dataset list...</div>
-        )}
+        {loadingDatasets && <DatasetSelectionSkeleton rowCount={5} />}
 
         {!loadingDatasets && datasetError && (
           <div className="bg-rose-50 px-4 py-3 text-sm text-rose-700">{datasetError}</div>

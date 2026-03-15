@@ -81,7 +81,7 @@ const Step1ProjectInfo = ({
 
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2 md:col-span-2">
         <label className="text-sm font-medium text-slate-700">
           Project name <span className="text-rose-500">*</span>
         </label>
@@ -100,16 +100,9 @@ const Step1ProjectInfo = ({
         {showErrors && errors?.name && (
           <p className="text-xs text-rose-600">{errors.name}</p>
         )}
-      </div>
-      <div className="flex flex-col gap-2">
-        <label className="text-sm font-medium text-slate-700">Status</label>
-        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700">
-          <span className="font-semibold">DRAFT</span>
-          <p className="mt-1 text-xs text-slate-500">
-            The project will be activated automatically when the start date is
-            reached.
-          </p>
-        </div>
+        <p className="text-xs text-slate-500">
+          Status is set automatically to DRAFT when creating a project.
+        </p>
       </div>
       <div className="flex flex-col gap-2">
         <label className="text-sm font-medium text-slate-700">

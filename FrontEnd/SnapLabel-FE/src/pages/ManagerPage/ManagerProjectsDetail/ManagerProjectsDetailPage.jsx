@@ -20,6 +20,10 @@ import DatasetDetails from "./components/DatasetDetails";
 import Step3Dataset from "../ManagerProjects/components/ProjectWizardModal/components/Step3Dataset";
 import Step4Guideline from "../ManagerProjects/components/ProjectWizardModal/components/Step4Guideline";
 import Step5Members from "../ManagerProjects/components/ProjectWizardModal/components/Step5Members";
+import {
+  ProjectDetailLoadingSkeleton,
+  SkeletonBlock,
+} from "../ManagerProjects/components/ProjectFlowSkeletons";
 
 const statusColors = {
   DRAFT: "bg-slate-50 text-slate-700 border-slate-200",
@@ -70,6 +74,7 @@ function ManagerProjectsDetailPage() {
   const [openDeleteModal, setOpenDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [openEditModal, setOpenEditModal] = useState(false);
+  const [openDiscardEditModal, setOpenDiscardEditModal] = useState(false);
   const [editStep, setEditStep] = useState(0);
   const [showEditStepErrors, setShowEditStepErrors] = useState(false);
   const [updating, setUpdating] = useState(false);
@@ -89,6 +94,7 @@ function ManagerProjectsDetailPage() {
   const [editMembers, setEditMembers] = useState([
     { userId: "", role: "ANNOTATOR" },
   ]);
+  const isProjectActive = String(project?.status || "").toUpperCase() === "ACTIVE";
 
   const loadProjectData = useCallback(() => {
     dispatch(fetchProjectDetailRequest({ projectId }));
@@ -363,6 +369,7 @@ function ManagerProjectsDetailPage() {
 
   const handleOpenEdit = () => {
     if (!project) return;
+    if (isProjectActive) return;
     const form = {
       name: project.name || "",
       description: project.description || "",
@@ -404,16 +411,28 @@ function ManagerProjectsDetailPage() {
       buildSnapshot(form, labels, datasetIds, guides, members)
     );
     dispatch(fetchWizardBootstrapRequest());
+    setOpenDiscardEditModal(false);
     setOpenEditModal(true);
   };
 
   const handleCloseEdit = () => {
     if (updating) return;
-    if (
-      hasUnsavedChanges &&
-      !window.confirm("Discard unsaved changes and close this update dialog?")
-    )
+    if (hasUnsavedChanges) {
+      setOpenDiscardEditModal(true);
       return;
+    }
+    setOpenEditModal(false);
+    setShowEditStepErrors(false);
+    setOpenDiscardEditModal(false);
+  };
+
+  const handleKeepEditing = () => {
+    setOpenDiscardEditModal(false);
+  };
+
+  const handleDiscardUnsavedAndCloseEdit = () => {
+    if (updating) return;
+    setOpenDiscardEditModal(false);
     setOpenEditModal(false);
     setShowEditStepErrors(false);
   };
@@ -475,6 +494,8 @@ function ManagerProjectsDetailPage() {
           toast.success("Project updated successfully.");
           setUpdating(false);
           setOpenEditModal(false);
+          setOpenDiscardEditModal(false);
+          setShowEditStepErrors(false);
           loadProjectData();
         },
         onError: (message) => {
@@ -513,16 +534,28 @@ function ManagerProjectsDetailPage() {
             Project Detail
           </p>
           <h1 className="text-3xl font-semibold text-slate-900">
-            {project?.name || "Loading..."}
+            {detailLoading ? (
+              <span className="block">
+                <SkeletonBlock className="h-9 w-72 rounded-lg" />
+              </span>
+            ) : (
+              project?.name || "-"
+            )}
           </h1>
           <p className="text-sm text-slate-600">
-            {project?.description || "-"}
+            {detailLoading ? (
+              <SkeletonBlock className="h-4 w-96 max-w-full" />
+            ) : (
+              project?.description || "-"
+            )}
           </p>
         </div>
         <div className="flex gap-3">
           <button
             onClick={handleOpenEdit}
-            className="rounded-lg border border-indigo-200 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
+            disabled={detailLoading || !project || isProjectActive}
+            title={isProjectActive ? "Active projects cannot be edited." : ""}
+            className="rounded-lg border border-indigo-200 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Edit project
           </button>
@@ -546,11 +579,7 @@ function ManagerProjectsDetailPage() {
           {detailError}
         </div>
       )}
-      {detailLoading && (
-        <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 text-sm text-slate-600 shadow-sm">
-          Loading project details...
-        </div>
-      )}
+      {detailLoading && <ProjectDetailLoadingSkeleton />}
 
       {!detailLoading && project && (
         <>
@@ -754,6 +783,7 @@ function ManagerProjectsDetailPage() {
 
       {selectedDataset && (
         <DatasetDetails
+          key={selectedDataset.id}
           projectId={projectId}
           dataset={selectedDataset}
           onClose={() => setSelectedDataset(null)}
@@ -1072,6 +1102,35 @@ function ManagerProjectsDetailPage() {
                 className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
               >
                 {updating ? "Saving..." : "Save changes"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {openDiscardEditModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-4">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-lg">
+            <h3 className="text-lg font-semibold text-slate-900">
+              Discard unsaved changes?
+            </h3>
+            <p className="mt-2 text-sm text-slate-600">
+              Discard unsaved changes and close this update dialog?
+            </p>
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                onClick={handleKeepEditing}
+                disabled={updating}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50"
+              >
+                Keep editing
+              </button>
+              <button
+                onClick={handleDiscardUnsavedAndCloseEdit}
+                disabled={updating}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                Discard and close
               </button>
             </div>
           </div>

@@ -13,6 +13,11 @@ import {
   updateIndependentDatasetRequest,
   uploadFilesToIndependentDatasetRequest,
 } from "../../feature/project/projectSlice";
+import {
+  DatasetFilesLoadingSkeleton,
+  DatasetTableLoadingRows,
+  SkeletonBlock,
+} from "./components/ManagerFlowSkeletons";
 
 const FILES_PER_PAGE = 20;
 const DATASETS_PER_PAGE = 10;
@@ -437,12 +442,16 @@ function ManagerDatasetsPage() {
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <h2 className="text-lg font-semibold text-slate-900">Dataset List</h2>
           <div className="flex items-center gap-3">
-            {loading && (
-              <span className="text-xs text-slate-500">Loading...</span>
+            {loading ? (
+              <>
+                <SkeletonBlock className="h-4 w-20" />
+                <SkeletonBlock className="h-4 w-24" />
+              </>
+            ) : (
+              <span className="text-xs text-slate-500">
+                Showing {pagedDatasets.length} / {filteredDatasets.length}
+              </span>
             )}
-            <span className="text-xs text-slate-500">
-              Showing {pagedDatasets.length} / {filteredDatasets.length}
-            </span>
           </div>
         </div>
         <div className="overflow-x-auto">
@@ -457,16 +466,7 @@ function ManagerDatasetsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {loading && (
-                <tr>
-                  <td
-                    colSpan={5}
-                    className="px-4 py-6 text-center text-slate-500"
-                  >
-                    Loading datasets...
-                  </td>
-                </tr>
-              )}
+              {loading && <DatasetTableLoadingRows rowCount={6} />}
               {!loading && error && (
                 <tr>
                   <td
@@ -777,9 +777,13 @@ function ManagerDatasetsPage() {
                 <h3 className="text-lg font-semibold text-slate-900">
                   Dataset: {fileModalDataset.name}
                 </h3>
-                <p className="text-xs text-slate-500">
-                  {fileItems.length} files
-                </p>
+                <div className="text-xs text-slate-500">
+                  {filesLoading ? (
+                    <SkeletonBlock className="h-3 w-20" />
+                  ) : (
+                    `${fileItems.length} files`
+                  )}
+                </div>
               </div>
               <button
                 onClick={() => {
@@ -800,9 +804,7 @@ function ManagerDatasetsPage() {
                   available for independent datasets here.
                 </div>
               )}
-              {filesLoading && (
-                <p className="text-sm text-slate-600">Loading files...</p>
-              )}
+              {filesLoading && <DatasetFilesLoadingSkeleton itemCount={12} />}
               {!filesLoading && filesError && (
                 <p className="text-sm text-rose-600">{filesError}</p>
               )}

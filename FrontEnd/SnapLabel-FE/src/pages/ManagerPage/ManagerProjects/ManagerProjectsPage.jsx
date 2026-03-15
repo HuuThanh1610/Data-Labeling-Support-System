@@ -7,6 +7,10 @@ import {
   fetchProjectsRequest,
 } from "../../../feature/project/projectSlice";
 import ProjectWizardModal from "./components/ProjectWizardModal/ProjectWizardModal";
+import {
+  ProjectTableLoadingRows,
+  SkeletonBlock,
+} from "./components/ProjectFlowSkeletons";
 
 const statusColors = {
   DRAFT: "bg-slate-50 text-slate-700 border-slate-200",
@@ -76,9 +80,7 @@ function ManagerProjectsPage() {
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-slate-600">Status</span>
             <div className="flex gap-2">
-              {loading && (
-                <span className="text-xs text-indigo-700">Loading data...</span>
-              )}
+              {loading && <SkeletonBlock className="h-4 w-24" />}
               {error && <span className="text-xs text-rose-700">Error: {error}</span>}
             </div>
           </div>
@@ -104,7 +106,7 @@ function ManagerProjectsPage() {
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <h2 className="text-lg font-semibold text-slate-900">Project List</h2>
           <div className="flex items-center gap-2">
-            {loading && <span className="text-xs text-slate-500">Refreshing...</span>}
+            {loading && <SkeletonBlock className="h-4 w-20" />}
             <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
               {filtered.length} projects
             </span>
@@ -123,13 +125,7 @@ function ManagerProjectsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {loading && (
-                <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
-                    Loading project list...
-                  </td>
-                </tr>
-              )}
+              {loading && <ProjectTableLoadingRows rowCount={6} />}
               {!loading && error && (
                 <tr>
                   <td colSpan={6} className="px-4 py-6 text-center text-rose-600">
@@ -137,7 +133,8 @@ function ManagerProjectsPage() {
                   </td>
                 </tr>
               )}
-              {filtered.map((p) => (
+              {!loading &&
+                filtered.map((p) => (
                 <tr key={p.id} className="hover:bg-slate-50/70">
                   <td className="px-4 py-3 font-semibold text-slate-900">{p.name}</td>
                   <td className="px-4 py-3 text-slate-700">{p.managerName || "N/A"}</td>
@@ -169,7 +166,7 @@ function ManagerProjectsPage() {
                     </button>
                   </td>
                 </tr>
-              ))}
+                ))}
             </tbody>
           </table>
           {!loading && !error && !filtered.length && (
