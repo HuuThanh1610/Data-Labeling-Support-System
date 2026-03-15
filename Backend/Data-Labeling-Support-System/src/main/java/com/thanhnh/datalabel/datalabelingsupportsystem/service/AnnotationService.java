@@ -125,7 +125,7 @@ public class AnnotationService {
     }
 
     /**
-     * Save or update annotation for a data item
+     * Save a new annotation for a data item
      */
     @Transactional
     public AnnotationResponse saveAnnotation(Long projectId, SaveAnnotationRequest request, Long userId) {
@@ -155,32 +155,23 @@ public class AnnotationService {
             throw new IllegalArgumentException("This task does not belong to the project");
         }
 
-        // Check if annotation already exists for this task and data item
+        // Create endpoint only: do not allow upsert behavior here.
         Optional<Annotation> existingAnnotation = annotationRepository
                 .findByAnnotatorTaskIdAndDataItemId(annotatorTask.getId(), dataItem.getId())
                 .filter(a -> a.getAnnotator().getId().equals(userId));
 
-        Review latestReview = existingAnnotation
-                .map(annotation -> getLatestReview(annotation.getId()))
-                .orElse(null);
-        boolean isRejectedFixFlow = latestReview != null
-            && latestReview.getStatus() == ReviewStatus.REJECTED
-            && (annotatorTask.getStatus() == AnnotatorTaskStatus.SUBMITTED
-                || annotatorTask.getStatus() == AnnotatorTaskStatus.REWORK_REQUIRED);
+        if (existingAnnotation.isPresent()) {
+            throw new IllegalArgumentException(
+                    "Annotation already exists for this data item in the task. Use update endpoint instead.");
+        }
 
-        // Verify task status is valid for annotation.
-        // Normal annotation is allowed on ASSIGNED/IN_PROGRESS.
-        // Rejected annotations can be fixed even after the task was SUBMITTED.
+        // New annotation is allowed only on ASSIGNED/IN_PROGRESS.
         if (annotatorTask.getStatus() != AnnotatorTaskStatus.ASSIGNED
-                && annotatorTask.getStatus() != AnnotatorTaskStatus.IN_PROGRESS
-                && !isRejectedFixFlow) {
+                && annotatorTask.getStatus() != AnnotatorTaskStatus.IN_PROGRESS) {
             throw new IllegalArgumentException("Cannot annotate on a task with status: " + annotatorTask.getStatus());
         }
 
-        // Move task into REWORK_REQUIRED (if needed) and reopen completed review tasks.
-        if (isRejectedFixFlow) {
-            reopenAnnotatorTaskForRejectedFix(annotatorTask);
-        } else if (annotatorTask.getStatus() == AnnotatorTaskStatus.ASSIGNED) {
+        if (annotatorTask.getStatus() == AnnotatorTaskStatus.ASSIGNED) {
             annotatorTask.setStatus(AnnotatorTaskStatus.IN_PROGRESS);
             annotatorTaskRepository.save(annotatorTask);
         }
@@ -188,32 +179,18 @@ public class AnnotationService {
         // Allow annotator to create new labels inside the task's label schema
         createMissingLabelsForTask(annotatorTask, request.getNewLabels());
 
-        Annotation annotation;
-        if (existingAnnotation.isPresent()) {
-            // Update existing annotation
-            annotation = existingAnnotation.get();
+        Annotation annotation = new Annotation();
+        annotation.setDataItem(dataItem);
+        annotation.setResultData(request.getResultData());
+        annotation.setTimeSpentSeconds(request.getTimeSpentSeconds());
 
-            if (latestReview != null && latestReview.getStatus() == ReviewStatus.APPROVED) {
-                throw new IllegalArgumentException("Cannot update annotation that has been approved");
-            }
+        // Fetch and set annotator from database
+        User annotator = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
+        annotation.setAnnotator(annotator);
 
-            annotation.setResultData(request.getResultData());
-            annotation.setTimeSpentSeconds(request.getTimeSpentSeconds());
-        } else {
-            // Create new annotation
-            annotation = new Annotation();
-            annotation.setDataItem(dataItem);
-            annotation.setResultData(request.getResultData());
-            annotation.setTimeSpentSeconds(request.getTimeSpentSeconds());
-
-            // Fetch and set annotator from database
-            User annotator = userRepository.findById(userId)
-                    .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
-            annotation.setAnnotator(annotator);
-            
-            // Set annotator task (FIXED: This was missing and causing database constraint violation)
-            annotation.setAnnotatorTask(annotatorTask);
-        }
+        // Link annotation to the selected task
+        annotation.setAnnotatorTask(annotatorTask);
 
         annotation = annotationRepository.save(annotation);
 
