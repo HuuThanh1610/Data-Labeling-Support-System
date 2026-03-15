@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchTasksRequest } from "../../../feature/annotator/annotatorSlice";
@@ -10,7 +10,6 @@ const MY_TASK_STATUS_OPTIONS = [
   { value: "all", label: "All statuses" },
   { value: "assigned", label: "Assigned" },
   { value: "in_progress", label: "In Progress" },
-  { value: "submitted", label: "Submitted" },
 ];
 
 const normalizeApiStatus = (apiStatus) =>
@@ -51,6 +50,34 @@ const mapTask = (task) => ({
   isOverdue: Boolean(task.isOverdue),
 });
 
+const ACTIVE_STATUS_PRIORITY = {
+  in_progress: 0,
+  assigned: 1,
+};
+
+const resolveDueTimestamp = (task) => {
+  const timestamp = new Date(task?.dueDateTime || "").getTime();
+  return Number.isFinite(timestamp) ? timestamp : Number.POSITIVE_INFINITY;
+};
+
+const compareActiveTaskOrder = (left, right) => {
+  const leftPriority = ACTIVE_STATUS_PRIORITY[left?.status] ?? 99;
+  const rightPriority = ACTIVE_STATUS_PRIORITY[right?.status] ?? 99;
+  if (leftPriority !== rightPriority) {
+    return leftPriority - rightPriority;
+  }
+
+  const leftDue = resolveDueTimestamp(left);
+  const rightDue = resolveDueTimestamp(right);
+  if (leftDue !== rightDue) {
+    return leftDue - rightDue;
+  }
+
+  return String(left?.projectName || "").localeCompare(
+    String(right?.projectName || ""),
+  );
+};
+
 const TasksPage = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
@@ -78,19 +105,28 @@ const TasksPage = () => {
     }
   }, []);
 
-  const tasks = (annotatorTasks || [])
-    .map(mapTask)
-    .filter((task) => !task.isOverdue);
+  const tasks = useMemo(
+    () =>
+      (annotatorTasks || [])
+        .map(mapTask)
+        .filter((task) => !task.isOverdue)
+        .sort(compareActiveTaskOrder),
+    [annotatorTasks],
+  );
 
-  const filteredTasks = tasks.filter((task) => {
-    if (filters.status !== "all" && task.status !== filters.status) return false;
-    if (!filters.search) return true;
-    const query = filters.search.toLowerCase();
-    return (
-      task.projectName.toLowerCase().includes(query) ||
-      task.description.toLowerCase().includes(query)
-    );
-  });
+  const filteredTasks = useMemo(
+    () =>
+      tasks.filter((task) => {
+        if (filters.status !== "all" && task.status !== filters.status) return false;
+        if (!filters.search) return true;
+        const query = filters.search.toLowerCase();
+        return (
+          task.projectName.toLowerCase().includes(query) ||
+          task.description.toLowerCase().includes(query)
+        );
+      }),
+    [filters.search, filters.status, tasks],
+  );
 
   const handleStartTask = (task) => {
     const normalizedStatus = normalizeApiStatus(task.rawStatus);
@@ -98,12 +134,7 @@ const TasksPage = () => {
       normalizedStatus === "ASSIGNED" ||
       normalizedStatus === "IN_PROGRESS";
 
-    if (!canOpen) {
-      if (normalizedStatus === "SUBMITTED") {
-        alert("Task has been submitted and is waiting for review.");
-      }
-      return;
-    }
+    if (!canOpen) return;
 
     setStartingTaskId(task.id);
     navigate(`/annotator/annotation/${task.id}`, {
@@ -114,22 +145,6 @@ const TasksPage = () => {
         taskStatus: task.rawStatus,
         backTarget: "tasks",
         shouldMarkInProgress: normalizedStatus === "ASSIGNED",
-      },
-    });
-    setStartingTaskId(null);
-  };
-
-  const handleViewSubmittedDetail = (task) => {
-    const normalizedStatus = normalizeApiStatus(task.rawStatus);
-    if (normalizedStatus !== "SUBMITTED") return;
-
-    setStartingTaskId(task.id);
-    navigate(`/annotator/annotation/${task.id}`, {
-      state: {
-        readOnly: true,
-        projectId: task.projectId,
-        datasetId: task.datasetId,
-        backTarget: "tasks",
       },
     });
     setStartingTaskId(null);
@@ -177,7 +192,6 @@ const TasksPage = () => {
             key={task.id}
             task={task}
             onStart={handleStartTask}
-            onDetail={handleViewSubmittedDetail}
             onViewGuideline={handleViewGuideline}
             isLoading={startingTaskId === task.id}
           />

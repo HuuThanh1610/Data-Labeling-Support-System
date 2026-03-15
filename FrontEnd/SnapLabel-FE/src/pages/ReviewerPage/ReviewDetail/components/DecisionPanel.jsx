@@ -3,13 +3,24 @@ import React from "react";
 function DecisionPanel({
   currentDecision,
   selectedReason,
-  comment,
   rejectReasons,
+  loadingReasons = false,
   onDecision,
   onReasonSelect,
-  onCommentChange,
   readOnly = false,
 }) {
+  const normalizedRejectReasons = (Array.isArray(rejectReasons) ? rejectReasons : [])
+    .map((reason) => {
+      if (typeof reason === "string") {
+        return { value: reason, label: reason, disabled: false };
+      }
+      const value = String(reason?.value ?? "").trim();
+      const label = String(reason?.label ?? "").trim();
+      if (!value || !label) return null;
+      return { value, label, disabled: Boolean(reason?.disabled) };
+    })
+    .filter(Boolean);
+
   return (
     <div className="bg-white rounded-xl p-5 shadow-sm border border-slate-100">
       <h3 className="text-sm font-semibold text-slate-700 mb-3">Decision</h3>
@@ -50,28 +61,20 @@ function DecisionPanel({
             Rejection reason <span className="text-rose-500">*</span>
           </label>
           <select
-            disabled={readOnly}
+            disabled={readOnly || loadingReasons}
             value={selectedReason}
             onChange={(e) => onReasonSelect(e.target.value)}
             className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-violet-400 focus:ring-1 focus:ring-violet-300 text-slate-700"
           >
-            <option value="">-- Select a reason --</option>
-            {rejectReasons.map((r) => (
-              <option key={r} value={r}>
-                {r}
+            <option value="">
+              {loadingReasons ? "Loading reasons..." : "-- Select a reason --"}
+            </option>
+            {normalizedRejectReasons.map((reason) => (
+              <option key={reason.value} value={reason.value} disabled={reason.disabled}>
+                {reason.label}
               </option>
             ))}
           </select>
-          {selectedReason === "Other" && (
-            <textarea
-              disabled={readOnly}
-              value={comment}
-              onChange={(e) => onCommentChange(e.target.value)}
-              placeholder="Enter a specific reason..."
-              rows={3}
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg resize-none focus:outline-none focus:border-violet-400 focus:ring-1 focus:ring-violet-300"
-            />
-          )}
         </div>
       )}
     </div>

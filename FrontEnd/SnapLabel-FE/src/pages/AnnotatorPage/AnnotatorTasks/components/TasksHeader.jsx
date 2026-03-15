@@ -13,15 +13,15 @@ const ACTIVE_STATS = [
     cardClass: "bg-blue-50",
     textClass: "text-blue-600",
   },
+];
+
+const HISTORY_STATS = [
   {
     key: "submitted",
     label: "Submitted",
     cardClass: "bg-purple-50",
     textClass: "text-purple-600",
   },
-];
-
-const HISTORY_STATS = [
   {
     key: "overdue",
     label: "Overdue",

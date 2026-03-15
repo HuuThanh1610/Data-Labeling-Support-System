@@ -4,6 +4,8 @@ import { useDispatch, useSelector } from "react-redux";
 import { fetchProjectDetailRequest } from "../../../feature/project/projectSlice";
 import {
   completeReviewTask,
+  fetchErrorTypes,
+  fetchReviewTaskById,
   fetchReviewTaskAnnotations,
   startReviewTask,
   submitReviewDecision,
@@ -14,16 +16,6 @@ import AnnotationInfoPanel from "./components/AnnotationInfoPanel";
 import DecisionPanel from "./components/DecisionPanel";
 import ReviewNavigation from "./components/ReviewNavigation";
 import { parseCocoResultData } from "../../../helper/cocoAnnotationHelper";
-
-const REJECT_REASONS = [
-  "Incorrect label",
-  "Incorrect bounding box position or size",
-  "Missing important label",
-  "Image is blurry / low quality",
-  "Duplicate annotation",
-  "Not following labeling guidelines",
-  "Other",
-];
 
 const mapSchemaType = (type) => {
   if ((type || "").toUpperCase() === "BOUNDING_BOX") return "bounding_box";
@@ -313,6 +305,8 @@ function ReviewDetailPage() {
   const [submitting, setSubmitting] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [decisions, setDecisions] = useState({});
+  const [errorTypes, setErrorTypes] = useState([]);
+  const [errorTypeLoading, setErrorTypeLoading] = useState(false);
   const [imgSize, setImgSize] = useState({ width: 0, height: 0 });
   const hasRequestedInProgressSync = useRef(false);
 
@@ -358,11 +352,26 @@ function ReviewDetailPage() {
 
     const syncTaskStatus = async () => {
       try {
+        const task = await fetchReviewTaskById(reviewTaskId);
+        const currentStatus = String(task?.status || "").toUpperCase();
+
+        // Start only when task is still ASSIGNED.
+        if (currentStatus && currentStatus !== "ASSIGNED") return;
+
         await startReviewTask(reviewTaskId);
       } catch (error) {
         const statusCode = getStatusCode(error);
+        const message = String(
+          error?.response?.data?.message || error?.message || "",
+        ).toLowerCase();
         // Ignore stale status race (already started by another session/click).
-        if (statusCode === 400 || statusCode === 409) return;
+        if (
+          statusCode === 400 ||
+          statusCode === 409 ||
+          message.includes("assigned status")
+        ) {
+          return;
+        }
 
         toast.error(
           error?.response?.data?.message ||
@@ -374,6 +383,49 @@ function ReviewDetailPage() {
 
     syncTaskStatus();
   }, [reviewTaskId, shouldMarkInProgress]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadErrorTypes = async () => {
+      setErrorTypeLoading(true);
+      try {
+        const data = await fetchErrorTypes();
+        if (!isMounted) return;
+
+        const normalized = (Array.isArray(data) ? data : [])
+          .map((item) => {
+            const id = Number(item?.id);
+            const name = String(item?.name || "").trim();
+            if (!Number.isFinite(id) || id <= 0 || !name) return null;
+            return {
+              id,
+              name,
+              severity: item?.severity || "",
+            };
+          })
+          .filter(Boolean);
+
+        setErrorTypes(normalized);
+      } catch (error) {
+        if (!isMounted) return;
+        setErrorTypes([]);
+        toast.error(
+          error?.response?.data?.message ||
+            error?.message ||
+            "Failed to load rejection reasons",
+        );
+      } finally {
+        if (isMounted) setErrorTypeLoading(false);
+      }
+    };
+
+    loadErrorTypes();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -391,7 +443,6 @@ function ReviewDetailPage() {
             next[key] = previous[key] || {
               decision: null,
               selectedReason: "",
-              comment: "",
             };
           });
         return next;
@@ -515,6 +566,23 @@ function ReviewDetailPage() {
     [defaultAnnotationType, labelById, labelByName, reviewableAnnotations],
   );
 
+  const rejectReasonOptions = useMemo(() => {
+    return errorTypes.map((errorType) => ({
+      value: String(errorType.id),
+      label: errorType.name,
+      id: errorType.id,
+      severity: errorType.severity,
+    }));
+  }, [errorTypes]);
+
+  const rejectReasonByValue = useMemo(() => {
+    const lookup = new Map();
+    rejectReasonOptions.forEach((option) => {
+      lookup.set(option.value, option);
+    });
+    return lookup;
+  }, [rejectReasonOptions]);
+
   useEffect(() => {
     if (items.length === 0) {
       setCurrentIndex(0);
@@ -534,9 +602,8 @@ function ReviewDetailPage() {
     ? decisions[currentItem.id] || {
         decision: null,
         selectedReason: "",
-        comment: "",
       }
-    : { decision: null, selectedReason: "", comment: "" };
+    : { decision: null, selectedReason: "" };
 
   const approvedCount = useMemo(
     () =>
@@ -563,43 +630,27 @@ function ReviewDetailPage() {
 
   const handleDecision = (nextDecision) => {
     if (!currentItem) return;
-    setDecisions((previous) => ({
-      ...previous,
-      [currentItem.id]: {
-        decision: nextDecision,
-        selectedReason: nextDecision === "approve" ? "" : previous[currentItem.id]?.selectedReason || "",
-        comment:
-          nextDecision === "approve"
-            ? ""
-            : previous[currentItem.id]?.selectedReason &&
-                previous[currentItem.id]?.selectedReason !== "Other"
-              ? previous[currentItem.id].selectedReason
-              : previous[currentItem.id]?.comment || "",
-      },
-    }));
+    setDecisions((previous) => {
+      const previousDecision = previous[currentItem.id] || {};
+      return {
+        ...previous,
+        [currentItem.id]: {
+          decision: nextDecision,
+          selectedReason:
+            nextDecision === "approve" ? "" : previousDecision.selectedReason || "",
+        },
+      };
+    });
   };
 
-  const handleReasonSelect = (reason) => {
+  const handleReasonSelect = (reasonValue) => {
     if (!currentItem) return;
     setDecisions((previous) => ({
       ...previous,
       [currentItem.id]: {
         ...previous[currentItem.id],
         decision: "reject",
-        selectedReason: reason,
-        comment: reason === "Other" ? "" : reason || "",
-      },
-    }));
-  };
-
-  const handleCommentChange = (value) => {
-    if (!currentItem) return;
-    setDecisions((previous) => ({
-      ...previous,
-      [currentItem.id]: {
-        ...previous[currentItem.id],
-        decision: "reject",
-        comment: value,
+        selectedReason: reasonValue,
       },
     }));
   };
@@ -612,17 +663,11 @@ function ReviewDetailPage() {
       return;
     }
 
-    const payloads = [];
     for (let idx = 0; idx < items.length; idx += 1) {
       const item = items[idx];
       const decisionState = decisions[item.id];
       const decision = decisionState?.decision;
-      const comment = String(decisionState?.comment || "").trim();
-      const normalizedErrorTypeIds = Array.isArray(decisionState?.errorTypeIds)
-        ? decisionState.errorTypeIds
-            .map((id) => Number(id))
-            .filter((id) => Number.isFinite(id) && id > 0)
-        : [];
+      const selectedReason = String(decisionState?.selectedReason || "").trim();
 
       if (!decision) {
         setCurrentIndex(idx);
@@ -630,27 +675,51 @@ function ReviewDetailPage() {
         return;
       }
 
-      if (decision === "reject" && !comment) {
+      if (decision === "reject" && !selectedReason) {
         setCurrentIndex(idx);
-        toast.error("Please provide a rejection reason.");
+        toast.error("Please select a rejection reason.");
         return;
       }
-
-      payloads.push({
-        annotationId: item.annotationId,
-        status: decision === "reject" ? "NEED_FIX" : "APPROVED",
-        comment: decision === "reject" ? comment : "",
-        errorTypeIds: normalizedErrorTypeIds,
-        reviewTaskId,
-      });
     }
 
     setSubmitting(true);
     setAnnotationError(null);
+    let failedIndex = -1;
     try {
-      for (const payload of payloads) {
+      for (let idx = 0; idx < items.length; idx += 1) {
+        failedIndex = idx;
+        const item = items[idx];
+        const decisionState = decisions[item.id];
+        const decision = decisionState?.decision;
+
+        if (decision === "approve") {
+          await submitReviewDecision({
+            annotationId: item.annotationId,
+            status: "APPROVED",
+            comment: "",
+            errorTypeIds: [],
+            reviewTaskId,
+          });
+          continue;
+        }
+
+        const selectedReason = String(decisionState?.selectedReason || "").trim();
+        const existingErrorTypeId = Number(selectedReason);
+        if (!Number.isFinite(existingErrorTypeId) || existingErrorTypeId <= 0) {
+          throw new Error("Invalid rejection reason selected.");
+        }
+
+        const comment = String(rejectReasonByValue.get(selectedReason)?.label || "").trim();
+        const errorTypeIds = [existingErrorTypeId];
+
         // Submit sequentially so first failing image can be shown immediately.
-        await submitReviewDecision(payload);
+        await submitReviewDecision({
+          annotationId: item.annotationId,
+          status: "REJECTED",
+          comment,
+          errorTypeIds,
+          reviewTaskId,
+        });
       }
 
       await completeReviewTask(reviewTaskId);
@@ -658,6 +727,9 @@ function ReviewDetailPage() {
       setSubmitted(true);
       setTimeout(() => navigate("/reviewer/queue"), 1000);
     } catch (error) {
+      if (failedIndex >= 0) {
+        setCurrentIndex(failedIndex);
+      }
       const message =
         error.response?.data?.message || error.message || "Failed to submit review";
       setAnnotationError(message);
@@ -777,11 +849,10 @@ function ReviewDetailPage() {
           <DecisionPanel
             currentDecision={currentDecision}
             selectedReason={currentDecision.selectedReason || ""}
-            comment={currentDecision.comment || ""}
-            rejectReasons={REJECT_REASONS}
+            rejectReasons={rejectReasonOptions}
+            loadingReasons={errorTypeLoading}
             onDecision={handleDecision}
             onReasonSelect={handleReasonSelect}
-            onCommentChange={handleCommentChange}
             readOnly={false}
           />
 

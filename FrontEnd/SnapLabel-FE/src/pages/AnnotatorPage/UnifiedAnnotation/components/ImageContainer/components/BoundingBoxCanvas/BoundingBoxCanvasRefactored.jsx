@@ -202,7 +202,6 @@ const BoundingBoxCanvas = ({
     boundingBoxes,
     currentItemId,
     labelSchema,
-    isDrawing,
     readOnly,
     selectedBoxId,
   );

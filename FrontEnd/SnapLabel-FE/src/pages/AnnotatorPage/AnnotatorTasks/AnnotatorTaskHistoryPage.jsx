@@ -8,20 +8,31 @@ import TaskCard from "./components/TaskCard";
 
 const HISTORY_STATUS_OPTIONS = [
   { value: "all", label: "All statuses" },
+  { value: "submitted", label: "Submitted" },
   { value: "overdue", label: "Overdue" },
 ];
 
+const normalizeApiStatus = (apiStatus) =>
+  String(apiStatus || "").trim().toUpperCase();
+
+const mapStatus = (apiStatus, isOverdue) => {
+  if (isOverdue) return "overdue";
+  if (normalizeApiStatus(apiStatus) === "SUBMITTED") return "submitted";
+  return "overdue";
+};
+
 const mapTask = (task) => {
+  const isOverdue = Boolean(task.isOverdue);
   return {
     id: task.id,
     projectId: task.projectId,
     projectName: task.projectName,
     description: task.datasetName || "",
     rawStatus: task.status,
-    status: "overdue",
+    status: mapStatus(task.status, isOverdue),
     dueDate: task.dueDate ? task.dueDate.split("T")[0] : null,
     dueDateTime: task.dueDate || null,
-    isOverdue: true,
+    isOverdue,
     datasetId: task.datasetId,
     completedItems: task.completedItems ?? 0,
     itemsCount: task.totalItems ?? 0,
@@ -128,7 +139,7 @@ const AnnotatorTaskHistoryPage = () => {
               No history tasks found
             </h3>
             <p className="text-slate-600">
-              Overdue tasks will appear here.
+              Submitted and overdue tasks will appear here.
             </p>
           </div>
         )}
