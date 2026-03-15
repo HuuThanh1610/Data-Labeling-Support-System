@@ -30,7 +30,6 @@ const stepTitles = [
 const initialProjectInfo = {
   name: "",
   description: "",
-  status: "DRAFT",
   startDate: "",
   endDateTime: "",
 };
@@ -257,7 +256,6 @@ const ProjectWizardModal = ({ open, onClose }) => {
     () =>
       !!projectInfo.name?.trim() ||
       !!projectInfo.description?.trim() ||
-      projectInfo.status !== initialProjectInfo.status ||
       !!projectInfo.startDate ||
       !!projectInfo.endDateTime ||
       !!labelSchema.schemaName?.trim() ||
@@ -308,7 +306,6 @@ const ProjectWizardModal = ({ open, onClose }) => {
     const projectPayload = {
       name: projectInfo.name?.trim(),
       description: projectInfo.description,
-      status: "DRAFT",
       startDate: normalizeInputDateTime(projectInfo.startDate),
       endDate: normalizeInputDateTime(projectInfo.endDateTime),
       members: members
