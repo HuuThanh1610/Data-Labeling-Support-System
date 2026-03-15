@@ -26,6 +26,7 @@ const stepTitles = [
   "Members",
   "Confirmation",
 ];
+const DEFAULT_PROJECT_STATUS = "DRAFT";
 
 const initialProjectInfo = {
   name: "",
@@ -306,6 +307,7 @@ const ProjectWizardModal = ({ open, onClose }) => {
     const projectPayload = {
       name: projectInfo.name?.trim(),
       description: projectInfo.description,
+      status: DEFAULT_PROJECT_STATUS,
       startDate: normalizeInputDateTime(projectInfo.startDate),
       endDate: normalizeInputDateTime(projectInfo.endDateTime),
       members: members
