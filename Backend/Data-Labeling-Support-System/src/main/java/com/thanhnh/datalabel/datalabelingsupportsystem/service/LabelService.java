@@ -4,9 +4,12 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.CreateLabelRequ
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.LabelResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Label;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.LabelSchema;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.User;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.LabelRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.LabelSchemaRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +30,7 @@ public class LabelService {
         Label label = new Label();
         label.setLabelSchema(schema);
         label.setLabelName(request.getLabelName());
+        label.setCreatedBy(resolveCurrentUser().orElse(schema.getProject().getManager()));
         
         Label savedLabel = labelRepository.save(label);
         return mapToResponse(savedLabel);
@@ -51,7 +55,22 @@ public class LabelService {
         return new LabelResponse(
                 label.getId(),
                 label.getLabelSchema().getId(),
-                label.getLabelName()
+                label.getLabelName(),
+                label.getCreatedBy() != null ? label.getCreatedBy().getId() : null
         );
+    }
+
+    private java.util.Optional<User> resolveCurrentUser() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null) {
+            return java.util.Optional.empty();
+        }
+
+        Object principal = authentication.getPrincipal();
+        if (principal instanceof User user) {
+            return java.util.Optional.of(user);
+        }
+
+        return java.util.Optional.empty();
     }
 }
