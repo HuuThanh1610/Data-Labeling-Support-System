@@ -17,6 +17,7 @@ import org.springframework.util.StringUtils;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Comparator;
 import java.util.stream.Collectors;
 
 @Service
@@ -30,6 +31,7 @@ public class AnnotationService {
     private final ProjectRepository projectRepository;
     private final DatasetRepository datasetRepository;
     private final AnnotatorTaskRepository annotatorTaskRepository;
+    private final ReviewTaskRepository reviewTaskRepository;
     private final UserRepository userRepository;
     private final LabelRepository labelRepository;
 
@@ -151,21 +153,6 @@ public class AnnotationService {
         if (!annotatorTask.getProject().getId().equals(projectId)) {
             throw new IllegalArgumentException("This task does not belong to the project");
         }
-        
-        // Verify task status is valid for annotation (ASSIGNED or IN_PROGRESS)
-        if (annotatorTask.getStatus() != AnnotatorTaskStatus.ASSIGNED 
-                && annotatorTask.getStatus() != AnnotatorTaskStatus.IN_PROGRESS) {
-            throw new IllegalArgumentException("Cannot annotate on a task with status: " + annotatorTask.getStatus());
-        }
-        
-        // Auto-update task status to IN_PROGRESS if it's ASSIGNED
-        if (annotatorTask.getStatus() == AnnotatorTaskStatus.ASSIGNED) {
-            annotatorTask.setStatus(AnnotatorTaskStatus.IN_PROGRESS);
-            annotatorTaskRepository.save(annotatorTask);
-        }
-
-        // Allow annotator to create new labels inside the task's label schema
-        createMissingLabelsForTask(annotatorTask, request.getNewLabels());
 
         // Check if annotation already exists for this user and data item
         Optional<Annotation> existingAnnotation = annotationRepository
@@ -174,17 +161,40 @@ public class AnnotationService {
                 .filter(a -> a.getAnnotator().getId().equals(userId))
                 .findFirst();
 
+        Review latestReview = existingAnnotation
+                .map(annotation -> getLatestReview(annotation.getId()))
+                .orElse(null);
+        boolean isRejectedFixFlow = latestReview != null
+            && latestReview.getStatus() == ReviewStatus.REJECTED
+            && (annotatorTask.getStatus() == AnnotatorTaskStatus.SUBMITTED
+                || annotatorTask.getStatus() == AnnotatorTaskStatus.REWORK_REQUIRED);
+
+        // Verify task status is valid for annotation.
+        // Normal annotation is allowed on ASSIGNED/IN_PROGRESS.
+        // Rejected annotations can be fixed even after the task was SUBMITTED.
+        if (annotatorTask.getStatus() != AnnotatorTaskStatus.ASSIGNED
+                && annotatorTask.getStatus() != AnnotatorTaskStatus.IN_PROGRESS
+                && !isRejectedFixFlow) {
+            throw new IllegalArgumentException("Cannot annotate on a task with status: " + annotatorTask.getStatus());
+        }
+
+        // Move task into REWORK_REQUIRED (if needed) and reopen completed review tasks.
+        if (isRejectedFixFlow) {
+            reopenAnnotatorTaskForRejectedFix(annotatorTask);
+        } else if (annotatorTask.getStatus() == AnnotatorTaskStatus.ASSIGNED) {
+            annotatorTask.setStatus(AnnotatorTaskStatus.IN_PROGRESS);
+            annotatorTaskRepository.save(annotatorTask);
+        }
+
+        // Allow annotator to create new labels inside the task's label schema
+        createMissingLabelsForTask(annotatorTask, request.getNewLabels());
+
         Annotation annotation;
         if (existingAnnotation.isPresent()) {
             // Update existing annotation
             annotation = existingAnnotation.get();
 
-            // Check if annotation has been reviewed and approved
-            List<Review> reviews = reviewRepository.findByAnnotationId(annotation.getId());
-            boolean hasApprovedReview = reviews.stream()
-                    .anyMatch(r -> r.getStatus() == ReviewStatus.APPROVED);
-
-            if (hasApprovedReview) {
+            if (latestReview != null && latestReview.getStatus() == ReviewStatus.APPROVED) {
                 throw new IllegalArgumentException("Cannot update annotation that has been approved");
             }
 
@@ -209,6 +219,94 @@ public class AnnotationService {
         annotation = annotationRepository.save(annotation);
 
         return mapToAnnotationResponse(annotation);
+    }
+
+    /**
+     * Update an existing annotation by ID (mainly for rejected rework flow)
+     */
+    @Transactional
+    public AnnotationResponse updateAnnotation(Long projectId, Long annotationId, SaveAnnotationRequest request, Long userId) {
+        Annotation annotation = annotationRepository.findById(annotationId)
+                .orElseThrow(() -> new IllegalArgumentException("Annotation not found: " + annotationId));
+
+        if (!annotation.getAnnotator().getId().equals(userId)) {
+            throw new IllegalArgumentException("This annotation does not belong to you");
+        }
+
+        if (!annotation.getAnnotatorTask().getProject().getId().equals(projectId)) {
+            throw new IllegalArgumentException("This annotation does not belong to the project");
+        }
+
+        if (!annotation.getDataItem().getId().equals(request.getDataItemId())) {
+            throw new IllegalArgumentException("Data item does not match the annotation");
+        }
+
+        verifyProjectMember(projectId, userId, ProjectRole.ANNOTATOR);
+
+        AnnotatorTask annotatorTask = annotatorTaskRepository.findById(request.getAnnotatorTaskId())
+                .orElseThrow(() -> new IllegalArgumentException("Annotator task not found: " + request.getAnnotatorTaskId()));
+
+        if (!annotatorTask.getId().equals(annotation.getAnnotatorTask().getId())) {
+            throw new IllegalArgumentException("Annotator task does not match the annotation");
+        }
+
+        if (!annotatorTask.getAnnotator().getId().equals(userId)) {
+            throw new IllegalArgumentException("This task does not belong to you");
+        }
+
+        if (!annotatorTask.getProject().getId().equals(projectId)) {
+            throw new IllegalArgumentException("This task does not belong to the project");
+        }
+
+        Review latestReview = getLatestReview(annotation.getId());
+        boolean isRejectedFixFlow = latestReview != null
+                && latestReview.getStatus() == ReviewStatus.REJECTED
+                && (annotatorTask.getStatus() == AnnotatorTaskStatus.SUBMITTED
+                        || annotatorTask.getStatus() == AnnotatorTaskStatus.REWORK_REQUIRED);
+
+        if (annotatorTask.getStatus() != AnnotatorTaskStatus.ASSIGNED
+                && annotatorTask.getStatus() != AnnotatorTaskStatus.IN_PROGRESS
+                && !isRejectedFixFlow) {
+            throw new IllegalArgumentException("Cannot annotate on a task with status: " + annotatorTask.getStatus());
+        }
+
+        if (isRejectedFixFlow) {
+            reopenAnnotatorTaskForRejectedFix(annotatorTask);
+        } else if (annotatorTask.getStatus() == AnnotatorTaskStatus.ASSIGNED) {
+            annotatorTask.setStatus(AnnotatorTaskStatus.IN_PROGRESS);
+            annotatorTaskRepository.save(annotatorTask);
+        }
+
+        createMissingLabelsForTask(annotatorTask, request.getNewLabels());
+
+        if (latestReview != null && latestReview.getStatus() == ReviewStatus.APPROVED) {
+            throw new IllegalArgumentException("Cannot update annotation that has been approved");
+        }
+
+        annotation.setResultData(request.getResultData());
+        annotation.setTimeSpentSeconds(request.getTimeSpentSeconds());
+        annotation = annotationRepository.save(annotation);
+
+        return mapToAnnotationResponse(annotation);
+    }
+
+    private Review getLatestReview(Long annotationId) {
+        return reviewRepository.findByAnnotationId(annotationId).stream()
+                .max(Comparator.comparing(Review::getReviewedAt))
+                .orElse(null);
+    }
+
+    private void reopenAnnotatorTaskForRejectedFix(AnnotatorTask annotatorTask) {
+        annotatorTask.setStatus(AnnotatorTaskStatus.REWORK_REQUIRED);
+        annotatorTaskRepository.save(annotatorTask);
+
+        List<ReviewTask> reviewTasks = reviewTaskRepository.findByAnnotatorTaskId(annotatorTask.getId());
+        for (ReviewTask reviewTask : reviewTasks) {
+            if (reviewTask.getStatus() == ReviewTaskStatus.COMPLETED) {
+                reviewTask.setStatus(ReviewTaskStatus.ASSIGNED);
+                reviewTaskRepository.save(reviewTask);
+            }
+        }
     }
 
     /**

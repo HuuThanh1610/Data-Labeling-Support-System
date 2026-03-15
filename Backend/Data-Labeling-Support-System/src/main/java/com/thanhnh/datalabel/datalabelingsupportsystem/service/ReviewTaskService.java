@@ -1,28 +1,33 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.service;
 
+import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.AnnotationResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.task.ReviewTaskResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.exception.ResourceNotFoundException;
 import com.thanhnh.datalabel.datalabelingsupportsystem.exception.UnauthorizedException;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Annotation;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTask;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus;
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.Review;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectRole;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.Review;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTask;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTaskStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotationRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotatorTaskRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectMemberRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ReviewRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ReviewTaskRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Optional;
-import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +38,8 @@ public class ReviewTaskService {
     private final AnnotationRepository annotationRepository;
     private final ReviewRepository reviewRepository;
     private final ProjectMemberRepository projectMemberRepository;
+    private final AnnotatorTaskRepository annotatorTaskRepository;
+    private final NotificationService notificationService;
 
     /**
      * Lấy tất cả task của reviewer hiện tại
@@ -57,13 +64,13 @@ public class ReviewTaskService {
     }
 
     /**
-     * Lấy task cần làm (ASSIGNED hoặc IN_PROGRESS)
+     * Lấy task cần làm (PENDING_REVIEW hoặc IN_PROGRESS)
      */
     public List<ReviewTaskResponse> getMyTodoTasks(Long reviewerId) {
         List<ReviewTask> tasks = reviewTaskRepository.findByReviewerId(reviewerId);
         return tasks.stream()
             .filter(task -> isActiveReviewerMember(task.getAnnotatorTask().getProject().getId(), reviewerId))
-                .filter(task -> task.getStatus() == ReviewTaskStatus.ASSIGNED
+                .filter(task -> task.getStatus() == ReviewTaskStatus.PENDING_REVIEW
                         || task.getStatus() == ReviewTaskStatus.IN_PROGRESS)
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
@@ -82,13 +89,15 @@ public class ReviewTaskService {
     }
 
         /**
-         * Lấy task đang chờ review (annotator task có status SUBMITTED)
+         * Lấy task đang chờ review
          */
         public List<ReviewTaskResponse> getMySubmittedAnnotatorTasks(Long reviewerId) {
-        List<ReviewTask> tasks = reviewTaskRepository.findByReviewerIdAndAnnotatorTaskStatus(
-            reviewerId, AnnotatorTaskStatus.SUBMITTED);
+        List<ReviewTask> tasks = reviewTaskRepository.findByReviewerId(reviewerId);
         return tasks.stream()
             .filter(task -> isActiveReviewerMember(task.getAnnotatorTask().getProject().getId(), reviewerId))
+            .filter(task -> task.getStatus() == ReviewTaskStatus.PENDING_REVIEW
+                    || (task.getStatus() == ReviewTaskStatus.ASSIGNED
+                            && task.getAnnotatorTask().getStatus() == AnnotatorTaskStatus.SUBMITTED))
             .map(this::convertToResponse)
             .collect(Collectors.toList());
         }
@@ -163,9 +172,10 @@ public class ReviewTaskService {
             throw new UnauthorizedException("You are not an active reviewer in this project");
         }
 
-        // Chỉ có thể start task ở trạng thái ASSIGNED
-        if (task.getStatus() != ReviewTaskStatus.ASSIGNED) {
-            throw new IllegalStateException("Can only start tasks with ASSIGNED status");
+        // Chỉ có thể start task ở trạng thái PENDING_REVIEW (backward-compatible với ASSIGNED).
+        if (task.getStatus() != ReviewTaskStatus.PENDING_REVIEW
+                && task.getStatus() != ReviewTaskStatus.ASSIGNED) {
+            throw new IllegalStateException("Can only start tasks with PENDING_REVIEW status");
         }
 
         task.setStatus(ReviewTaskStatus.IN_PROGRESS);
@@ -196,6 +206,49 @@ public class ReviewTaskService {
 
         task.setStatus(ReviewTaskStatus.COMPLETED);
         reviewTaskRepository.save(task);
+
+        return convertToResponse(task);
+    }
+
+    /**
+     * Reviewer explicitly requests relabel from UI.
+     * This endpoint is intentionally separated from completeTask so the UI can choose
+     * whether to trigger re-label or just complete review.
+     */
+    public ReviewTaskResponse requestReLabel(Long taskId, Long reviewerId) {
+        ReviewTask task = reviewTaskRepository.findById(taskId)
+                .orElseThrow(() -> new ResourceNotFoundException("Review task not found with id: " + taskId));
+
+        if (!task.getReviewer().getId().equals(reviewerId)) {
+            throw new UnauthorizedException("You are not authorized to modify this task");
+        }
+        if (!isActiveReviewerMember(task.getAnnotatorTask().getProject().getId(), reviewerId)) {
+            throw new UnauthorizedException("You are not an active reviewer in this project");
+        }
+
+        if (task.getStatus() != ReviewTaskStatus.IN_PROGRESS) {
+            throw new IllegalStateException("Can only request relabel when review task is IN_PROGRESS");
+        }
+
+        AnnotatorTask annotatorTask = task.getAnnotatorTask();
+        List<Annotation> annotations = annotationRepository.findByAnnotatorTaskId(annotatorTask.getId());
+        boolean hasRejected = annotations.stream().anyMatch(annotation -> {
+            List<Review> reviews = reviewRepository.findByAnnotationId(annotation.getId());
+            return reviews.stream()
+                .filter(r -> r.getReviewTask() != null && r.getReviewTask().getId().equals(task.getId()))
+                    .max(Comparator.comparing(Review::getReviewedAt))
+                    .map(r -> r.getStatus() == ReviewStatus.REJECTED)
+                    .orElse(false);
+        });
+
+        if (!hasRejected) {
+            throw new IllegalStateException("Cannot request relabel because no rejected annotation exists");
+        }
+
+        annotatorTask.setStatus(AnnotatorTaskStatus.REWORK_REQUIRED);
+        annotatorTaskRepository.save(annotatorTask);
+
+        notificationService.notifyProjectTaskRefresh(annotatorTask.getProject().getId(), "RELABEL_REQUESTED");
 
         return convertToResponse(task);
     }
@@ -242,7 +295,8 @@ public class ReviewTaskService {
 
         double progress = totalAnnotations > 0 ? (reviewedAnnotations * 100.0 / totalAnnotations) : 0.0;
         boolean isOverdue = task.getDueDate() != null && task.getDueDate().isBefore(LocalDateTime.now())
-                && (task.getStatus() == ReviewTaskStatus.ASSIGNED
+            && (task.getStatus() == ReviewTaskStatus.PENDING_REVIEW
+                || task.getStatus() == ReviewTaskStatus.ASSIGNED
                         || task.getStatus() == ReviewTaskStatus.IN_PROGRESS);
 
         return ReviewTaskResponse.builder()

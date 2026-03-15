@@ -933,9 +933,12 @@ public class ProjectService {
 
     /**
      * Calculate task dates based on project timeline with proper time allocation:
-     * - Annotation: 60% of project duration
-     * - Review: 25% of project duration
-     * - Buffer for rework/reject cycles: 15% of project duration
+     * - Annotation in normal flow: first 60% of project duration
+     * - Rework window for rejected annotations: next 30% of project duration
+     * - Final 10% is protected (no new reject expected)
+     *
+     * Reviewer tasks stay open for the full project timeline so reviewers can review
+     * initial annotations and rework submissions.
      */
     private TaskDateAllocation calculateTaskDates(LocalDateTime projectStart, LocalDateTime projectEnd) {
         if (projectStart == null || projectEnd == null) {
@@ -943,36 +946,31 @@ public class ProjectService {
             LocalDateTime now = LocalDateTime.now();
             return new TaskDateAllocation(
                     now,
-                    now.plusDays(30), // 30 days for annotation
-                    now.plusDays(30),
-                    now.plusDays(43) // +13 days for review
+                    now.plusDays(18), // 60% of 30 days for normal annotation flow
+                    now,
+                    now.plusDays(30) // reviewer has the full project window
             );
         }
 
         long totalDays = java.time.Duration.between(projectStart, projectEnd).toDays();
 
         // Time allocation percentages
-        double ANNOTATION_PERCENTAGE = 0.60; // 60% for annotation work
-        double REVIEW_PERCENTAGE = 0.25; // 25% for review work
-        // 15% buffer remains for rework cycles
+        double ANNOTATION_PERCENTAGE = 0.60; // 60% for normal in-progress annotation
 
         long annotationDays = (long) (totalDays * ANNOTATION_PERCENTAGE);
-        long reviewDays = (long) (totalDays * REVIEW_PERCENTAGE);
 
         // Ensure minimum durations
         if (annotationDays < 1)
             annotationDays = 1;
-        if (reviewDays < 1)
-            reviewDays = 1;
 
         LocalDateTime annotationStart = projectStart;
         LocalDateTime annotationDue = projectStart.plusDays(annotationDays);
-        LocalDateTime reviewStart = annotationDue; // Review starts after annotation
-        LocalDateTime reviewDue = reviewStart.plusDays(reviewDays);
+        LocalDateTime reviewStart = projectStart;
+        LocalDateTime reviewDue = projectEnd;
 
-        // Ensure review doesn't exceed project end (leave buffer)
-        if (reviewDue.isAfter(projectEnd)) {
-            reviewDue = projectEnd;
+        // Ensure annotation due does not exceed project end.
+        if (annotationDue.isAfter(projectEnd)) {
+            annotationDue = projectEnd;
         }
 
         return new TaskDateAllocation(annotationStart, annotationDue, reviewStart, reviewDue);
@@ -1217,7 +1215,8 @@ public class ProjectService {
                         continue;
                     }
 
-                    boolean reviewStarted = reviewTask.getStatus() != ReviewTaskStatus.ASSIGNED;
+                        boolean reviewStarted = reviewTask.getStatus() == ReviewTaskStatus.IN_PROGRESS
+                            || reviewTask.getStatus() == ReviewTaskStatus.COMPLETED;
                     reviewTask.setStatus(reviewStarted ? ReviewTaskStatus.ARCHIVED : ReviewTaskStatus.DELETED);
                     reviewTaskRepository.save(reviewTask);
                 }
@@ -1233,7 +1232,8 @@ public class ProjectService {
                     continue;
                 }
 
-                boolean isStarted = reviewTask.getStatus() != ReviewTaskStatus.ASSIGNED;
+                boolean isStarted = reviewTask.getStatus() == ReviewTaskStatus.IN_PROGRESS
+                    || reviewTask.getStatus() == ReviewTaskStatus.COMPLETED;
                 reviewTask.setStatus(isStarted ? ReviewTaskStatus.ARCHIVED : ReviewTaskStatus.DELETED);
                 reviewTaskRepository.save(reviewTask);
             }
