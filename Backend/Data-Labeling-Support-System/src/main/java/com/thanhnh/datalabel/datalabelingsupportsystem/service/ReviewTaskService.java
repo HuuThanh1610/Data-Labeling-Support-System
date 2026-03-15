@@ -153,7 +153,7 @@ public class ReviewTaskService {
         List<Annotation> annotations = annotationRepository.findByAnnotatorTaskId(task.getAnnotatorTask().getId());
 
         return annotations.stream()
-                .map(this::convertToAnnotationResponse)
+            .map(annotation -> convertToAnnotationResponse(annotation, task))
                 .collect(Collectors.toList());
     }
 
@@ -322,12 +322,18 @@ public class ReviewTaskService {
                 .build();
     }
 
-    private AnnotationResponse convertToAnnotationResponse(Annotation annotation) {
+        private AnnotationResponse convertToAnnotationResponse(Annotation annotation, ReviewTask reviewTask) {
         List<Review> reviews = reviewRepository.findByAnnotationId(annotation.getId());
-        Optional<Review> latestReview = reviews.isEmpty() ? Optional.empty() : Optional.of(reviews.get(reviews.size() - 1));
+        Optional<Review> latestReview = reviews.stream()
+            .filter(review -> review.getReviewTask() != null
+                && review.getReviewTask().getId().equals(reviewTask.getId()))
+            .filter(review -> review.getReviewer() != null
+                && review.getReviewer().getId().equals(reviewTask.getReviewer().getId()))
+            .max(Comparator.comparing(Review::getReviewedAt));
 
         return AnnotationResponse.builder()
                 .id(annotation.getId())
+            .reviewId(latestReview.map(Review::getId).orElse(null))
                 .dataItemId(annotation.getDataItem().getId())
                 .dataItemFileName(annotation.getDataItem().getFileName())
                 .dataItemFileUrl(annotation.getDataItem().getFileUrl())

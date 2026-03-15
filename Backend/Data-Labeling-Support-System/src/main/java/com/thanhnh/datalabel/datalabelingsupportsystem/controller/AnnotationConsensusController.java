@@ -31,7 +31,7 @@ public class AnnotationConsensusController {
     private final AnnotationConsensusService consensusService;
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'REVIEWER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(summary = "Create consensus", description = "Create a new annotation consensus for a data item in a task")
     public ResponseEntity<ConsensusResponse> createConsensus(
             @Valid @RequestBody CreateConsensusRequest request) {
@@ -126,7 +126,7 @@ public class AnnotationConsensusController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'REVIEWER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(summary = "Update consensus", description = "Update an existing consensus")
     public ResponseEntity<ConsensusResponse> updateConsensus(
             @PathVariable Long id,

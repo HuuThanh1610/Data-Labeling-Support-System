@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Value;
 
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.guideline.GuidelineResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.guideline.UpdateGuidelineRequest;
@@ -25,6 +26,8 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.model.Dataset;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Label;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.LabelSchema;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.LabelingGuideline;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotationConsensus;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.DataItem;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Project;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectMember;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectRole;
@@ -37,6 +40,8 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DatasetReposit
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.LabelRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.LabelSchemaRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.LabelingGuidelineRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotationConsensusRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DataItemRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectMemberRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ReviewTaskRepository;
@@ -59,7 +64,12 @@ public class ProjectService {
     private final DatasetService datasetService;
     private final AnnotatorTaskRepository annotatorTaskRepository;
     private final ReviewTaskRepository reviewTaskRepository;
+    private final AnnotationConsensusRepository consensusRepository;
+    private final DataItemRepository dataItemRepository;
     private final NotificationService notificationService;
+
+    @Value("${app.consensus.archive-validation-mode:warning}")
+    private String consensusArchiveValidationMode;
 
     @Transactional
     public ProjectResponse createProject(CreateProjectRequest request) {
@@ -1076,6 +1086,8 @@ public class ProjectService {
             notificationService.notifyProjectStatusChanged(projectId, oldStatus.name(), newStatus.name());
             notificationService.notifyProjectTaskRefresh(projectId, "PROJECT_DELETED");
         } else if (newStatus == ProjectStatus.ARCHIVED) {
+            validateConsensusCoverageBeforeArchive(projectId);
+
             // Archive all non-completed tasks
             for (AnnotatorTask task : annotatorTasks) {
                 if (task.getStatus() == AnnotatorTaskStatus.ASSIGNED ||
@@ -1111,6 +1123,48 @@ public class ProjectService {
             // When activating from DRAFT, tasks remain ASSIGNED and ready to start
             log.info("Project activated. {} tasks are ready to start", annotatorTasks.size());
         }
+    }
+
+    private void validateConsensusCoverageBeforeArchive(Long projectId) {
+        List<Long> dataItemIds = projectRepository.findById(projectId)
+                .map(Project::getDatasets)
+                .orElse(Collections.emptySet())
+                .stream()
+                .flatMap(dataset -> dataItemRepository.findByDatasetIdAndIsDeletedFalse(dataset.getId()).stream())
+                .map(DataItem::getId)
+                .distinct()
+                .collect(Collectors.toList());
+
+        if (dataItemIds.isEmpty()) {
+            return;
+        }
+
+        List<AnnotatorTask> projectTasks = annotatorTaskRepository.findByProjectId(projectId);
+        Set<Long> coveredDataItemIds = projectTasks.stream()
+                .flatMap(task -> consensusRepository.findByAnnotatorTaskId(task.getId()).stream())
+                .map(AnnotationConsensus::getDataItem)
+                .filter(Objects::nonNull)
+                .map(DataItem::getId)
+                .collect(Collectors.toSet());
+
+        long missingCount = dataItemIds.stream()
+                .filter(id -> !coveredDataItemIds.contains(id))
+                .count();
+
+        if (missingCount == 0) {
+            return;
+        }
+
+        boolean strictMode = "strict".equalsIgnoreCase(consensusArchiveValidationMode);
+        String message = String.format(
+                "Cannot archive project %d: missing consensus/finalResult for %d/%d data item(s)",
+                projectId, missingCount, dataItemIds.size());
+
+        if (strictMode) {
+            throw new IllegalStateException(message);
+        }
+
+        log.warn("{} (archive-validation-mode={})", message, consensusArchiveValidationMode);
     }
 
     /**
