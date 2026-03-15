@@ -4,7 +4,8 @@ import { deleteCookie, getCookie } from "../helper/cookie";
 const rawBase = (
   import.meta.env.VITE_BASE_URL || "http://localhost:8080"
 ).replace(/\/$/, "");
-export const baseURL = `${rawBase}/api`;
+export const apiOrigin = rawBase;
+export const baseURL = `${apiOrigin}/api`;
 let isHandlingAuthError = false;
 
 const forceLogoutOnAuthError = () => {
