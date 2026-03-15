@@ -1,6 +1,7 @@
 ﻿import { call, put, takeLatest } from "redux-saga/effects";
 import {
   createIndependentDatasetRequest,
+  deleteDatasetDataItemsRequest,
   deleteIndependentDatasetRequest,
   deleteProjectRequest,
   fetchAllDatasetsFailure,
@@ -32,6 +33,7 @@ import {
 } from "./projectSlice";
 import {
   createIndependentDataset,
+  deleteDatasetDataItems,
   completeProjectSetup,
   deleteIndependentDataset,
   deleteProject,
@@ -155,6 +157,24 @@ function* deleteIndependentDatasetSaga(action) {
       error.response?.data?.message ||
       error.message ||
       "Failed to delete dataset";
+    if (onError) onError(message);
+  }
+}
+
+function* deleteDatasetDataItemsSaga(action) {
+  const { datasetId, dataItemIds, onSuccess, onError } = action.payload || {};
+  try {
+    const response = yield call(deleteDatasetDataItems, datasetId, { dataItemIds });
+    const datasets = yield call(fetchAllDatasets);
+    yield put(fetchAllDatasetsSuccess(datasets));
+    const files = yield call(fetchDatasetFiles, datasetId);
+    yield put(fetchDatasetFilesSuccess(files));
+    if (onSuccess) onSuccess(response);
+  } catch (error) {
+    const message =
+      error.response?.data?.message ||
+      error.message ||
+      "Failed to delete data item(s)";
     if (onError) onError(message);
   }
 }
@@ -481,6 +501,10 @@ export function* watchProject() {
   yield takeLatest(
     deleteIndependentDatasetRequest.type,
     deleteIndependentDatasetSaga
+  );
+  yield takeLatest(
+    deleteDatasetDataItemsRequest.type,
+    deleteDatasetDataItemsSaga
   );
   yield takeLatest(fetchDatasetFilesRequest.type, fetchDatasetFilesSaga);
   yield takeLatest(

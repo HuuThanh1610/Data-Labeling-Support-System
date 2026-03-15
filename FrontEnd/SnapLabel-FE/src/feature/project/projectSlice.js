@@ -83,6 +83,7 @@ const projectSlice = createSlice({
     createIndependentDatasetRequest: () => {},
     updateIndependentDatasetRequest: () => {},
     deleteIndependentDatasetRequest: () => {},
+    deleteDatasetDataItemsRequest: () => {},
     uploadFilesToIndependentDatasetRequest: () => {},
     replaceIndependentDatasetFilesRequest: () => {},
 
@@ -214,6 +215,7 @@ export const {
   createIndependentDatasetRequest,
   updateIndependentDatasetRequest,
   deleteIndependentDatasetRequest,
+  deleteDatasetDataItemsRequest,
   uploadFilesToIndependentDatasetRequest,
   replaceIndependentDatasetFilesRequest,
   fetchDatasetFilesRequest,
