@@ -326,6 +326,7 @@ const UnifiedAnnotationPage = () => {
     taskId,
     setCurrentItemIndex: handleCanvasCurrentItemIndexChange,
     setDataItems: setCanvasDataItems,
+    setLabelSchema: setCanvasLabelSchema,
     dataItems: effectiveDataItems,
     currentItem,
     annotationType: effectiveAnnotationType,
@@ -450,4 +451,3 @@ const UnifiedAnnotationPage = () => {
 };
 
 export default UnifiedAnnotationPage;
-
