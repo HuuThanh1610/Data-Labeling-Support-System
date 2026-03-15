@@ -4,6 +4,7 @@ import { toast } from "react-toastify";
 import { baseURL } from "../../constant/common";
 import {
   createIndependentDatasetRequest,
+  deleteDatasetDataItemsRequest,
   deleteIndependentDatasetRequest,
   fetchAllDatasetsRequest,
   fetchDatasetFilesRequest,
@@ -51,6 +52,8 @@ function ManagerDatasetsPage() {
 
   const [fileModalDataset, setFileModalDataset] = useState(null);
   const [fileActionLoading, setFileActionLoading] = useState(false);
+  const [deletingFileId, setDeletingFileId] = useState(null);
+  const [deleteFileTarget, setDeleteFileTarget] = useState(null);
   const [filePage, setFilePage] = useState(1);
   const [brokenFileKeys, setBrokenFileKeys] = useState({});
 
@@ -86,11 +89,6 @@ function ManagerDatasetsPage() {
     dispatch(fetchProjectsRequest());
   }, [dispatch]);
 
-  useEffect(() => {
-    const pages = Math.max(1, Math.ceil(fileItems.length / FILES_PER_PAGE));
-    if (filePage > pages) setFilePage(pages);
-  }, [fileItems.length, filePage]);
-
   const filteredDatasets = useMemo(() => {
     const keyword = searchTerm.trim().toLowerCase();
     const filtered = (datasets || []).filter((dataset) => {
@@ -118,23 +116,20 @@ function ManagerDatasetsPage() {
     return sorted;
   }, [datasets, searchTerm, sortBy, statusFilter]);
 
-  useEffect(() => {
-    const totalPages = Math.max(1, Math.ceil(filteredDatasets.length / DATASETS_PER_PAGE));
-    if (datasetPage > totalPages) setDatasetPage(totalPages);
-  }, [datasetPage, filteredDatasets.length]);
-
   const totalDatasetPages = Math.max(
     1,
     Math.ceil(filteredDatasets.length / DATASETS_PER_PAGE),
   );
-  const datasetStartIndex = (datasetPage - 1) * DATASETS_PER_PAGE;
+  const currentDatasetPage = Math.min(datasetPage, totalDatasetPages);
+  const datasetStartIndex = (currentDatasetPage - 1) * DATASETS_PER_PAGE;
   const pagedDatasets = filteredDatasets.slice(
     datasetStartIndex,
     datasetStartIndex + DATASETS_PER_PAGE,
   );
 
   const fileTotalPages = Math.max(1, Math.ceil(fileItems.length / FILES_PER_PAGE));
-  const fileStartIndex = (filePage - 1) * FILES_PER_PAGE;
+  const currentFilePage = Math.min(filePage, fileTotalPages);
+  const fileStartIndex = (currentFilePage - 1) * FILES_PER_PAGE;
   const pagedFileItems = fileItems.slice(fileStartIndex, fileStartIndex + FILES_PER_PAGE);
 
   const validateCreateDataset = () => {
@@ -231,6 +226,7 @@ function ManagerDatasetsPage() {
     setFileModalDataset(dataset);
     setFilePage(1);
     setBrokenFileKeys({});
+    setDeleteFileTarget(null);
     dispatch(
       fetchDatasetFilesRequest({
         datasetId: dataset.id,
@@ -282,6 +278,26 @@ function ManagerDatasetsPage() {
           toast.error(msg || "Failed to process files.");
           setFileActionLoading(false);
           setPendingAction({ datasetId: null, mode: "upload" });
+        },
+      }),
+    );
+  };
+
+  const confirmDeleteFile = () => {
+    if (!fileModalDataset?.id || !deleteFileTarget?.id) return;
+    setDeletingFileId(deleteFileTarget.id);
+    dispatch(
+      deleteDatasetDataItemsRequest({
+        datasetId: fileModalDataset.id,
+        dataItemIds: [deleteFileTarget.id],
+        onSuccess: (response) => {
+          toast.success(response?.message || "File deleted successfully.");
+          setDeletingFileId(null);
+          setDeleteFileTarget(null);
+        },
+        onError: (msg) => {
+          toast.error(msg || "Failed to delete file.");
+          setDeletingFileId(null);
         },
       }),
     );
@@ -549,19 +565,19 @@ function ManagerDatasetsPage() {
         {!loading && !error && (
           <div className="flex items-center justify-between border-t border-slate-100 px-6 py-3">
             <p className="text-xs text-slate-500">
-              Page {datasetPage}/{totalDatasetPages}
+              Page {currentDatasetPage}/{totalDatasetPages}
             </p>
             <div className="flex gap-2">
               <button
                 onClick={() => setDatasetPage((page) => Math.max(page - 1, 1))}
-                disabled={datasetPage === 1}
+                disabled={currentDatasetPage === 1}
                 className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-50"
               >
                 Previous
               </button>
               <button
                 onClick={() => setDatasetPage((page) => Math.min(page + 1, totalDatasetPages))}
-                disabled={datasetPage === totalDatasetPages}
+                disabled={currentDatasetPage === totalDatasetPages}
                 className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-50"
               >
                 Next
@@ -674,6 +690,7 @@ function ManagerDatasetsPage() {
                   setFileModalDataset(null);
                   setFilePage(1);
                   setBrokenFileKeys({});
+                  setDeleteFileTarget(null);
                 }}
                 className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
@@ -681,6 +698,12 @@ function ManagerDatasetsPage() {
               </button>
             </div>
             <div className="p-6">
+              {!!(fileModalDataset.projectIds || []).length && (
+                <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                  This dataset is attached to project(s). File deletion is only available for
+                  independent datasets here.
+                </div>
+              )}
               {filesLoading && <p className="text-sm text-slate-600">Loading files...</p>}
               {!filesLoading && filesError && (
                 <p className="text-sm text-rose-600">{filesError}</p>
@@ -696,6 +719,8 @@ function ManagerDatasetsPage() {
                       const fallbackPath = `${fileOrigin}/files/projects/independent/datasets/${fileModalDataset.id}/${encodeURIComponent(item.fileName)}`;
                       const previewUrl = resolveImageSrc(item.fileUrl, fallbackPath);
                       const canPreview = isImageFile(item.fileName, item.fileUrl) && !brokenFileKeys[key];
+                      const canDelete =
+                        !!item.id && !deletingFileId && !(fileModalDataset.projectIds || []).length;
                       return (
                         <div key={key} className="overflow-hidden rounded-lg border border-slate-100">
                           {canPreview ? (
@@ -712,8 +737,23 @@ function ManagerDatasetsPage() {
                               FILE
                             </div>
                           )}
-                          <div className="truncate px-2 py-1 text-[11px] text-slate-600">
-                            {item.fileName}
+                          <div className="space-y-2 px-2 py-2">
+                            <div className="truncate text-[11px] text-slate-600">{item.fileName}</div>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteFileTarget(item)}
+                              disabled={!canDelete}
+                              title={
+                                item.id
+                                  ? (fileModalDataset.projectIds || []).length
+                                    ? "Attached datasets cannot delete files here."
+                                    : ""
+                                  : "This file cannot be deleted because it has no data item id."
+                              }
+                              className="w-full rounded-md border border-rose-200 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              {deletingFileId === item.id ? "Deleting..." : "Delete"}
+                            </button>
                           </div>
                         </div>
                       );
@@ -728,19 +768,19 @@ function ManagerDatasetsPage() {
                     <div className="flex gap-2">
                       <button
                         onClick={() => setFilePage((page) => Math.max(page - 1, 1))}
-                        disabled={filePage === 1}
+                        disabled={currentFilePage === 1}
                         className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-50"
                       >
                         Previous
                       </button>
                       <span className="text-xs text-slate-600">
-                        Page {filePage}/{fileTotalPages}
+                        Page {currentFilePage}/{fileTotalPages}
                       </span>
                       <button
                         onClick={() =>
                           setFilePage((page) => Math.min(page + 1, fileTotalPages))
                         }
-                        disabled={filePage === fileTotalPages}
+                        disabled={currentFilePage === fileTotalPages}
                         className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:opacity-50"
                       >
                         Next
@@ -749,6 +789,36 @@ function ManagerDatasetsPage() {
                   </div>
                 </>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {deleteFileTarget && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-4">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-lg">
+            <h3 className="text-lg font-semibold text-slate-900">Confirm file deletion</h3>
+            <p className="mt-2 text-sm text-slate-600">
+              Delete <span className="font-semibold">{deleteFileTarget.fileName}</span> from this
+              dataset?
+            </p>
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => !deletingFileId && setDeleteFileTarget(null)}
+                disabled={!!deletingFileId}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteFile}
+                disabled={!!deletingFileId}
+                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {deletingFileId === deleteFileTarget.id ? "Deleting..." : "Delete"}
+              </button>
             </div>
           </div>
         </div>
