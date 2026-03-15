@@ -220,8 +220,6 @@ function ManagerProjectsDetailPage() {
         id: label.id,
         schemaId: schema.id,
         labelName: label.labelName || "",
-        colorCode: label.colorCode ?? null,
-        shortcutKey: label.shortcutKey ?? null,
       })),
     );
     const datasetIds = (datasets || []).map((d) => String(d.id));
@@ -259,7 +257,7 @@ function ManagerProjectsDetailPage() {
   const addLabelForSchema = (schemaId) => {
     setEditLabels((prev) => [
       ...prev,
-      { id: null, schemaId, labelName: "", colorCode: null, shortcutKey: null },
+      { id: null, schemaId, labelName: "" },
     ]);
   };
   const updateLabelName = (index, labelName) => {
@@ -292,8 +290,6 @@ function ManagerProjectsDetailPage() {
           ...(l.id ? { id: l.id } : {}),
           schemaId: Number(l.schemaId),
           labelName: l.labelName.trim(),
-          colorCode: l.colorCode ?? null,
-          shortcutKey: l.shortcutKey ?? null,
         })),
       guidelines: editGuidelines
         .filter((g) => g.title?.trim())

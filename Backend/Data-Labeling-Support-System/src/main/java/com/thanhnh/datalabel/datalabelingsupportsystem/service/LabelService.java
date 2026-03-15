@@ -27,8 +27,6 @@ public class LabelService {
         Label label = new Label();
         label.setLabelSchema(schema);
         label.setLabelName(request.getLabelName());
-        label.setColorCode(request.getColorCode());
-        label.setShortcutKey(request.getShortcutKey());
         
         Label savedLabel = labelRepository.save(label);
         return mapToResponse(savedLabel);
@@ -53,9 +51,7 @@ public class LabelService {
         return new LabelResponse(
                 label.getId(),
                 label.getLabelSchema().getId(),
-                label.getLabelName(),
-                label.getColorCode(),
-                label.getShortcutKey()
+                label.getLabelName()
         );
     }
 }

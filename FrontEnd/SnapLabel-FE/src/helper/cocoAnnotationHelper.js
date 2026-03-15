@@ -95,7 +95,7 @@ const normalizeLabelRecord = (label) => {
       label.label ||
       label.categoryName ||
       `Label #${id}`,
-    color: label.color || label.colorCode || null,
+    color: label.color || null,
   };
 };
 

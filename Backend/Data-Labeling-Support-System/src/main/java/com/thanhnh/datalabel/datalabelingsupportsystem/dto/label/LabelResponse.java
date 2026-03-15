@@ -11,6 +11,4 @@ public class LabelResponse {
     private Long id;
     private Long schemaId;
     private String labelName;
-    private String colorCode;
-    private String shortcutKey;
 }

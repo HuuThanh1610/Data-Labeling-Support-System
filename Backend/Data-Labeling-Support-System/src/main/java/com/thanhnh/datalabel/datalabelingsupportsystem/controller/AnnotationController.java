@@ -3,6 +3,8 @@ package com.thanhnh.datalabel.datalabelingsupportsystem.controller;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.ApiResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.PageResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.*;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.CreateLabelRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.LabelResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.User;
 import com.thanhnh.datalabel.datalabelingsupportsystem.service.AnnotationService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -13,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -59,6 +62,21 @@ public class AnnotationController {
                                 projectId, request, currentUser.getId());
 
                 return ResponseEntity.ok(ApiResponse.success("Annotation saved successfully", response));
+        }
+
+        @PostMapping("/projects/{projectId}/tasks/{taskId}/labels")
+        @Operation(summary = "Create label while annotating", description = "Allow annotator to create a new label in the task label schema if it does not exist")
+        public ResponseEntity<ApiResponse<LabelResponse>> createLabelWhileAnnotating(
+                        @PathVariable Long projectId,
+                        @PathVariable Long taskId,
+                        @Valid @RequestBody CreateLabelRequest request,
+                        @AuthenticationPrincipal User currentUser) {
+
+                LabelResponse response = annotationService.createLabelWhileAnnotating(
+                                projectId, taskId, request, currentUser.getId());
+
+                return ResponseEntity.status(HttpStatus.CREATED)
+                                .body(ApiResponse.success("Label created successfully", response));
         }
 
         @GetMapping("/{annotationId}")

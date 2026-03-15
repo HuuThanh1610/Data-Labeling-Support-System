@@ -45,8 +45,7 @@ export const buildSchemasWithLabels = (projectDetail) =>
     labels: (projectDetail.labelsMap?.[schema.id] || []).map((l) => ({
       id: l.id,
       name: l.labelName,
-      color: l.colorCode || "#6366f1",
-      shortcutKey: l.shortcutKey,
+      color: "#6366f1",
     })),
   }));
 
