@@ -1,5 +1,16 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.service;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.guideline.GuidelineResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.guideline.UpdateGuidelineRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.LabelResponse;
@@ -12,6 +23,7 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectMember
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.UpdateProjectRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTask;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Dataset;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Label;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.LabelSchema;
@@ -21,7 +33,6 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectMember;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectRole;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTask;
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTaskStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.User;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotatorTaskRepository;
@@ -33,19 +44,9 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectMemberR
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ReviewTaskRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.UserRepository;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -61,6 +62,7 @@ public class ProjectService {
     private final DatasetService datasetService;
     private final AnnotatorTaskRepository annotatorTaskRepository;
     private final ReviewTaskRepository reviewTaskRepository;
+    private final NotificationService notificationService;
 
     @Transactional
     public ProjectResponse createProject(CreateProjectRequest request) {
@@ -81,7 +83,7 @@ public class ProjectService {
         project.setManager(manager);
         project.setName(request.getName());
         project.setDescription(request.getDescription());
-        project.setStatus(request.getStatus());
+        project.setStatus(determineInitialStatus(request.getStartDate(), request.getStatus()));
         project.setStartDate(request.getStartDate());
         project.setEndDate(request.getEndDate());
 
@@ -166,32 +168,12 @@ public class ProjectService {
     public void deleteProject(Long id) {
         Project project = projectRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new RuntimeException("Project not found with id: " + id));
-
-        // Mark all tasks as DELETED to preserve data integrity
-        // (Không xóa vật lý để giữ lại dữ liệu annotations/reviews)
-        List<AnnotatorTask> annotatorTasks = annotatorTaskRepository.findByProjectId(id);
-        for (AnnotatorTask task : annotatorTasks) {
-            if (task.getStatus() != AnnotatorTaskStatus.ARCHIVED) {
-                task.setStatus(AnnotatorTaskStatus.DELETED);
-                annotatorTaskRepository.save(task);
-            }
-        }
-
-        // Mark review tasks as DELETED
-        for (AnnotatorTask annotatorTask : annotatorTasks) {
-            List<ReviewTask> reviewTasks = reviewTaskRepository.findByAnnotatorTaskId(annotatorTask.getId());
-            for (ReviewTask reviewTask : reviewTasks) {
-                if (reviewTask.getStatus() != ReviewTaskStatus.ARCHIVED) {
-                    reviewTask.setStatus(ReviewTaskStatus.DELETED);
-                    reviewTaskRepository.save(reviewTask);
-                }
-            }
-        }
-
-        log.info("Marked {} annotator tasks and their review tasks as DELETED", annotatorTasks.size());
-
+        handleProjectStatusChange(id, project.getStatus(), ProjectStatus.DELETED);
+        project.setStatus(ProjectStatus.DELETED);
         project.setIsDeleted(true);
         projectRepository.save(project);
+
+        log.info("Project {} marked as DELETED and soft-deleted", id);
     }
 
     @Transactional
@@ -223,6 +205,9 @@ public class ProjectService {
         // Handle project status changes
         if (oldStatus != newStatus) {
             handleProjectStatusChange(project.getId(), oldStatus, newStatus);
+            if (newStatus == ProjectStatus.DELETED) {
+                project.setIsDeleted(true);
+            }
         }
 
         // Cập nhật manager nếu có
@@ -475,6 +460,19 @@ public class ProjectService {
         }
 
         return mapToResponse(updatedProject);
+    }
+
+    private ProjectStatus determineInitialStatus(LocalDateTime startDate, ProjectStatus requestedStatus) {
+        if (startDate == null) {
+            return requestedStatus;
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        if (startDate.isAfter(now)) {
+            return ProjectStatus.DRAFT;
+        }
+
+        return requestedStatus;
     }
 
     private ProjectResponse mapToResponse(Project project) {
@@ -983,7 +981,33 @@ public class ProjectService {
 
         List<AnnotatorTask> annotatorTasks = annotatorTaskRepository.findByProjectId(projectId);
 
-        if (newStatus == ProjectStatus.ARCHIVED) {
+        if (newStatus == ProjectStatus.DELETED) {
+            int deletedAnnotatorTasks = 0;
+            int deletedReviewTasks = 0;
+
+            for (AnnotatorTask task : annotatorTasks) {
+                if (task.getStatus() != AnnotatorTaskStatus.DELETED) {
+                    task.setStatus(AnnotatorTaskStatus.DELETED);
+                    annotatorTaskRepository.save(task);
+                    deletedAnnotatorTasks++;
+                }
+
+                List<ReviewTask> reviewTasks = reviewTaskRepository.findByAnnotatorTaskId(task.getId());
+                for (ReviewTask reviewTask : reviewTasks) {
+                    if (reviewTask.getStatus() != ReviewTaskStatus.DELETED) {
+                        reviewTask.setStatus(ReviewTaskStatus.DELETED);
+                        reviewTaskRepository.save(reviewTask);
+                        deletedReviewTasks++;
+                    }
+                }
+            }
+
+            log.info("Marked {} annotator tasks and {} review tasks as DELETED for project {}",
+                    deletedAnnotatorTasks, deletedReviewTasks, projectId);
+
+            notificationService.notifyProjectStatusChanged(projectId, oldStatus.name(), newStatus.name());
+            notificationService.notifyProjectTaskRefresh(projectId, "PROJECT_DELETED");
+        } else if (newStatus == ProjectStatus.ARCHIVED) {
             // Archive all non-completed tasks
             for (AnnotatorTask task : annotatorTasks) {
                 if (task.getStatus() == AnnotatorTaskStatus.ASSIGNED ||
@@ -1004,6 +1028,8 @@ public class ProjectService {
                 }
             }
             log.info("Archived all active tasks for project {}", projectId);
+            notificationService.notifyProjectStatusChanged(projectId, oldStatus.name(), newStatus.name());
+            notificationService.notifyProjectTaskRefresh(projectId, "PROJECT_ARCHIVED");
         } else if (newStatus == ProjectStatus.DRAFT && oldStatus == ProjectStatus.ACTIVE) {
             // When reverting to DRAFT, mark tasks as ASSIGNED (reset to initial state)
             for (AnnotatorTask task : annotatorTasks) {

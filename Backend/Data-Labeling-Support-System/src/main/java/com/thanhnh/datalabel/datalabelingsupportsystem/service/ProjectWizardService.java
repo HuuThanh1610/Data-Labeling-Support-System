@@ -86,7 +86,7 @@ public class ProjectWizardService {
         }
 
         // Step 6: Auto-create tasks if project is ACTIVE and has members + datasets
-        if (projectRequest.getStatus() == com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectStatus.ACTIVE
+        if (project.getStatus() == com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectStatus.ACTIVE
                 && !datasets.isEmpty()
                 && projectRequest.getMembers() != null && !projectRequest.getMembers().isEmpty()) {
             log.info("Project is ACTIVE with {} datasets and {} members. Auto-creating tasks...",
@@ -95,7 +95,7 @@ public class ProjectWizardService {
             log.info("Auto-created tasks for wizard project: {}", project.getId());
         } else {
             log.info("Skipping task creation. Status: {}, Datasets: {}, Members: {}",
-                    projectRequest.getStatus(),
+                project.getStatus(),
                     datasets.size(),
                     projectRequest.getMembers() != null ? projectRequest.getMembers().size() : 0);
         }
