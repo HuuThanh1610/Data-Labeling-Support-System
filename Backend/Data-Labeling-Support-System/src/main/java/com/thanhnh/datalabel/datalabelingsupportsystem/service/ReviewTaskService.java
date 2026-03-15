@@ -146,8 +146,11 @@ public class ReviewTaskService {
             throw new UnauthorizedException("You are not an active reviewer in this project");
         }
 
-        if (task.getAnnotatorTask().getStatus() != AnnotatorTaskStatus.SUBMITTED) {
-            throw new IllegalStateException("Can only review annotations when annotator task is SUBMITTED");
+        AnnotatorTaskStatus annotatorTaskStatus = task.getAnnotatorTask().getStatus();
+        if (annotatorTaskStatus != AnnotatorTaskStatus.SUBMITTED
+                && annotatorTaskStatus != AnnotatorTaskStatus.REWORK_REQUIRED) {
+            throw new IllegalStateException(
+                    "Can only review annotations when annotator task is SUBMITTED or REWORK_REQUIRED");
         }
 
         List<Annotation> annotations = annotationRepository.findByAnnotatorTaskId(task.getAnnotatorTask().getId());
