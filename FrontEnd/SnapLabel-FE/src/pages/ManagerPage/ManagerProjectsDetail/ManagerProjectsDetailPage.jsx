@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import DOMPurify from "dompurify";
+import useRealtimeRefresh from "../../../hooks/useRealtimeRefresh";
 import {
   deleteProjectRequest,
   fetchProjectDetailRequest,
@@ -103,6 +104,20 @@ function ManagerProjectsDetailPage() {
   useEffect(() => {
     loadProjectData();
   }, [loadProjectData]);
+
+  useRealtimeRefresh({
+    enabled: Boolean(projectId),
+    topics: projectId
+      ? [
+          `/topic/projects/${projectId}/status`,
+          `/topic/projects/${projectId}/tasks`,
+        ]
+      : [],
+    debounceMs: 700,
+    onRefresh: () => {
+      loadProjectData();
+    },
+  });
 
   const formatDate = (d) => (d ? new Date(d).toLocaleString() : "-");
   const toInputDateTime = (d) => {

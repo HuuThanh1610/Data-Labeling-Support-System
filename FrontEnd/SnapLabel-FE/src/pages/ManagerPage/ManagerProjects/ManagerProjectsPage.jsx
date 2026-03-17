@@ -2,6 +2,7 @@
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
+import useRealtimeRefresh from "../../../hooks/useRealtimeRefresh";
 import {
   deleteProjectRequest,
   fetchProjectsRequest,
@@ -30,6 +31,14 @@ function ManagerProjectsPage() {
   useEffect(() => {
     dispatch(fetchProjectsRequest());
   }, [dispatch]);
+
+  useRealtimeRefresh({
+    topics: ["/topic/projects/updates"],
+    debounceMs: 700,
+    onRefresh: () => {
+      dispatch(fetchProjectsRequest());
+    },
+  });
 
   const filtered = useMemo(() => {
     if (statusFilter === "ALL") return projects || [];

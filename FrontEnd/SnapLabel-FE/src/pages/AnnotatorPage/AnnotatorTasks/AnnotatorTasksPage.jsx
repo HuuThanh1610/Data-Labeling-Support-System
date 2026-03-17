@@ -2,6 +2,7 @@ import React, { useMemo, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchTasksRequest } from "../../../feature/annotator/annotatorSlice";
+import useRealtimeRefresh from "../../../hooks/useRealtimeRefresh";
 import TasksHeader from "./components/TasksHeader";
 import TasksFilter from "./components/TasksFilter";
 import TaskCard from "./components/TaskCard";
@@ -96,6 +97,16 @@ const TasksPage = () => {
       dispatch(fetchTasksRequest({ scope: "active" }));
     }
   }, [dispatch, user?.id]);
+
+  useRealtimeRefresh({
+    enabled: Boolean(user?.id),
+    topics: ["/topic/annotator-tasks/refresh"],
+    debounceMs: 700,
+    onRefresh: ({ payload }) => {
+      if (payload && payload.reloadAnnotatorTasks === false) return;
+      dispatch(fetchTasksRequest({ scope: "active" }));
+    },
+  });
 
   useEffect(() => {
     const saved = sessionStorage.getItem("tasks_scroll");
