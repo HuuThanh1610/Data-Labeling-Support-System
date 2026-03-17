@@ -1,18 +1,16 @@
 import { apiClient } from "../../constant/common";
 import { getCookie } from "../../helper/cookie";
 
+const REVIEW_TASK_TODO_ENDPOINT = "/api/review-tasks/my-tasks/todo";
+
 const REVIEW_TASK_SCOPE_ENDPOINTS = {
-  pending: "/api/review-tasks/my-tasks/todo",
-  todo: "/api/review-tasks/my-tasks/todo",
-  in_progress: "/api/review-tasks/my-tasks/todo",
+  todo: REVIEW_TASK_TODO_ENDPOINT,
   completed: "/api/review-tasks/my-tasks/completed",
   overdue: "/api/review-tasks/my-tasks/overdue",
 };
 
 const normalizeScope = (scope = "todo") => {
   const normalized = String(scope || "todo").trim().toLowerCase();
-  if (normalized === "all") return "all";
-  if (normalized === "waiting-review") return "pending";
   return REVIEW_TASK_SCOPE_ENDPOINTS[normalized] ? normalized : "todo";
 };
 
@@ -26,17 +24,6 @@ const filterByRawStatus = (tasks, expectedStatus) =>
 const filterByAnyRawStatus = (tasks, expectedStatuses = []) => {
   const lookup = new Set((expectedStatuses || []).map((status) => String(status || "").toUpperCase()));
   return (tasks || []).filter((task) => lookup.has(toRawStatus(task)));
-};
-
-const mergeByTaskId = (...taskGroups) => {
-  const taskMap = new Map();
-  taskGroups.forEach((group) => {
-    (group || []).forEach((task) => {
-      if (!task?.id) return;
-      taskMap.set(String(task.id), task);
-    });
-  });
-  return Array.from(taskMap.values());
 };
 
 const createSafeAuthClient = () => {
@@ -53,48 +40,22 @@ export const fetchReviewTasksByScope = async (scope = "todo") => {
   const safeClient = createSafeAuthClient();
   const normalizedScope = normalizeScope(scope);
 
-  if (normalizedScope === "all") {
-    const response = await client.get(REVIEW_TASK_SCOPE_ENDPOINTS.todo);
-    const todoTasks = extractData(response);
-    const waitingTasks = mapQueueStatus(
-      filterByAnyRawStatus(todoTasks, ["PENDING_REVIEW"]),
-      "pending",
-    );
-    const inProgressTasks = mapQueueStatus(
-      filterByRawStatus(todoTasks, "IN_PROGRESS"),
-      "in_progress",
-    );
-
-    // Queue "all" only includes pending and in-progress.
-    const merged = mergeByTaskId(
-      waitingTasks,
-      inProgressTasks,
-    );
-    return merged;
-  }
-
   try {
     const requestClient =
-      normalizedScope === "pending" ||
-      normalizedScope === "todo" ||
-      normalizedScope === "in_progress"
+      normalizedScope === "todo"
         ? client
         : safeClient;
+    const endpoint = REVIEW_TASK_SCOPE_ENDPOINTS[normalizedScope];
     const response = await requestClient.get(
-      REVIEW_TASK_SCOPE_ENDPOINTS[normalizedScope],
+      endpoint,
     );
     const tasks = extractData(response);
 
-    if (normalizedScope === "pending") {
+    if (normalizedScope === "todo") {
+      // Backend todo includes both pending_review and in_progress.
       return mapQueueStatus(
-        filterByAnyRawStatus(tasks, ["PENDING_REVIEW"]),
-        "pending",
-      );
-    }
-    if (normalizedScope === "todo" || normalizedScope === "in_progress") {
-      return mapQueueStatus(
-        filterByRawStatus(tasks, "IN_PROGRESS"),
-        "in_progress",
+        filterByAnyRawStatus(tasks, ["PENDING_REVIEW", "IN_PROGRESS"]),
+        "todo",
       );
     }
     if (normalizedScope === "completed") {
@@ -121,16 +82,6 @@ export const fetchReviewTasksByScope = async (scope = "todo") => {
   }
 };
 
-export const fetchSubmittedAnnotations = async () => {
-  const response = await apiClient().get("/api/annotations/submitted-tasks");
-  return response.data?.data || response.data || [];
-};
-
-export const fetchAnnotationById = async (annotationId) => {
-  const response = await apiClient().get(`/api/annotations/${annotationId}`);
-  return response.data?.data || response.data || null;
-};
-
 export const fetchReviewTaskAnnotations = async (taskId) => {
   const response = await apiClient().get(`/api/review-tasks/${taskId}/annotations`);
   return response.data?.data || response.data || [];
@@ -151,17 +102,9 @@ export const completeReviewTask = async (taskId) => {
   return response.data?.data || response.data || null;
 };
 
-export const fetchTaskDataItems = async (
-  taskId,
-  page = 0,
-  size = 20,
-  sortBy = "id",
-  sortDir = "ASC",
-) => {
-  const response = await apiClient().get(`/api/annotations/tasks/${taskId}/data-items`, {
-    params: { page, size, sortBy, sortDir },
-  });
-  return response.data?.data || response.data || {};
+export const requestReviewTaskRelabel = async (taskId) => {
+  const response = await apiClient().put(`/api/review-tasks/${taskId}/request-relabel`, {});
+  return response.data?.data || response.data || null;
 };
 
 export const fetchErrorTypes = async () => {
@@ -177,6 +120,26 @@ export const submitReviewDecision = async ({
   reviewTaskId,
 }) => {
   const response = await apiClient().post("/api/reviews", {
+    annotationId,
+    status,
+    comment,
+    errorTypeIds,
+    reviewTaskId,
+  });
+  return response.data?.data || response.data || null;
+};
+
+export const updateReviewDecision = async (
+  reviewId,
+  {
+    annotationId,
+    status,
+    comment = "",
+    errorTypeIds = [],
+    reviewTaskId,
+  },
+) => {
+  const response = await apiClient().put(`/api/reviews/${reviewId}`, {
     annotationId,
     status,
     comment,

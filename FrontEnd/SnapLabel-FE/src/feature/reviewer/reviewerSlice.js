@@ -4,20 +4,33 @@ const initialState = {
   reviewerTasks: [],
   reviewerTasksLoading: false,
   reviewerTasksError: null,
-  // { [taskId]: { [itemId]: { decision: 'approve'|'reject'|null, comment: '' } } }
-  taskDecisions: {},
-  // { [taskId]: [...items] }  — lưu items để restore khi quay lại
-  taskItems: {},
-  // { [taskId]: number } — index ảnh đang xem
-  taskCurrentIndex: {},
+  reviewTaskAnnotations: [],
+  reviewTaskAnnotationsLoading: false,
+  reviewTaskAnnotationsError: null,
+  reviewDetailErrorTypes: [],
+  reviewDetailErrorTypesLoading: false,
+  reviewDetailErrorTypesError: null,
+  syncReviewTaskStartLoading: false,
+  syncReviewTaskStartError: null,
+  syncReviewTaskStartResult: null,
+  submitReviewDetailLoading: false,
+  submitReviewDetailError: null,
+  submitReviewDetailResult: null,
+  completeReviewDetailTaskLoading: false,
+  completeReviewDetailTaskError: null,
+  completeReviewDetailTaskResult: null,
+  notifications: [],
 };
 
 const reviewerSlice = createSlice({
   name: "reviewer",
   initialState,
   reducers: {
-    fetchReviewerTasksRequest(state) {
-      state.reviewerTasksLoading = true;
+    fetchReviewerTasksRequest(state, action) {
+      const silent = Boolean(action.payload?.silent);
+      if (!silent) {
+        state.reviewerTasksLoading = true;
+      }
       state.reviewerTasksError = null;
     },
 
@@ -31,65 +44,97 @@ const reviewerSlice = createSlice({
       state.reviewerTasksError = action.payload;
     },
 
-    // Khởi tạo/refresh dữ liệu task, giữ quyết định cũ nếu còn cùng itemId
-    initTaskReview(state, action) {
-      const { taskId, items } = action.payload;
-      const normalizedItems = items || [];
-      const prevDecisions = state.taskDecisions[taskId] || {};
-      const nextDecisions = {};
-
-      normalizedItems.forEach((item) => {
-        nextDecisions[item.id] = prevDecisions[item.id] || {
-          decision: null,
-          comment: "",
-        };
-      });
-
-      state.taskItems[taskId] = normalizedItems;
-      state.taskDecisions[taskId] = nextDecisions;
-
-      if (
-        state.taskCurrentIndex[taskId] === undefined ||
-        state.taskCurrentIndex[taskId] >= normalizedItems.length
-      ) {
-        state.taskCurrentIndex[taskId] = 0;
-      }
+    fetchReviewTaskAnnotationsRequest(state) {
+      state.reviewTaskAnnotationsLoading = true;
+      state.reviewTaskAnnotationsError = null;
     },
-
-    // Cập nhật quyết định cho một item
-    setItemDecision(state, action) {
-      const { taskId, itemId, decision } = action.payload;
-      if (state.taskDecisions[taskId]) {
-        state.taskDecisions[taskId][itemId] = {
-          ...state.taskDecisions[taskId][itemId],
-          decision,
-        };
-      }
+    fetchReviewTaskAnnotationsSuccess(state, action) {
+      state.reviewTaskAnnotationsLoading = false;
+      state.reviewTaskAnnotations = action.payload || [];
     },
-
-    // Cập nhật nhận xét cho một item
-    setItemComment(state, action) {
-      const { taskId, itemId, comment } = action.payload;
-      if (state.taskDecisions[taskId]) {
-        state.taskDecisions[taskId][itemId] = {
-          ...state.taskDecisions[taskId][itemId],
-          comment,
-        };
-      }
+    fetchReviewTaskAnnotationsFailure(state, action) {
+      state.reviewTaskAnnotationsLoading = false;
+      state.reviewTaskAnnotationsError =
+        action.payload || "Failed to load review task annotations";
     },
-
-    // Lưu index ảnh đang xem
-    setTaskCurrentIndex(state, action) {
-      const { taskId, index } = action.payload;
-      state.taskCurrentIndex[taskId] = index;
+    fetchReviewDetailErrorTypesRequest(state) {
+      state.reviewDetailErrorTypesLoading = true;
+      state.reviewDetailErrorTypesError = null;
     },
+    fetchReviewDetailErrorTypesSuccess(state, action) {
+      state.reviewDetailErrorTypesLoading = false;
+      state.reviewDetailErrorTypes = action.payload || [];
+    },
+    fetchReviewDetailErrorTypesFailure(state, action) {
+      state.reviewDetailErrorTypesLoading = false;
+      state.reviewDetailErrorTypesError =
+        action.payload || "Failed to load rejection reasons";
+    },
+    syncReviewTaskStartRequest(state) {
+      state.syncReviewTaskStartLoading = true;
+      state.syncReviewTaskStartError = null;
+      state.syncReviewTaskStartResult = null;
+    },
+    syncReviewTaskStartSuccess(state, action) {
+      state.syncReviewTaskStartLoading = false;
+      state.syncReviewTaskStartResult = action.payload || null;
+    },
+    syncReviewTaskStartFailure(state, action) {
+      state.syncReviewTaskStartLoading = false;
+      state.syncReviewTaskStartError = action.payload || "Failed to start review task";
+    },
+    submitReviewDetailRequest(state) {
+      state.submitReviewDetailLoading = true;
+      state.submitReviewDetailError = null;
+      state.submitReviewDetailResult = null;
+    },
+    submitReviewDetailSuccess(state, action) {
+      state.submitReviewDetailLoading = false;
+      state.submitReviewDetailResult = action.payload || null;
+    },
+    submitReviewDetailFailure(state, action) {
+      state.submitReviewDetailLoading = false;
+      state.submitReviewDetailError = action.payload || "Failed to submit review";
+    },
+    completeReviewDetailTaskRequest(state) {
+      state.completeReviewDetailTaskLoading = true;
+      state.completeReviewDetailTaskError = null;
+      state.completeReviewDetailTaskResult = null;
+    },
+    completeReviewDetailTaskSuccess(state, action) {
+      state.completeReviewDetailTaskLoading = false;
+      state.completeReviewDetailTaskResult = action.payload || null;
+    },
+    completeReviewDetailTaskFailure(state, action) {
+      state.completeReviewDetailTaskLoading = false;
+      state.completeReviewDetailTaskError =
+        action.payload || "Failed to complete review task";
+    },
+    addReviewerNotification(state, action) {
+      const payload = action.payload || {};
+      const notification = {
+        id:
+          payload.id ||
+          `reviewer-noti-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        title: payload.title || "New notification",
+        detail: payload.detail || "",
+        createdAt: payload.createdAt || new Date().toISOString(),
+        route: payload.route || "/reviewer/queue",
+        focusReviewTaskId:
+          payload.focusReviewTaskId !== undefined &&
+          payload.focusReviewTaskId !== null
+            ? String(payload.focusReviewTaskId)
+            : null,
+        unread: true,
+      };
 
-    // Delete dữ liệu sau khi nộp
-    clearTaskReview(state, action) {
-      const { taskId } = action.payload;
-      delete state.taskDecisions[taskId];
-      delete state.taskItems[taskId];
-      delete state.taskCurrentIndex[taskId];
+      state.notifications = [notification, ...(state.notifications || [])].slice(0, 30);
+    },
+    markAllReviewerNotificationsAsRead(state) {
+      state.notifications = (state.notifications || []).map((item) => ({
+        ...item,
+        unread: false,
+      }));
     },
   },
 });
@@ -98,21 +143,26 @@ export const {
   fetchReviewerTasksRequest,
   fetchReviewerTasksSuccess,
   fetchReviewerTasksFailure,
-  initTaskReview,
-  setItemDecision,
-  setItemComment,
-  setTaskCurrentIndex,
-  clearTaskReview,
+  fetchReviewTaskAnnotationsRequest,
+  fetchReviewTaskAnnotationsSuccess,
+  fetchReviewTaskAnnotationsFailure,
+  fetchReviewDetailErrorTypesRequest,
+  fetchReviewDetailErrorTypesSuccess,
+  fetchReviewDetailErrorTypesFailure,
+  syncReviewTaskStartRequest,
+  syncReviewTaskStartSuccess,
+  syncReviewTaskStartFailure,
+  submitReviewDetailRequest,
+  submitReviewDetailSuccess,
+  submitReviewDetailFailure,
+  completeReviewDetailTaskRequest,
+  completeReviewDetailTaskSuccess,
+  completeReviewDetailTaskFailure,
+  addReviewerNotification,
+  markAllReviewerNotificationsAsRead,
 } = reviewerSlice.actions;
 
-// Selectors
-export const selectTaskItems = (taskId) => (state) =>
-  state.reviewer.taskItems[taskId] || [];
-
-export const selectTaskDecisions = (taskId) => (state) =>
-  state.reviewer.taskDecisions[taskId] || {};
-
-export const selectTaskCurrentIndex = (taskId) => (state) =>
-  state.reviewer.taskCurrentIndex[taskId] ?? 0;
+export const selectReviewerNotifications = (state) =>
+  state.reviewer.notifications || [];
 
 export default reviewerSlice.reducer;

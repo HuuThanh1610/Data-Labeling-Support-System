@@ -1,11 +1,39 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { Client } from "@stomp/stompjs";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { fetchReviewerTasksRequest } from "../../../feature/reviewer/reviewerSlice";
+import { useLocation, useNavigate } from "react-router-dom";
+import {
+  addReviewerNotification,
+  fetchReviewerTasksRequest,
+} from "../../../feature/reviewer/reviewerSlice";
+import { resolveWebSocketURL } from "../../../constant/common";
 import QueueHeader from "./components/QueueHeader";
 import QueueSearch from "./components/QueueSearch";
 import QueueTaskCard from "./components/QueueTaskCard";
 
 const SKELETON_TASK_COUNT = 3;
+const REVIEW_QUEUE_REFRESH_TOPIC = "/topic/review-tasks/refresh";
+const PROJECT_TASK_REFRESH_EVENT = "PROJECT_TASK_REFRESH_REQUIRED";
+const ANNOTATOR_SUBMITTED_REASON = "ANNOTATOR_TASK_SUBMITTED";
+const SOCKET_RECONNECT_DELAY_MS = 5000;
+const SOCKET_REFRESH_DEBOUNCE_MS = 200;
+const HIGHLIGHT_DURATION_MS = 5000;
+
+const parseSocketPayload = (rawBody) => {
+  if (!rawBody) return null;
+  try {
+    return JSON.parse(rawBody);
+  } catch {
+    return null;
+  }
+};
+
+const toRawStatus = (status) => String(status || "").trim().toUpperCase();
+const toTaskId = (task) => String(task?.id ?? "");
+const toPendingCount = (task) => {
+  const parsed = Number(task?.pendingAnnotations);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
 
 const formatDate = (dateString) => {
   if (!dateString) return "-";
@@ -103,15 +131,146 @@ function QueueTaskCardSkeleton() {
 
 function ReviewerQueuePage() {
   const dispatch = useDispatch();
+  const location = useLocation();
+  const navigate = useNavigate();
   const { reviewerTasks, reviewerTasksLoading, reviewerTasksError } =
     useSelector((state) => state.reviewer);
+  const refreshDebounceRef = useRef(null);
+  const previousTasksRef = useRef([]);
+  const hasBootstrappedTasksRef = useRef(false);
+  const pendingSocketSubmitRefreshRef = useRef(false);
 
   const [filterStatus, setFilterStatus] = useState("all");
   const [search, setSearch] = useState("");
+  const [highlightTaskId, setHighlightTaskId] = useState(null);
 
   useEffect(() => {
-    dispatch(fetchReviewerTasksRequest({ scope: "all" }));
+    dispatch(fetchReviewerTasksRequest());
   }, [dispatch]);
+
+  useEffect(() => {
+    const socketEndpoint = resolveWebSocketURL("/ws");
+    const scheduleSilentRefresh = () => {
+      if (refreshDebounceRef.current) return;
+      refreshDebounceRef.current = setTimeout(() => {
+        dispatch(fetchReviewerTasksRequest({ silent: true }));
+        refreshDebounceRef.current = null;
+      }, SOCKET_REFRESH_DEBOUNCE_MS);
+    };
+
+    const client = new Client({
+      brokerURL: socketEndpoint,
+      reconnectDelay: SOCKET_RECONNECT_DELAY_MS,
+      onConnect: () => {
+        client.subscribe(REVIEW_QUEUE_REFRESH_TOPIC, (message) => {
+          const payload = parseSocketPayload(message?.body);
+          const eventType = String(payload?.type || "").toUpperCase();
+          const reason = String(payload?.reason || "").toUpperCase();
+
+          if (
+            eventType === PROJECT_TASK_REFRESH_EVENT &&
+            reason === ANNOTATOR_SUBMITTED_REASON
+          ) {
+            pendingSocketSubmitRefreshRef.current = true;
+            scheduleSilentRefresh();
+          }
+        });
+      },
+    });
+
+    client.activate();
+
+    return () => {
+      if (refreshDebounceRef.current) {
+        clearTimeout(refreshDebounceRef.current);
+        refreshDebounceRef.current = null;
+      }
+      client.deactivate();
+    };
+  }, [dispatch]);
+
+  useEffect(() => {
+    const currentTasks = Array.isArray(reviewerTasks) ? reviewerTasks : [];
+
+    if (!hasBootstrappedTasksRef.current) {
+      hasBootstrappedTasksRef.current = true;
+      previousTasksRef.current = currentTasks;
+      pendingSocketSubmitRefreshRef.current = false;
+      return;
+    }
+
+    if (pendingSocketSubmitRefreshRef.current) {
+      const previousTasks = previousTasksRef.current || [];
+      const previousTaskMap = new Map(
+        previousTasks
+          .map((task) => [toTaskId(task), task])
+          .filter(([taskId]) => Boolean(taskId)),
+      );
+
+      const newSubmissionTasks = [];
+      const resubmissionTasks = [];
+
+      currentTasks.forEach((task) => {
+        const taskId = toTaskId(task);
+        if (!taskId) return;
+
+        const currentStatus = toRawStatus(task.status);
+        const previousTask = previousTaskMap.get(taskId);
+
+        if (!previousTask) {
+          if (currentStatus === "PENDING_REVIEW") {
+            newSubmissionTasks.push(task);
+          }
+          return;
+        }
+
+        const previousStatus = toRawStatus(previousTask.status);
+        const previousPendingCount = toPendingCount(previousTask);
+        const currentPendingCount = toPendingCount(task);
+        const movedBackToPending =
+          previousStatus !== "PENDING_REVIEW" &&
+          currentStatus === "PENDING_REVIEW";
+        const pendingCountChanged =
+          previousStatus === "PENDING_REVIEW" &&
+          currentStatus === "PENDING_REVIEW" &&
+          currentPendingCount !== previousPendingCount;
+
+        if (movedBackToPending || pendingCountChanged) {
+          resubmissionTasks.push(task);
+        }
+      });
+
+      newSubmissionTasks.forEach((task) => {
+        const focusReviewTaskId = task?.id ?? null;
+        if (!focusReviewTaskId) return;
+        dispatch(
+          addReviewerNotification({
+            title: "Annotator vua nop task moi",
+            detail: `${task?.projectName || "Mot project"} vua co task moi cho ban review.`,
+            route: "/reviewer/queue",
+            focusReviewTaskId,
+          }),
+        );
+      });
+
+      resubmissionTasks.forEach((task) => {
+        const focusReviewTaskId = task?.id ?? null;
+        if (!focusReviewTaskId) return;
+        dispatch(
+          addReviewerNotification({
+            title: "Annotator vua nop lai task",
+            detail: `${task?.projectName || "Mot project"} da duoc nop lai sau khi chinh sua.`,
+            route: "/reviewer/queue",
+            focusReviewTaskId,
+          }),
+        );
+      });
+
+      pendingSocketSubmitRefreshRef.current = false;
+    }
+
+    previousTasksRef.current = currentTasks;
+  }, [dispatch, reviewerTasks]);
 
   const reviewTasks = useMemo(
     () => (reviewerTasks || []).map(mapReviewTask),
@@ -141,6 +300,47 @@ function ReviewerQueuePage() {
       return matchStatus && matchSearch;
     });
   }, [filterStatus, search, sortedTasks]);
+
+  useEffect(() => {
+    const focusReviewTaskId = location.state?.focusReviewTaskId;
+    if (!focusReviewTaskId) return;
+
+    setFilterStatus("all");
+    setSearch("");
+    setHighlightTaskId(String(focusReviewTaskId));
+
+    const nextState = { ...(location.state || {}) };
+    delete nextState.focusReviewTaskId;
+    delete nextState.notificationId;
+    navigate(location.pathname, {
+      replace: true,
+      state: Object.keys(nextState).length > 0 ? nextState : null,
+    });
+
+    const timer = setTimeout(() => {
+      setHighlightTaskId(null);
+    }, HIGHLIGHT_DURATION_MS);
+
+    return () => clearTimeout(timer);
+  }, [location.pathname, location.state, navigate]);
+
+  useEffect(() => {
+    if (!highlightTaskId) return;
+
+    const cardElement = document.getElementById(
+      `review-task-card-${highlightTaskId}`,
+    );
+    if (!cardElement) return;
+
+    const timer = setTimeout(() => {
+      cardElement.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }, 80);
+
+    return () => clearTimeout(timer);
+  }, [filtered.length, highlightTaskId, reviewerTasksLoading]);
 
   const headerStats = useMemo(
     () => {
@@ -204,9 +404,17 @@ function ReviewerQueuePage() {
             <p className="text-slate-500">No review tasks found.</p>
           </div>
         )}
-        {filtered.map((task) => (
-          <QueueTaskCard key={task.id} task={task} />
-        ))}
+        {filtered.map((task) => {
+          const cardTaskId = String(task.reviewTaskId ?? task.id ?? "");
+          return (
+            <QueueTaskCard
+              key={task.id}
+              task={task}
+              isHighlighted={Boolean(cardTaskId) && cardTaskId === highlightTaskId}
+              cardId={cardTaskId ? `review-task-card-${cardTaskId}` : ""}
+            />
+          );
+        })}
       </div>
     </div>
   );
