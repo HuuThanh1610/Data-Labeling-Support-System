@@ -42,6 +42,8 @@ function QueueTaskCard({
         projectId: task.projectId ?? null,
         projectName: task.projectName,
         reviewTaskId: task.reviewTaskId,
+        taskStatus: task.status ?? null,
+        taskRawStatus: task.rawStatus ?? null,
         startDate: readOnlyDetail ? null : task.assignedDate ?? null,
         dueDate: readOnlyDetail ? null : task.dueDate ?? null,
         annotatorTaskId: task.annotatorTaskId,
