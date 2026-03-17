@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { apiClient } from "../../constant/common";
+import useRealtimeRefresh from "../../hooks/useRealtimeRefresh";
 import { ManagerDashboardLoadingSkeleton } from "./components/ManagerFlowSkeletons";
 
 const TASK_STATUSES = [
@@ -470,6 +471,18 @@ function ManagerDashboardPage() {
   useEffect(() => {
     loadDashboard(false);
   }, [loadDashboard]);
+
+  useRealtimeRefresh({
+    topics: [
+      "/topic/projects/updates",
+      "/topic/annotator-tasks/refresh",
+      "/topic/review-tasks/refresh",
+    ],
+    debounceMs: 900,
+    onRefresh: () => {
+      loadDashboard(true);
+    },
+  });
 
   const summaryCards = useMemo(
     () => [
