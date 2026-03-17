@@ -8,6 +8,31 @@ export const apiOrigin = rawBase;
 export const baseURL = `${apiOrigin}/api`;
 let isHandlingAuthError = false;
 
+const toWebSocketProtocol = (url) => {
+  const value = String(url || "").trim();
+  if (!value) return "";
+  if (value.startsWith("ws://") || value.startsWith("wss://")) return value;
+  if (value.startsWith("https://")) return `wss://${value.slice("https://".length)}`;
+  if (value.startsWith("http://")) return `ws://${value.slice("http://".length)}`;
+  return value;
+};
+
+const ensureWsPath = (url, wsPath = "/ws") => {
+  const normalizedUrl = String(url || "").replace(/\/$/, "");
+  const normalizedPath = `/${String(wsPath || "ws").replace(/^\/+/, "").replace(/\/+$/, "")}`;
+  if (!normalizedUrl) return "";
+  if (normalizedUrl.endsWith(normalizedPath)) return normalizedUrl;
+  return `${normalizedUrl}${normalizedPath}`;
+};
+
+export const resolveWebSocketURL = (wsPath = "/ws") => {
+  const explicitWsUrl = toWebSocketProtocol(import.meta.env.VITE_WS_URL);
+  if (explicitWsUrl) {
+    return ensureWsPath(explicitWsUrl, wsPath);
+  }
+  return ensureWsPath(toWebSocketProtocol(baseURL), wsPath);
+};
+
 const forceLogoutOnAuthError = () => {
   if (isHandlingAuthError) return;
   isHandlingAuthError = true;
