@@ -81,10 +81,11 @@ public class AnnotatorTaskService {
      * Lấy task đã hoàn thành (SUBMITTED)
      */
     public List<AnnotatorTaskResponse> getMyCompletedTasks(Long annotatorId) {
-        List<AnnotatorTask> tasks = annotatorTaskRepository.findByAnnotatorIdAndStatus(
-                annotatorId, AnnotatorTaskStatus.SUBMITTED);
+        List<AnnotatorTask> tasks = annotatorTaskRepository.findByAnnotatorId(annotatorId);
         return tasks.stream()
             .filter(task -> isActiveAnnotatorMember(task.getProject().getId(), annotatorId))
+            .filter(task -> task.getStatus() == AnnotatorTaskStatus.SUBMITTED
+                || task.getStatus() == AnnotatorTaskStatus.RELABEL_SUBMITTED)
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
     }
@@ -165,7 +166,10 @@ public class AnnotatorTaskService {
             throw new IllegalStateException("Can only submit tasks with IN_PROGRESS or REWORK_REQUIRED status");
         }
 
-        task.setStatus(AnnotatorTaskStatus.SUBMITTED);
+        AnnotatorTaskStatus targetStatus = task.getStatus() == AnnotatorTaskStatus.REWORK_REQUIRED
+            ? AnnotatorTaskStatus.RELABEL_SUBMITTED
+            : AnnotatorTaskStatus.SUBMITTED;
+        task.setStatus(targetStatus);
         annotatorTaskRepository.save(task);
 
         // Mark all active review tasks as pending review when annotator submits.

@@ -50,7 +50,7 @@ public class ReviewTaskController {
     }
 
     @GetMapping("/my-tasks/todo")
-        @Operation(summary = "Lấy task cần làm", description = "Lấy các review task đang ở trạng thái PENDING_REVIEW hoặc IN_PROGRESS")
+        @Operation(summary = "Lấy task cần làm", description = "Lấy các review task cần reviewer thao tác ngay: PENDING_REVIEW hoặc IN_PROGRESS")
     public ResponseEntity<ApiResponse<List<ReviewTaskResponse>>> getMyTodoTasks(
             @AuthenticationPrincipal User currentUser) {
 
@@ -72,7 +72,7 @@ public class ReviewTaskController {
     }
 
     @GetMapping("/my-tasks/waiting-review")
-        @Operation(summary = "Lấy task chờ review", description = "Lấy các review task ở trạng thái PENDING_REVIEW")
+        @Operation(summary = "Lấy task chờ", description = "Lấy các review task ở trạng thái PENDING_REVIEW hoặc WAITING_RELABEL_RESULT")
     public ResponseEntity<ApiResponse<List<ReviewTaskResponse>>> getMyWaitingReviewTasks(
             @AuthenticationPrincipal User currentUser) {
 
@@ -155,7 +155,7 @@ public class ReviewTaskController {
     }
 
     @PutMapping("/{taskId}/request-relabel")
-    @Operation(summary = "Yêu cầu re-label", description = "Reviewer đang review (IN_PROGRESS) chủ động yêu cầu annotator re-label bằng cách chuyển annotator task sang REWORK_REQUIRED")
+    @Operation(summary = "Yêu cầu re-label", description = "Reviewer đang review (IN_PROGRESS) chủ động yêu cầu annotator re-label, review task sẽ sang WAITING_RELABEL_RESULT")
     public ResponseEntity<ApiResponse<ReviewTaskResponse>> requestReLabel(
             @PathVariable Long taskId,
             @AuthenticationPrincipal User currentUser) {
