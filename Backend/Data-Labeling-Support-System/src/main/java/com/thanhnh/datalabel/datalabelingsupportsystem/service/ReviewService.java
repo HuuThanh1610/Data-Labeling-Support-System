@@ -184,6 +184,7 @@ public class ReviewService {
         // Verify task status is valid for review (PENDING_REVIEW or IN_PROGRESS).
         // Keep ASSIGNED for backward compatibility with old data.
         if (reviewTask.getStatus() != ReviewTaskStatus.PENDING_REVIEW
+            && reviewTask.getStatus() != ReviewTaskStatus.WAITING_RELABEL_RESULT
             && reviewTask.getStatus() != ReviewTaskStatus.ASSIGNED
             && reviewTask.getStatus() != ReviewTaskStatus.IN_PROGRESS) {
             throw new IllegalArgumentException("Cannot submit review for a task with status: " + reviewTask.getStatus());
@@ -191,6 +192,7 @@ public class ReviewService {
         
         // Auto-update task status to IN_PROGRESS if reviewer starts from waiting state.
         if (reviewTask.getStatus() == ReviewTaskStatus.PENDING_REVIEW
+            || reviewTask.getStatus() == ReviewTaskStatus.WAITING_RELABEL_RESULT
             || reviewTask.getStatus() == ReviewTaskStatus.ASSIGNED) {
             reviewTask.setStatus(ReviewTaskStatus.IN_PROGRESS);
             reviewTaskRepository.save(reviewTask);

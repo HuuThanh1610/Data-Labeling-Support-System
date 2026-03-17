@@ -64,7 +64,7 @@ public class ReviewTaskService {
     }
 
     /**
-     * Lấy task cần làm (PENDING_REVIEW hoặc IN_PROGRESS)
+     * Lấy task cần làm ngay bởi reviewer (PENDING_REVIEW hoặc IN_PROGRESS).
      */
     public List<ReviewTaskResponse> getMyTodoTasks(Long reviewerId) {
         List<ReviewTask> tasks = reviewTaskRepository.findByReviewerId(reviewerId);
@@ -89,15 +89,19 @@ public class ReviewTaskService {
     }
 
         /**
-         * Lấy task đang chờ review
+         * Lấy task ở trạng thái chờ:
+         * - PENDING_REVIEW: chờ reviewer bắt đầu review
+         * - WAITING_RELABEL_RESULT: reviewer đã request re-label và đang chờ annotator submit lại
          */
         public List<ReviewTaskResponse> getMySubmittedAnnotatorTasks(Long reviewerId) {
         List<ReviewTask> tasks = reviewTaskRepository.findByReviewerId(reviewerId);
         return tasks.stream()
             .filter(task -> isActiveReviewerMember(task.getAnnotatorTask().getProject().getId(), reviewerId))
             .filter(task -> task.getStatus() == ReviewTaskStatus.PENDING_REVIEW
+                || task.getStatus() == ReviewTaskStatus.WAITING_RELABEL_RESULT
                     || (task.getStatus() == ReviewTaskStatus.ASSIGNED
-                            && task.getAnnotatorTask().getStatus() == AnnotatorTaskStatus.SUBMITTED))
+                            && (task.getAnnotatorTask().getStatus() == AnnotatorTaskStatus.SUBMITTED
+                                || task.getAnnotatorTask().getStatus() == AnnotatorTaskStatus.RELABEL_SUBMITTED)))
             .map(this::convertToResponse)
             .collect(Collectors.toList());
         }
@@ -146,8 +150,11 @@ public class ReviewTaskService {
             throw new UnauthorizedException("You are not an active reviewer in this project");
         }
 
-        if (task.getAnnotatorTask().getStatus() != AnnotatorTaskStatus.SUBMITTED) {
-            throw new IllegalStateException("Can only review annotations when annotator task is SUBMITTED");
+        AnnotatorTaskStatus annotatorTaskStatus = task.getAnnotatorTask().getStatus();
+        if (annotatorTaskStatus != AnnotatorTaskStatus.SUBMITTED
+            && annotatorTaskStatus != AnnotatorTaskStatus.RELABEL_SUBMITTED) {
+            throw new IllegalStateException(
+                "Can only review annotations when annotator task is SUBMITTED or RELABEL_SUBMITTED");
         }
 
         List<Annotation> annotations = annotationRepository.findByAnnotatorTaskId(task.getAnnotatorTask().getId());
@@ -247,6 +254,9 @@ public class ReviewTaskService {
 
         annotatorTask.setStatus(AnnotatorTaskStatus.REWORK_REQUIRED);
         annotatorTaskRepository.save(annotatorTask);
+
+        task.setStatus(ReviewTaskStatus.WAITING_RELABEL_RESULT);
+        reviewTaskRepository.save(task);
 
         notificationService.notifyProjectTaskRefresh(annotatorTask.getProject().getId(), "RELABEL_REQUESTED");
 

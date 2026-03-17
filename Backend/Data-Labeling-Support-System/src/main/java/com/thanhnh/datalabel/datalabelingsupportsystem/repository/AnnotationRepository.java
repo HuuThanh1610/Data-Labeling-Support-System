@@ -33,7 +33,7 @@ public interface AnnotationRepository extends JpaRepository<Annotation, Long> {
    * Lấy annotations pending review cho reviewer trong project
    * - Annotations từ AnnotatorTask mà reviewer có ReviewTask
    * - Chưa có review HOẶC có review REJECTED (cần re-review)
-   * - Chỉ từ tasks đã SUBMITTED
+  * - Chỉ từ tasks đã SUBMITTED hoặc RELABEL_SUBMITTED
    */
   @Query("""
       SELECT DISTINCT a
@@ -43,7 +43,10 @@ public interface AnnotationRepository extends JpaRepository<Annotation, Long> {
       WHERE rt.reviewer.id = :reviewerId
         AND at.project.id = :projectId
         AND at.project.isDeleted = false
-        AND at.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus.SUBMITTED
+        AND (
+          at.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus.SUBMITTED
+          OR at.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus.RELABEL_SUBMITTED
+        )
         AND (
           NOT EXISTS (SELECT r FROM Review r WHERE r.annotation.id = a.id)
           OR EXISTS (
@@ -68,7 +71,10 @@ public interface AnnotationRepository extends JpaRepository<Annotation, Long> {
       SELECT a
       FROM Annotation a
       JOIN a.annotatorTask t
-      WHERE t.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus.SUBMITTED
+      WHERE (
+            t.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus.SUBMITTED
+         OR t.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus.RELABEL_SUBMITTED
+      )
         AND t.project.isDeleted = false
       """)
   List<Annotation> findBySubmittedTaskStatus();

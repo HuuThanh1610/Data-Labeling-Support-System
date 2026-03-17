@@ -61,7 +61,7 @@ public class AnnotatorTaskController {
     }
 
     @GetMapping("/my-tasks/completed")
-    @Operation(summary = "Lấy task đã hoàn thành", description = "Lấy các task đã nộp (SUBMITTED)")
+        @Operation(summary = "Lấy task đã hoàn thành", description = "Lấy các task đã nộp (SUBMITTED, RELABEL_SUBMITTED)")
     public ResponseEntity<ApiResponse<List<AnnotatorTaskResponse>>> getMyCompletedTasks(
             @AuthenticationPrincipal User currentUser) {
 
@@ -120,7 +120,7 @@ public class AnnotatorTaskController {
     }
 
     @PutMapping("/{taskId}/submit")
-    @Operation(summary = "Nộp task", description = "Chuyển task từ IN_PROGRESS hoặc REWORK_REQUIRED sang SUBMITTED")
+        @Operation(summary = "Nộp task", description = "Chuyển task từ IN_PROGRESS sang SUBMITTED, hoặc từ REWORK_REQUIRED sang RELABEL_SUBMITTED")
     public ResponseEntity<ApiResponse<AnnotatorTaskResponse>> submitTask(
             @PathVariable Long taskId,
             @AuthenticationPrincipal User currentUser) {
