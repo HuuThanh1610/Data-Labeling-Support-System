@@ -1,13 +1,21 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.service;
 
 import java.time.LocalDateTime;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.beans.factory.annotation.Value;
 
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.guideline.GuidelineResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.guideline.UpdateGuidelineRequest;
@@ -20,14 +28,14 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectMember
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectMemberResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.UpdateProjectRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotationConsensus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTask;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.DataItem;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Dataset;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Label;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.LabelSchema;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.LabelingGuideline;
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotationConsensus;
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.DataItem;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Project;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectMember;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectRole;
@@ -35,13 +43,13 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTask;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTaskStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.User;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotationConsensusRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotatorTaskRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DataItemRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DatasetRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.LabelRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.LabelSchemaRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.LabelingGuidelineRepository;
-import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotationConsensusRepository;
-import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DataItemRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectMemberRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ReviewTaskRepository;
@@ -1092,7 +1100,9 @@ public class ProjectService {
             for (AnnotatorTask task : annotatorTasks) {
                 if (task.getStatus() == AnnotatorTaskStatus.ASSIGNED ||
                         task.getStatus() == AnnotatorTaskStatus.IN_PROGRESS ||
-                        task.getStatus() == AnnotatorTaskStatus.SUBMITTED) {
+                        task.getStatus() == AnnotatorTaskStatus.SUBMITTED ||
+                        task.getStatus() == AnnotatorTaskStatus.REWORK_REQUIRED ||
+                        task.getStatus() == AnnotatorTaskStatus.RELABEL_SUBMITTED) {
                     task.setStatus(AnnotatorTaskStatus.ARCHIVED);
                     annotatorTaskRepository.save(task);
                 }
@@ -1270,7 +1280,8 @@ public class ProjectService {
                     }
 
                         boolean reviewStarted = reviewTask.getStatus() == ReviewTaskStatus.IN_PROGRESS
-                            || reviewTask.getStatus() == ReviewTaskStatus.COMPLETED;
+                            || reviewTask.getStatus() == ReviewTaskStatus.COMPLETED
+                            || reviewTask.getStatus() == ReviewTaskStatus.WAITING_RELABEL_RESULT;
                     reviewTask.setStatus(reviewStarted ? ReviewTaskStatus.ARCHIVED : ReviewTaskStatus.DELETED);
                     reviewTaskRepository.save(reviewTask);
                 }
@@ -1287,7 +1298,8 @@ public class ProjectService {
                 }
 
                 boolean isStarted = reviewTask.getStatus() == ReviewTaskStatus.IN_PROGRESS
-                    || reviewTask.getStatus() == ReviewTaskStatus.COMPLETED;
+                    || reviewTask.getStatus() == ReviewTaskStatus.COMPLETED
+                    || reviewTask.getStatus() == ReviewTaskStatus.WAITING_RELABEL_RESULT;
                 reviewTask.setStatus(isStarted ? ReviewTaskStatus.ARCHIVED : ReviewTaskStatus.DELETED);
                 reviewTaskRepository.save(reviewTask);
             }

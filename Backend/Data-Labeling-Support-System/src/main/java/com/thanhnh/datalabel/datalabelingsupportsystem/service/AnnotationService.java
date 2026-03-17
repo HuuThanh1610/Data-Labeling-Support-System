@@ -1,13 +1,11 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.service;
 
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.PageResponse;
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.*;
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.CreateLabelRequest;
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.LabelResponse;
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.UpdateLabelRequest;
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.*;
-import com.thanhnh.datalabel.datalabelingsupportsystem.repository.*;
-import lombok.RequiredArgsConstructor;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -15,11 +13,43 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
-import java.util.List;
-import java.util.Optional;
-import java.util.Comparator;
-import java.util.Map;
-import java.util.stream.Collectors;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.PageResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.AnnotationResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.AnnotationStatsResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.AnnotationToFixResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.DataItemResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.NewLabelRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.SaveAnnotationRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.CreateLabelRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.LabelResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.UpdateLabelRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.Annotation;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTask;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.DataItem;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.Dataset;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.Label;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.LabelSchema;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.Project;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectMember;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectRole;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.Review;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewStatus;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTask;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTaskStatus;
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.User;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotationRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotatorTaskRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DataItemRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DatasetRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.LabelRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectMemberRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ReviewRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ReviewTaskRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.UserRepository;
+
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
@@ -279,7 +309,7 @@ public class AnnotationService {
         List<ReviewTask> reviewTasks = reviewTaskRepository.findByAnnotatorTaskId(annotatorTask.getId());
         for (ReviewTask reviewTask : reviewTasks) {
             if (reviewTask.getStatus() == ReviewTaskStatus.COMPLETED) {
-                reviewTask.setStatus(ReviewTaskStatus.ASSIGNED);
+                reviewTask.setStatus(ReviewTaskStatus.WAITING_RELABEL_RESULT);
                 reviewTaskRepository.save(reviewTask);
             }
         }
