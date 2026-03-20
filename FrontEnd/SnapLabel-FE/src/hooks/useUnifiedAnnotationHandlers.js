@@ -31,6 +31,7 @@ export const useUnifiedAnnotationHandlers = ({
   dispatch,
   navigate,
   readOnly,
+  backTarget = "tasks",
   submitting,
   setSubmitting,
   projectId,
@@ -409,6 +410,7 @@ export const useUnifiedAnnotationHandlers = ({
             dispatch(
               saveAnnotationRequest({
                 projectId: resolvedProjectId,
+                annotationId: item.existingAnnotationId ?? null,
                 dataItemId: item.id,
                 resultData,
                 timeSpentSeconds: elapsedSeconds,
@@ -436,7 +438,13 @@ export const useUnifiedAnnotationHandlers = ({
       clearTaskAnnotationStorage(STORAGE_KEYS, PROGRESS_STORAGE_KEY);
       clearTaskStartedAt(taskId);
 
-      navigate("/annotator/tasks", { replace: true });
+      const returnPath =
+        backTarget === "history"
+          ? "/annotator/tasks/history"
+          : backTarget === "relabel"
+            ? "/annotator/relabel"
+            : "/annotator/tasks";
+      navigate(returnPath, { replace: true });
     } catch (error) {
       alert(
         error.response?.data?.message ||

@@ -756,6 +756,10 @@ public class ProjectService {
 
         log.info("Auto-created {} AnnotatorTasks and ReviewTasks for project {}",
                 createdAnnotatorTasks.size(), projectId);
+
+        if (!createdAnnotatorTasks.isEmpty()) {
+            notificationService.notifyTasksAutoCreated(projectId, createdAnnotatorTasks.size());
+        }
     }
 
     /**
@@ -827,6 +831,10 @@ public class ProjectService {
 
         log.info("Created ReviewTasks for {} reviewers (review phase: {} to {})",
                 reviewers.size(), dates.reviewStart.toLocalDate(), dates.reviewDue.toLocalDate());
+
+        if (!createdTasks.isEmpty()) {
+            notificationService.notifyTasksAutoCreated(projectId, createdTasks.size());
+        }
     }
 
     /**
@@ -947,6 +955,10 @@ public class ProjectService {
 
         log.info("Created {} ReviewTasks for new dataset (review: {} to {})",
                 reviewTaskCount, dates.reviewStart.toLocalDate(), dates.reviewDue.toLocalDate());
+
+        if (!createdTasks.isEmpty()) {
+            notificationService.notifyTasksAutoCreated(projectId, createdTasks.size());
+        }
     }
 
     /**

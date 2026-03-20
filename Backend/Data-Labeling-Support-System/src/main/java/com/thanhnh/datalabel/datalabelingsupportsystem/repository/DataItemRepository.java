@@ -15,5 +15,7 @@ public interface DataItemRepository extends JpaRepository<DataItem, Long> {
 
     Page<DataItem> findByDatasetIdAndIsDeletedFalse(Long datasetId, Pageable pageable);
 
+    long countByDatasetIdAndIsDeletedFalse(Long datasetId);
+
     Optional<DataItem> findByIdAndIsDeletedFalse(Long id);
 }

@@ -11,6 +11,7 @@ import ManagerProjectsPage from "./pages/ManagerPage/ManagerProjects/ManagerProj
 import ManagerProjectsDetailPage from "./pages/ManagerPage/ManagerProjectsDetail/ManagerProjectsDetailPage.jsx";
 import ManagerDatasetsPage from "./pages/ManagerPage/ManagerDatasetsPage.jsx";
 import AnnotatorTasksPage from "./pages/AnnotatorPage/AnnotatorTasks/AnnotatorTasksPage.jsx";
+import AnnotatorRelabelTasksPage from "./pages/AnnotatorPage/AnnotatorTasks/AnnotatorRelabelTasksPage.jsx";
 import AnnotatorTaskHistoryPage from "./pages/AnnotatorPage/AnnotatorTasks/AnnotatorTaskHistoryPage.jsx";
 import UnifiedAnnotationPage from "./pages/AnnotatorPage/UnifiedAnnotation/UnifiedAnnotationPage.jsx";
 import GuidelinesPage from "./pages/AnnotatorPage/GuidelinesPage.jsx";
@@ -86,6 +87,10 @@ function App() {
             }
           >
             <Route path="/annotator/tasks" element={<AnnotatorTasksPage />} />
+            <Route
+              path="/annotator/relabel"
+              element={<AnnotatorRelabelTasksPage />}
+            />
             <Route
               path="/annotator/tasks/history"
               element={<AnnotatorTaskHistoryPage />}

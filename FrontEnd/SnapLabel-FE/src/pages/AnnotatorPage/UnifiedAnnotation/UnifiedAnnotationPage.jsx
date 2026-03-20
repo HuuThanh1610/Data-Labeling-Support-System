@@ -2,6 +2,7 @@
 import { useDispatch, useSelector } from "react-redux";
 import { useParams, useLocation, useNavigate } from "react-router-dom";
 import {
+  fetchRejectedAnnotationsRequest,
   fetchTaskDetailRequest,
   startTaskRequest,
 } from "../../../feature/annotator/annotatorSlice";
@@ -64,6 +65,9 @@ const UnifiedAnnotationPage = () => {
     myAnnotations,
     myAnnotationsLoading,
     myAnnotationsError,
+    rejectedAnnotationsByTaskId,
+    rejectedAnnotationsLoadingByTaskId,
+    rejectedAnnotationsErrorByTaskId,
     taskDetailById,
     taskDetailLoadingById,
     taskDetailErrorById,
@@ -99,6 +103,7 @@ const UnifiedAnnotationPage = () => {
     taskDetail?.status ||
     "";
   const normalizedTaskStatus = String(taskStatusRaw || "").toUpperCase();
+  const isReworkMode = !readOnly && normalizedTaskStatus === "REWORK_REQUIRED";
   const canStartTask = normalizedTaskStatus === "ASSIGNED";
   const shouldMarkInProgress =
     Boolean(
@@ -118,6 +123,16 @@ const UnifiedAnnotationPage = () => {
     routeBackTarget || persistedTaskMeta?.backTarget || (readOnly ? "history" : "tasks");
   const hasHydratedCurrentTask =
     String(canvasHydratedTaskId ?? "") === String(taskId ?? "");
+  const hasRejectedAnnotationsLoaded = Object.prototype.hasOwnProperty.call(
+    rejectedAnnotationsByTaskId || {},
+    taskId,
+  );
+  const rejectedAnnotations = rejectedAnnotationsByTaskId?.[taskId] || [];
+  const rejectedAnnotationsLoading =
+    rejectedAnnotationsLoadingByTaskId?.[taskId] ||
+    (isReworkMode && !hasRejectedAnnotationsLoaded);
+  const rejectedAnnotationsError =
+    rejectedAnnotationsErrorByTaskId?.[taskId] || null;
   const effectiveDataItems = hasHydratedCurrentTask ? canvasDataItems : [];
   const effectiveLabelSchema = hasHydratedCurrentTask ? canvasLabelSchema : [];
   const effectiveCurrentItemIndex = canvasCurrentItemIndex;
@@ -227,6 +242,11 @@ const UnifiedAnnotationPage = () => {
   ]);
 
   useEffect(() => {
+    if (!isReworkMode) return;
+    dispatch(fetchRejectedAnnotationsRequest({ taskId }));
+  }, [dispatch, isReworkMode, taskId]);
+
+  useEffect(() => {
     if (readOnly && myAnnotationsLoading) {
       hasSeenMyAnnotationsLoading.current = true;
     }
@@ -281,6 +301,9 @@ const UnifiedAnnotationPage = () => {
     projectDetail,
     fileItems,
     filesLoading,
+    isReworkMode,
+    reworkAnnotations: rejectedAnnotations,
+    reworkAnnotationsLoading: rejectedAnnotationsLoading,
     myAnnotations,
     myAnnotationsLoading,
     dataItems: effectiveDataItems,
@@ -301,7 +324,10 @@ const UnifiedAnnotationPage = () => {
     onHydrated: handleCanvasHydrated,
   });
   const externalApiError =
-    (readOnly ? myAnnotationsError : filesError) || taskDetailError || null;
+    (readOnly ? myAnnotationsError : filesError) ||
+    (isReworkMode ? rejectedAnnotationsError : null) ||
+    taskDetailError ||
+    null;
   const resolvedApiError = apiError || externalApiError;
 
   const {
@@ -319,6 +345,7 @@ const UnifiedAnnotationPage = () => {
     dispatch,
     navigate,
     readOnly,
+    backTarget,
     submitting,
     setSubmitting,
     projectId,

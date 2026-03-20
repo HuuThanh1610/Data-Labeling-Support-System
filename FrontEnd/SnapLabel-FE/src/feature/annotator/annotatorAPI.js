@@ -20,6 +20,13 @@ export const fetchMyTasks = async (scope = "all") => {
   return response.data?.data || [];
 };
 
+export const fetchMyTasksByStatus = async (status) => {
+  const response = await apiClient().get(`${ANNOTATOR_TASKS_BASE}/my-tasks`, {
+    params: { status },
+  });
+  return response.data?.data || [];
+};
+
 export const fetchTaskById = async (taskId) => {
   const response = await apiClient().get(`${ANNOTATOR_TASKS_BASE}/${taskId}`);
   return response.data?.data || null;
@@ -65,6 +72,40 @@ export const saveAnnotationToProject = async (
     payload,
   );
   return response.data?.data || null;
+};
+
+export const updateAnnotationInProject = async (
+  projectId,
+  annotationId,
+  dataItemId,
+  resultData,
+  timeSpentSeconds = 0,
+  annotatorTaskId,
+) => {
+  const payload = {
+    dataItemId,
+    resultData: resultData ?? {},
+    timeSpentSeconds:
+      Number.isFinite(Number(timeSpentSeconds)) && Number(timeSpentSeconds) >= 0
+        ? Number(timeSpentSeconds)
+        : 0,
+    annotatorTaskId:
+      Number.isFinite(Number(annotatorTaskId)) && Number(annotatorTaskId) > 0
+        ? Number(annotatorTaskId)
+        : annotatorTaskId,
+  };
+  const response = await apiClient().put(
+    `/api/annotations/projects/${projectId}/${annotationId}`,
+    payload,
+  );
+  return response.data?.data || null;
+};
+
+export const fetchRejectedAnnotationsForTask = async (taskId) => {
+  const response = await apiClient().get(
+    `${ANNOTATOR_TASKS_BASE}/${taskId}/rejected-annotations`,
+  );
+  return response.data?.data || [];
 };
 
 export const createLabelWhileAnnotating = async (

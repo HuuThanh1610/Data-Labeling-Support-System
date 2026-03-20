@@ -23,6 +23,7 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTask;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewTaskStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotationRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.AnnotatorTaskRepository;
+import com.thanhnh.datalabel.datalabelingsupportsystem.repository.DataItemRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ProjectMemberRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ReviewRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.ReviewTaskRepository;
@@ -36,6 +37,7 @@ public class AnnotatorTaskService {
 
     private final AnnotatorTaskRepository annotatorTaskRepository;
     private final AnnotationRepository annotationRepository;
+    private final DataItemRepository dataItemRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final ReviewRepository reviewRepository;
     private final ReviewTaskRepository reviewTaskRepository;
@@ -262,12 +264,12 @@ public class AnnotatorTaskService {
      */
     private AnnotatorTaskResponse convertToResponse(AnnotatorTask task) {
         // Đếm số lượng data items
-        Long totalItems = annotationRepository.countByDatasetId(task.getDataset().getId());
-        Long completedItems = annotationRepository.countByAnnotatorIdAndDatasetId(
-                task.getAnnotator().getId(), task.getDataset().getId());
-        Long pendingItems = totalItems - completedItems;
+        Long totalItems = dataItemRepository.countByDatasetIdAndIsDeletedFalse(task.getDataset().getId());
+        Long completedItems = annotationRepository.countByAnnotatorTaskId(task.getId());
+        Long normalizedCompletedItems = Math.min(completedItems, totalItems);
+        Long pendingItems = Math.max(0L, totalItems - normalizedCompletedItems);
 
-        double progress = totalItems > 0 ? (completedItems * 100.0 / totalItems) : 0.0;
+        double progress = totalItems > 0 ? (normalizedCompletedItems * 100.0 / totalItems) : 0.0;
         boolean isOverdue = task.getDueDate() != null && task.getDueDate().isBefore(LocalDateTime.now())
                 && (task.getStatus() == AnnotatorTaskStatus.ASSIGNED
                 || task.getStatus() == AnnotatorTaskStatus.IN_PROGRESS
@@ -286,7 +288,7 @@ public class AnnotatorTaskService {
                 .assignedDate(task.getStartDate())
                 .dueDate(task.getDueDate())
                 .totalItems(totalItems)
-                .completedItems(completedItems)
+                .completedItems(normalizedCompletedItems)
                 .pendingItems(pendingItems)
                 .progress(progress)
                 .isOverdue(isOverdue)

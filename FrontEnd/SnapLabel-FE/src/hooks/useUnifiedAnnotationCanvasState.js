@@ -28,6 +28,9 @@ export const useUnifiedAnnotationCanvasState = ({
   dispatch,
   taskId,
   readOnly,
+  isReworkMode = false,
+  reworkAnnotations = [],
+  reworkAnnotationsLoading = false,
   projectId,
   resolvedDatasetId,
   projectDetail,
@@ -130,6 +133,7 @@ export const useUnifiedAnnotationCanvasState = ({
 
   useEffect(() => {
     if (readOnly) return;
+    if (isReworkMode) return;
     if (!projectId) return;
     if (projectDetail.loading) return;
     if (filesLoading) return;
@@ -142,6 +146,7 @@ export const useUnifiedAnnotationCanvasState = ({
   }, [
     dispatch,
     filesLoading,
+    isReworkMode,
     projectDetail.loading,
     projectId,
     readOnly,
@@ -160,6 +165,8 @@ export const useUnifiedAnnotationCanvasState = ({
       if (!hasSeenMyAnnotationsLoadingRef.current && myAnnotations.length === 0) {
         return;
       }
+    } else if (isReworkMode) {
+      if (reworkAnnotationsLoading) return;
     } else if (fileItems.length === 0) {
       return;
     }
@@ -167,6 +174,9 @@ export const useUnifiedAnnotationCanvasState = ({
     const loadData = async () => {
       setApiError(null);
       try {
+        const scopedReworkAnnotations = Array.isArray(reworkAnnotations)
+          ? reworkAnnotations
+          : [];
         const scopedMyAnnotations = readOnly
           ? myAnnotations
           : scopeMyAnnotationsByDataset({
@@ -179,6 +189,8 @@ export const useUnifiedAnnotationCanvasState = ({
           readOnly,
           scopedMyAnnotations,
           fileItems,
+          isReworkMode: !readOnly && isReworkMode,
+          reworkAnnotations: scopedReworkAnnotations,
         });
         const schemasWithLabels = buildSchemasWithLabels(projectDetail);
 
@@ -199,6 +211,52 @@ export const useUnifiedAnnotationCanvasState = ({
           }
           setBoundingBoxesLocal(hydratedBoxes);
           setPolygonsLocal(hydratedPolygons);
+          setHasInitialized(true);
+          return;
+        }
+
+        if (!readOnly && isReworkMode) {
+          const {
+            hydratedItems: apiHydratedItems,
+            hydratedBoxes: apiHydratedBoxes,
+            hydratedPolygons: apiHydratedPolygons,
+          } = hydrateReadOnlyData({
+            items,
+            apiAnnotations: scopedReworkAnnotations,
+            schemasWithLabels,
+          });
+
+          const savedBoxes = loadFromStorage(STORAGE_KEYS.boxes, []);
+          const savedPolygons = loadFromStorage(STORAGE_KEYS.polygons, []);
+          const savedAnnotations = loadFromStorage(STORAGE_KEYS.annotations, []);
+          const savedLabeledItems = loadFromStorage(
+            STORAGE_KEYS.labeledItems,
+            [],
+          );
+
+          const effectiveBoxes =
+            savedBoxes.length > 0 ? savedBoxes : apiHydratedBoxes;
+          const effectivePolygons =
+            savedPolygons.length > 0 ? savedPolygons : apiHydratedPolygons;
+          const itemsWithSaved = hydrateEditableItems({
+            items: apiHydratedItems,
+            savedBoxes: effectiveBoxes,
+            savedPolygons: effectivePolygons,
+            savedLabeledItems,
+          });
+
+          if (typeof onHydrated === "function") {
+            onHydrated({
+              items: itemsWithSaved,
+              schemas: schemasWithLabels,
+              currentItemIndex: 0,
+            });
+          }
+          setBoundingBoxesLocal(effectiveBoxes);
+          setPolygonsLocal(effectivePolygons);
+          if (savedAnnotations.length > 0) {
+            setAnnotations(savedAnnotations);
+          }
           setHasInitialized(true);
           return;
         }
@@ -251,6 +309,9 @@ export const useUnifiedAnnotationCanvasState = ({
     projectDetail.project,
     projectId,
     readOnly,
+    isReworkMode,
+    reworkAnnotations,
+    reworkAnnotationsLoading,
     resolvedDatasetId,
     onHydrated,
   ]);

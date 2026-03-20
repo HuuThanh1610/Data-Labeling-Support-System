@@ -18,7 +18,10 @@ const normalizeApiStatus = (apiStatus) =>
 
 const mapStatus = (apiStatus, isOverdue) => {
   if (isOverdue) return "overdue";
-  if (normalizeApiStatus(apiStatus) === "SUBMITTED") return "submitted";
+  const normalized = normalizeApiStatus(apiStatus);
+  if (normalized === "SUBMITTED" || normalized === "RELABEL_SUBMITTED") {
+    return "submitted";
+  }
   return "overdue";
 };
 

@@ -1,7 +1,9 @@
 import React, { useMemo, useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { fetchTasksRequest } from "../../../feature/annotator/annotatorSlice";
+import {
+  fetchTasksRequest,
+} from "../../../feature/annotator/annotatorSlice";
 import useRealtimeRefresh from "../../../hooks/useRealtimeRefresh";
 import TasksHeader from "./components/TasksHeader";
 import TasksFilter from "./components/TasksFilter";
@@ -13,6 +15,9 @@ const MY_TASK_STATUS_OPTIONS = [
   { value: "in_progress", label: "In Progress" },
 ];
 
+const ANNOTATOR_TASK_REFRESH_TOPIC = "/topic/annotator-tasks/refresh";
+const HIGHLIGHT_DURATION_MS = 5000;
+
 const normalizeApiStatus = (apiStatus) =>
   String(apiStatus || "").trim().toUpperCase();
 
@@ -20,8 +25,11 @@ const mapStatus = (apiStatus) => {
   switch (normalizeApiStatus(apiStatus)) {
     case "ASSIGNED":
       return "assigned";
+    case "REWORK_REQUIRED":
+      return "rework_required";
     case "IN_PROGRESS":
       return "in_progress";
+    case "RELABEL_SUBMITTED":
     case "SUBMITTED":
       return "submitted";
     default:
@@ -81,6 +89,7 @@ const compareActiveTaskOrder = (left, right) => {
 
 const TasksPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const dispatch = useDispatch();
   const { user } = useSelector((state) => state.auth);
   const {
@@ -91,6 +100,7 @@ const TasksPage = () => {
 
   const [filters, setFilters] = useState({ status: "all", search: "" });
   const [startingTaskId, setStartingTaskId] = useState(null);
+  const [highlightTaskId, setHighlightTaskId] = useState(null);
 
   useEffect(() => {
     if (user?.id) {
@@ -100,7 +110,7 @@ const TasksPage = () => {
 
   useRealtimeRefresh({
     enabled: Boolean(user?.id),
-    topics: ["/topic/annotator-tasks/refresh"],
+    topics: [ANNOTATOR_TASK_REFRESH_TOPIC],
     debounceMs: 700,
     onRefresh: ({ payload }) => {
       if (payload && payload.reloadAnnotatorTasks === false) return;
@@ -120,6 +130,7 @@ const TasksPage = () => {
     () =>
       (annotatorTasks || [])
         .map(mapTask)
+        .filter((task) => task.status !== "rework_required")
         .filter((task) => !task.isOverdue)
         .sort(compareActiveTaskOrder),
     [annotatorTasks],
@@ -139,11 +150,57 @@ const TasksPage = () => {
     [filters.search, filters.status, tasks],
   );
 
+  useEffect(() => {
+    const focusAnnotatorTaskId = location.state?.focusAnnotatorTaskId;
+    if (!focusAnnotatorTaskId) return;
+
+    const applyFocusTimer = setTimeout(() => {
+      setFilters({ status: "all", search: "" });
+      setHighlightTaskId(String(focusAnnotatorTaskId));
+    }, 0);
+
+    const nextState = { ...(location.state || {}) };
+    delete nextState.focusAnnotatorTaskId;
+    delete nextState.notificationId;
+    navigate(location.pathname, {
+      replace: true,
+      state: Object.keys(nextState).length > 0 ? nextState : null,
+    });
+
+    const timer = setTimeout(() => {
+      setHighlightTaskId(null);
+    }, HIGHLIGHT_DURATION_MS);
+
+    return () => {
+      clearTimeout(applyFocusTimer);
+      clearTimeout(timer);
+    };
+  }, [location.pathname, location.state, navigate]);
+
+  useEffect(() => {
+    if (!highlightTaskId) return;
+
+    const cardElement = document.getElementById(
+      `annotator-task-card-${highlightTaskId}`,
+    );
+    if (!cardElement) return;
+
+    const timer = setTimeout(() => {
+      cardElement.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }, 80);
+
+    return () => clearTimeout(timer);
+  }, [filteredTasks.length, highlightTaskId, tasksLoading]);
+
   const handleStartTask = (task) => {
     const normalizedStatus = normalizeApiStatus(task.rawStatus);
     const canOpen =
       normalizedStatus === "ASSIGNED" ||
-      normalizedStatus === "IN_PROGRESS";
+      normalizedStatus === "IN_PROGRESS" ||
+      normalizedStatus === "REWORK_REQUIRED";
 
     if (!canOpen) return;
 
@@ -205,6 +262,8 @@ const TasksPage = () => {
             onStart={handleStartTask}
             onViewGuideline={handleViewGuideline}
             isLoading={startingTaskId === task.id}
+            isHighlighted={String(task.id) === highlightTaskId}
+            cardId={`annotator-task-card-${task.id}`}
           />
         ))}
 

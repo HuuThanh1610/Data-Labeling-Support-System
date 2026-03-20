@@ -35,7 +35,13 @@ export const UnifiedAnnotationReadOnlyEmptyState = ({ taskId, backTarget }) => (
           No annotations found for this task view
         </p>
         <p className="text-slate-500 mt-2">
-          Please check another task in {backTarget === "history" ? "history" : "task list"}.
+          Please check another task in{" "}
+          {backTarget === "history"
+            ? "history"
+            : backTarget === "relabel"
+              ? "relabel queue"
+              : "task list"}
+          .
         </p>
       </div>
     </div>
