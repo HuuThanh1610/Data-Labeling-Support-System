@@ -229,3 +229,18 @@ export const deleteProjectDataset = async (projectId, datasetId) => {
   const response = await apiClient().delete(`/datasets/${datasetId}`);
   return response.data?.data || response.data;
 };
+
+export const fetchProjectFinalizationOverview = async (projectId) => {
+  const response = await apiClient().get(
+    `/projects/${projectId}/finalization/overview`,
+  );
+  return response.data?.data || response.data;
+};
+
+export const submitProjectFinalization = async (projectId, payload) => {
+  const response = await apiClient().post(
+    `/projects/${projectId}/finalization/submit`,
+    payload,
+  );
+  return response.data?.data || response.data;
+};

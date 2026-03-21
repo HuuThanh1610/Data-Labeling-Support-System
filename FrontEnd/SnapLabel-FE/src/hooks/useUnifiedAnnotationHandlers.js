@@ -6,6 +6,7 @@ import { createLabelWhileAnnotating } from "../feature/annotator/annotatorAPI";
 import {
   buildItemResultData,
   collectUnlabeledShapeStats,
+  hasItemAnnotation,
   resolveItemAnnotationType,
   resolveLatestShapeIdForItem,
   toIdKey,
@@ -389,6 +390,19 @@ export const useUnifiedAnnotationHandlers = ({
           )}${remainingText}`,
         );
         return;
+      }
+
+      const unlabeledDataItems = normalizedItems.filter(
+        (item) =>
+          !hasItemAnnotation(item, effectiveBoundingBoxes, effectivePolygons),
+      );
+      if (unlabeledDataItems.length > 0) {
+        const confirmed = window.confirm(
+          `You still have ${unlabeledDataItems.length} data item(s) without annotation. Do you want to submit anyway?`,
+        );
+        if (!confirmed) {
+          return;
+        }
       }
 
       if (isReworkMode) {

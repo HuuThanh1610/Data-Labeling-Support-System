@@ -46,14 +46,6 @@ const normalizeTaskStatus = (apiStatus) => {
   return "unknown";
 };
 
-const normalizeAnnotatorTaskStatus = (apiStatus) => {
-  const status = String(apiStatus || "").toUpperCase();
-  if (status === "SUBMITTED") return "submitted";
-  if (status === "RELABEL_SUBMITTED") return "relabel_submitted";
-  if (status === "REWORK_REQUIRED") return "rework_required";
-  return "unknown";
-};
-
 const isReviewableStatus = (normalizedStatus) =>
   normalizedStatus === "not_reviewed" || normalizedStatus === "rejected";
 
@@ -311,9 +303,7 @@ function ReviewDetailPage() {
   const [annotations, setAnnotations] = useState([]);
   const [annotationLoading, setAnnotationLoading] = useState(false);
   const [annotationError, setAnnotationError] = useState(null);
-  const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [completing, setCompleting] = useState(false);
   const [reviewTaskStatus, setReviewTaskStatus] = useState("unknown");
   const [currentIndex, setCurrentIndex] = useState(0);
   const [decisions, setDecisions] = useState({});
@@ -354,9 +344,6 @@ function ReviewDetailPage() {
   const taskStatusFromState = normalizeTaskStatus(
     location.state?.taskRawStatus || location.state?.taskStatus,
   );
-  const annotatorTaskStatusFromState = normalizeAnnotatorTaskStatus(
-    location.state?.annotatorTaskStatus,
-  );
   const reviewStartDateValue =
     location.state?.startDate ||
     location.state?.assignedDate ||
@@ -364,6 +351,7 @@ function ReviewDetailPage() {
   const reviewDueDateValue =
     location.state?.dueDate ||
     null;
+  const backTarget = location.state?.backTo || "/reviewer/queue";
   const timelineInfo = useMemo(() => {
     const startMs = parseDateMillis(reviewStartDateValue);
     const dueMs = parseDateMillis(reviewDueDateValue);
@@ -387,9 +375,7 @@ function ReviewDetailPage() {
   const canRequestRelabelByTimeline = !timelineInfo?.inFinalTenPercent;
 
   useEffect(() => {
-    setSubmitted(false);
     setSubmitting(false);
-    setCompleting(false);
     setReviewTaskStatus(taskStatusFromState);
     hasRequestedInProgressSync.current = false;
   }, [isReadOnly, reviewTaskId, taskStatusFromState]);
@@ -720,7 +706,7 @@ function ReviewDetailPage() {
   );
 
   const handleDecision = (nextDecision) => {
-    if (isReadOnly || submitted) return;
+    if (isReadOnly || submitting) return;
     if (!currentItem) return;
     if (currentItem.reviewStatus === "approved") return;
     setDecisions((previous) => {
@@ -737,7 +723,7 @@ function ReviewDetailPage() {
   };
 
   const handleReasonSelect = (reasonValue) => {
-    if (isReadOnly || submitted) return;
+    if (isReadOnly || submitting) return;
     if (!currentItem) return;
     if (currentItem.reviewStatus === "approved") return;
     setDecisions((previous) => ({
@@ -750,13 +736,48 @@ function ReviewDetailPage() {
     }));
   };
 
-  const handleSubmit = async () => {
-    if (isReadOnly) return;
-    if (submitted) return;
-    if (submitting) return;
-    if (items.length === 0) return;
+  const hasRejectedDecision = useMemo(
+    () =>
+      items.some((item) => {
+        if (item.reviewStatus === "approved") return false;
+        return decisions[item.id]?.decision === "reject";
+      }),
+    [decisions, items],
+  );
+
+  const handleSubmit = async ({ requestRelabel = false } = {}) => {
+    if (isReadOnly || submitting) return;
     if (!reviewTaskId) {
       toast.error("Missing review task ID.");
+      return;
+    }
+    if (requestRelabel && !canRequestRelabelByTimeline) {
+      toast.info("Task is in final 10% of timeline, so relabel request is skipped.");
+      return;
+    }
+
+    if (items.length === 0) {
+      if (!allAnnotationsReviewedByStatus) return;
+      setSubmitting(true);
+      setAnnotationError(null);
+      try {
+        await runReviewerSagaAction(completeReviewDetailTaskRequest, {
+          reviewTaskId,
+        });
+        setReviewTaskStatus("completed");
+        toast.success("Review task completed successfully.");
+        navigate(backTarget, { replace: true });
+      } catch (completeError) {
+        const message =
+          completeError?.message ||
+          completeError?.error?.response?.data?.message ||
+          completeError?.error?.message ||
+          "Failed to complete review task";
+        setAnnotationError(message);
+        toast.error(message);
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
 
@@ -788,81 +809,94 @@ function ReviewDetailPage() {
       }
     }
 
-    setSubmitting(true);
-    setAnnotationError(null);
     const submissions = items
       .filter((item) => item.reviewStatus !== "approved")
       .map((item) => {
-      const decisionState = decisions[item.id];
-      const decision = decisionState?.decision;
-      const isUpdateReview = item.reviewStatus === "rejected";
+        const decisionState = decisions[item.id];
+        const decision = decisionState?.decision;
+        const isUpdateReview = item.reviewStatus === "rejected";
 
-      const basePayload = {
-        annotationId: item.annotationId,
-        status: decision === "approve" ? "APPROVED" : "REJECTED",
-        comment: "",
-        errorTypeIds: [],
-        reviewTaskId,
-      };
-      if (decision === "approve") {
+        const basePayload = {
+          annotationId: item.annotationId,
+          status: decision === "approve" ? "APPROVED" : "REJECTED",
+          comment: "",
+          errorTypeIds: [],
+          reviewTaskId,
+        };
+        if (decision === "approve") {
+          return isUpdateReview
+            ? {
+                mode: "update",
+                reviewId: item.reviewId,
+                payload: basePayload,
+              }
+            : {
+                mode: "create",
+                payload: basePayload,
+              };
+        }
+
+        const selectedReason = String(decisionState?.selectedReason || "").trim();
+        const existingErrorTypeId = Number(selectedReason);
+        const comment = String(
+          rejectReasonByValue.get(selectedReason)?.label || "",
+        ).trim();
+        const rejectPayload = {
+          ...basePayload,
+          status: "REJECTED",
+          comment,
+          errorTypeIds: Number.isFinite(existingErrorTypeId) && existingErrorTypeId > 0
+            ? [existingErrorTypeId]
+            : [],
+        };
+
         return isUpdateReview
           ? {
               mode: "update",
               reviewId: item.reviewId,
-              payload: basePayload,
+              payload: rejectPayload,
             }
           : {
               mode: "create",
-              payload: basePayload,
+              payload: rejectPayload,
             };
-      }
-
-      const selectedReason = String(decisionState?.selectedReason || "").trim();
-      const existingErrorTypeId = Number(selectedReason);
-      const comment = String(
-        rejectReasonByValue.get(selectedReason)?.label || "",
-      ).trim();
-      const rejectPayload = {
-        ...basePayload,
-        status: "REJECTED",
-        comment,
-        errorTypeIds: Number.isFinite(existingErrorTypeId) && existingErrorTypeId > 0
-          ? [existingErrorTypeId]
-          : [],
-      };
-
-      return isUpdateReview
-        ? {
-            mode: "update",
-            reviewId: item.reviewId,
-            payload: rejectPayload,
-          }
-        : {
-            mode: "create",
-            payload: rejectPayload,
-          };
       });
 
+    const hasRejectedSubmission = submissions.some(
+      (submission) =>
+        String((submission?.payload || submission)?.status || "").toUpperCase() ===
+        "REJECTED",
+    );
+    if (requestRelabel && !hasRejectedSubmission) {
+      toast.error("No rejected data item to request relabel.");
+      return;
+    }
+
+    setSubmitting(true);
+    setAnnotationError(null);
     try {
       const submitResult = await runReviewerSagaAction(submitReviewDetailRequest, {
         reviewTaskId,
         submissions,
-        allowRequestRelabel: canRequestRelabelByTimeline,
+        allowRequestRelabel: requestRelabel,
       });
 
-      setSubmitted(true);
-      if (submitResult?.requestedRelabel) {
-        toast.success("Relabel requested successfully.");
-        navigate("/reviewer/queue", { replace: true });
+      if (requestRelabel) {
+        if (submitResult?.requestedRelabel) {
+          toast.success("Relabel requested successfully.");
+          navigate(backTarget, { replace: true });
+          return;
+        }
+        toast.info("Task is in final 10% of timeline, so relabel request is skipped.");
         return;
       }
 
-      setReviewTaskStatus("in_progress");
-      if (submitResult?.hasRejectedSubmission) {
-        toast.info("Task is in final 10% of timeline, so relabel request is skipped.");
-      } else {
-        toast.success("Review submitted. Click Complete to finish the task.");
-      }
+      await runReviewerSagaAction(completeReviewDetailTaskRequest, {
+        reviewTaskId,
+      });
+      setReviewTaskStatus("completed");
+      toast.success("Review task completed successfully.");
+      navigate(backTarget, { replace: true });
     } catch (submitError) {
       const failedIndex = Number(submitError?.failedIndex);
       if (Number.isFinite(failedIndex) && failedIndex >= 0) {
@@ -915,53 +949,14 @@ function ReviewDetailPage() {
     annotations[0]?.task?.projectName ||
     annotations[0]?.task?.project?.name ||
     (projectId ? `Project #${projectId}` : "Review Queue");
-  const backTarget = location.state?.backTo || "/reviewer/queue";
-  const isRereviewMode =
-    backTarget === "/reviewer/re-review" ||
-    taskStatusFromState === "waiting_relabel" ||
-    annotatorTaskStatusFromState === "relabel_submitted" ||
-    annotatorTaskStatusFromState === "rework_required";
   const isTaskInProgress = reviewTaskStatus === "in_progress";
-  const hasSubmittedReview =
-    submitted ||
-    (!isRereviewMode && isTaskInProgress && allAnnotationsReviewedByStatus);
-  const canShowComplete = !isReadOnly && isTaskInProgress && hasSubmittedReview;
-  const isDecisionReadOnly = isReadOnly || hasSubmittedReview;
+  const canSubmitWithoutItems =
+    !isReadOnly && isTaskInProgress && allAnnotationsReviewedByStatus;
+  const isDecisionReadOnly = isReadOnly || submitting;
   const shouldShowTimeline = !isReadOnly && Boolean(timelineInfo);
   const timelineProgressPercent = timelineInfo?.progressPercent ?? 0;
   const greenElapsedPercent = Math.min(90, Math.max(0, timelineProgressPercent));
   const redElapsedPercent = Math.max(0, timelineProgressPercent - 90);
-
-  const handleComplete = async () => {
-    if (isReadOnly) return;
-    if (!canShowComplete) return;
-    if (!reviewTaskId) {
-      toast.error("Missing review task ID.");
-      return;
-    }
-    if (completing) return;
-
-    setCompleting(true);
-    setAnnotationError(null);
-    try {
-      await runReviewerSagaAction(completeReviewDetailTaskRequest, {
-        reviewTaskId,
-      });
-      setReviewTaskStatus("completed");
-      toast.success("Review task completed successfully.");
-      navigate("/reviewer/queue", { replace: true });
-    } catch (completeError) {
-      const message =
-        completeError?.message ||
-        completeError?.error?.response?.data?.message ||
-        completeError?.error?.message ||
-        "Failed to complete review task";
-      setAnnotationError(message);
-      toast.error(message);
-    } finally {
-      setCompleting(false);
-    }
-  };
 
   if (!currentItem) {
     return (
@@ -972,24 +967,24 @@ function ReviewDetailPage() {
               Review Project - {projectName}
             </h1>
             <p className="text-sm text-slate-500">No image is waiting for review in this project.</p>
-            {canShowComplete && (
+            {canSubmitWithoutItems && (
               <p className="text-xs text-emerald-700 mt-1 font-medium">
-                Review submitted. Click Complete to update task status.
+                All reviewed items are ready. Click Submit to close this task.
               </p>
             )}
           </div>
           <div className="flex items-center gap-2">
-            {canShowComplete && (
+            {canSubmitWithoutItems && (
               <button
-                onClick={handleComplete}
-                disabled={completing}
+                onClick={() => handleSubmit({ requestRelabel: false })}
+                disabled={submitting}
                 className={`text-sm font-semibold px-4 py-2 rounded-lg transition-colors ${
-                  completing
+                  submitting
                     ? "bg-emerald-100 text-emerald-500 cursor-not-allowed"
                     : "bg-emerald-600 hover:bg-emerald-700 text-white"
                 }`}
               >
-                {completing ? "Completing..." : "Complete"}
+                {submitting ? "Submitting..." : "Submit"}
               </button>
             )}
             <button
@@ -1027,27 +1022,9 @@ function ReviewDetailPage() {
               View-only mode from history
             </p>
           )}
-          {!isReadOnly && canShowComplete && (
-            <p className="text-xs text-emerald-700 mt-1 font-medium">
-              Review submitted. Click Complete to update task status.
-            </p>
-          )}
         </div>
 
         <div className="flex items-center gap-2">
-          {canShowComplete && (
-            <button
-              onClick={handleComplete}
-              disabled={completing}
-              className={`text-sm font-semibold px-4 py-2 rounded-lg transition-colors ${
-                completing
-                  ? "bg-emerald-100 text-emerald-500 cursor-not-allowed"
-                  : "bg-emerald-600 hover:bg-emerald-700 text-white"
-              }`}
-            >
-              {completing ? "Completing..." : "Complete"}
-            </button>
-          )}
           <button
             onClick={() => navigate(backTarget)}
             className="text-sm text-slate-500 hover:text-slate-700 font-medium"
@@ -1154,10 +1131,14 @@ function ReviewDetailPage() {
               approvedCount={approvedCount}
               rejectedCount={rejectedCount}
               onNavigate={setCurrentIndex}
-              onSubmit={handleSubmit}
+              onSubmit={() => handleSubmit({ requestRelabel: false })}
+              onRequestRelabel={() => handleSubmit({ requestRelabel: true })}
+              showRequestRelabel={!isReadOnly && hasRejectedDecision}
+              disableRequestRelabel={!canRequestRelabelByTimeline}
               readOnly={isDecisionReadOnly}
-              submitted={submitted}
               submitting={submitting}
+              submitLabel="Submit and close task"
+              requestRelabelLabel="Request re-label"
             />
           </div>
         </div>

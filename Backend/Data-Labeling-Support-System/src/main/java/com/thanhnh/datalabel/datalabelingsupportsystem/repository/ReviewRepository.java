@@ -17,6 +17,8 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
 
         List<Review> findByStatus(ReviewStatus status);
 
+        List<Review> findByAnnotationIdIn(List<Long> annotationIds);
+
         @Query("""
                         SELECT r
                         FROM Review r

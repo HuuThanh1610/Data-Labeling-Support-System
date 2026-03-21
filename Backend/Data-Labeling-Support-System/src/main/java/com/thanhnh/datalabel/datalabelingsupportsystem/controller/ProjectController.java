@@ -3,6 +3,10 @@ package com.thanhnh.datalabel.datalabelingsupportsystem.controller;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.CreateProjectRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.UpdateProjectRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.finalization.ProjectFinalizationOverviewResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.finalization.ProjectFinalizationSubmitRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.finalization.ProjectFinalizationSubmitResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.service.ProjectFinalizationService;
 import com.thanhnh.datalabel.datalabelingsupportsystem.service.ProjectService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -21,6 +25,7 @@ import java.util.List;
 @Tag(name = "Projects", description = "Project management endpoints")
 public class ProjectController {
     private final ProjectService projectService;
+    private final ProjectFinalizationService projectFinalizationService;
 
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
@@ -81,5 +86,24 @@ public class ProjectController {
     public ResponseEntity<Void> deleteProject(@PathVariable Long projectId) {
         projectService.deleteProject(projectId);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{projectId}/finalization/overview")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(summary = "Get project finalization overview", description = "Return approved annotation options for manager consensus finalization")
+    public ResponseEntity<ProjectFinalizationOverviewResponse> getProjectFinalizationOverview(
+            @PathVariable Long projectId) {
+        ProjectFinalizationOverviewResponse response = projectFinalizationService.getFinalizationOverview(projectId);
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/{projectId}/finalization/submit")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(summary = "Submit project finalization", description = "Save final consensus for all project data items and archive project")
+    public ResponseEntity<ProjectFinalizationSubmitResponse> submitProjectFinalization(
+            @PathVariable Long projectId,
+            @Valid @RequestBody ProjectFinalizationSubmitRequest request) {
+        ProjectFinalizationSubmitResponse response = projectFinalizationService.submitFinalization(projectId, request);
+        return ResponseEntity.ok(response);
     }
 }

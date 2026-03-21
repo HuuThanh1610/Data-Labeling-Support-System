@@ -25,6 +25,7 @@ import {
   ProjectDetailLoadingSkeleton,
   SkeletonBlock,
 } from "../ManagerProjects/components/ProjectFlowSkeletons";
+import ProjectFinalizationPanel from "./components/ProjectFinalizationPanel";
 
 const statusColors = {
   DRAFT: "bg-slate-50 text-slate-700 border-slate-200",
@@ -95,6 +96,7 @@ function ManagerProjectsDetailPage() {
   const [editMembers, setEditMembers] = useState([
     { userId: "", role: "ANNOTATOR" },
   ]);
+  const [activeTab, setActiveTab] = useState("overview");
   const isProjectActive = String(project?.status || "").toUpperCase() === "ACTIVE";
 
   const loadProjectData = useCallback(() => {
@@ -598,201 +600,239 @@ function ManagerProjectsDetailPage() {
 
       {!detailLoading && project && (
         <>
-          <div className="grid gap-4 md:grid-cols-3">
-            <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
-              <h4 className="mb-2 text-sm font-semibold text-slate-800">
-                General Information
-              </h4>
-              <div className="space-y-1 text-sm text-slate-700">
-                <div>
-                  <span className="font-semibold">Status: </span>
-                  <span
-                    className={`rounded-full border px-3 py-1 text-xs font-semibold ${
-                      statusColors[project.status] ||
-                      "bg-slate-50 text-slate-700 border-slate-200"
-                    }`}
-                  >
-                    {project.status}
-                  </span>
-                </div>
-                <div>
-                  <span className="font-semibold">Manager: </span>
-                  {project.managerName || "-"}
-                </div>
-                <div>
-                  <span className="font-semibold">Time: </span>
-                  {formatDate(project.startDate)} -{" "}
-                  {formatDate(project.endDate)}
-                </div>
-                <div>
-                  <span className="font-semibold">Created at: </span>
-                  {formatDate(project.createdAt)}
-                </div>
-              </div>
-            </div>
-            <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
-              <h4 className="mb-2 text-sm font-semibold text-slate-800">
-                Members
-              </h4>
-              <div className="space-y-2 text-sm text-slate-700">
-                {project.members?.length ? (
-                  project.members.map((m) => (
-                    <div
-                      key={m.userId}
-                      className="flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2"
-                    >
-                      <div>
-                        <div className="font-semibold">
-                          {m.userName || `User #${m.userId}`}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          ID: {m.userId}
-                        </div>
-                      </div>
-                      <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
-                        {m.role}
-                      </span>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-xs text-slate-500">No members yet.</p>
-                )}
-              </div>
-            </div>
-            <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
-              <h4 className="mb-2 text-sm font-semibold text-slate-800">
-                Guidelines
-              </h4>
-              {sectionErrors?.guidelines && (
-                <p className="mb-2 text-xs text-rose-600">
-                  {sectionErrors.guidelines}
-                </p>
-              )}
-              <div className="space-y-2 text-sm text-slate-700">
-                {guidelines.length ? (
-                  guidelines.map((g) => (
-                    <div
-                      key={g.id}
-                      className="rounded-lg border border-slate-100 px-3 py-2"
-                    >
-                      <div className="font-semibold">{g.title}</div>
-                      <div
-                        className="mt-1 line-clamp-3 text-xs text-slate-600"
-                        dangerouslySetInnerHTML={{
-                          __html: DOMPurify.sanitize(g.contentMarkdown || "-"),
-                        }}
-                      />
-                      <button
-                        onClick={() => setSelectedGuideline(g)}
-                        className="mt-2 text-xs font-semibold text-indigo-700 hover:underline"
-                      >
-                        View full
-                      </button>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-xs text-slate-500">No guidelines yet.</p>
-                )}
-              </div>
-            </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => setActiveTab("overview")}
+              className={`rounded-lg border px-3 py-1.5 text-sm font-semibold ${
+                activeTab === "overview"
+                  ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                  : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+              }`}
+            >
+              Overview
+            </button>
+            <button
+              onClick={() => setActiveTab("finalization")}
+              className={`rounded-lg border px-3 py-1.5 text-sm font-semibold ${
+                activeTab === "finalization"
+                  ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                  : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+              }`}
+            >
+              Finalization
+            </button>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
-              <div className="mb-2 flex items-center justify-between">
-                <h4 className="text-sm font-semibold text-slate-800">
-                  Label Schemas & Labels
-                </h4>
-                <span className="text-xs text-slate-500">
-                  {schemas.length} schemas
-                </span>
-              </div>
-              {sectionErrors?.labels && (
-                <p className="mb-2 text-xs text-rose-600">
-                  {sectionErrors.labels}
-                </p>
-              )}
-              <div className="space-y-2 text-sm text-slate-700">
-                {schemas.length ? (
-                  schemas.map((s) => (
-                    <div
-                      key={s.id}
-                      className="rounded-lg border border-slate-100 px-3 py-2"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <div className="font-semibold">{s.schemaName}</div>
-                          <div className="text-xs text-slate-500">
-                            {s.annotationType}
-                          </div>
-                        </div>
-                        <span className="text-[11px] text-slate-500">
-                          {labelsMap[s.id]?.length || 0} labels
-                        </span>
-                      </div>
-                      {labelsMap[s.id]?.length ? (
-                        <div className="mt-2 flex flex-wrap gap-2">
-                          {labelsMap[s.id].map((l) => (
-                            <span
-                              key={l.id}
-                              className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold"
-                            >
-                              {l.labelName}
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="mt-1 text-xs text-slate-500">
-                          No labels yet.
-                        </p>
-                      )}
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-xs text-slate-500">
-                    No label schemas yet.
-                  </p>
-                )}
-              </div>
-            </div>
-            <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
-              <div className="mb-2 flex items-center justify-between">
-                <h4 className="text-sm font-semibold text-slate-800">
-                  Datasets
-                </h4>
-                <span className="text-xs text-slate-500">
-                  {datasets.length} datasets
-                </span>
-              </div>
-              {sectionErrors?.datasets && (
-                <p className="mb-2 text-xs text-rose-600">
-                  {sectionErrors.datasets}
-                </p>
-              )}
-              <div className="space-y-3 text-sm text-slate-700">
-                {datasets.length ? (
-                  datasets.map((d) => (
-                    <div
-                      key={d.id}
-                      className="flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2"
-                    >
-                      <div>
-                        <div className="font-semibold">{d.name}</div>
-                      </div>
-                      <button
-                        onClick={() => setSelectedDataset(d)}
-                        className="text-xs font-semibold text-indigo-700 hover:underline"
+          {activeTab === "overview" ? (
+            <>
+              <div className="grid gap-4 md:grid-cols-3">
+                <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
+                  <h4 className="mb-2 text-sm font-semibold text-slate-800">
+                    General Information
+                  </h4>
+                  <div className="space-y-1 text-sm text-slate-700">
+                    <div>
+                      <span className="font-semibold">Status: </span>
+                      <span
+                        className={`rounded-full border px-3 py-1 text-xs font-semibold ${
+                          statusColors[project.status] ||
+                          "bg-slate-50 text-slate-700 border-slate-200"
+                        }`}
                       >
-                        View details
-                      </button>
+                        {project.status}
+                      </span>
                     </div>
-                  ))
-                ) : (
-                  <p className="text-xs text-slate-500">No datasets yet.</p>
-                )}
+                    <div>
+                      <span className="font-semibold">Manager: </span>
+                      {project.managerName || "-"}
+                    </div>
+                    <div>
+                      <span className="font-semibold">Time: </span>
+                      {formatDate(project.startDate)} -{" "}
+                      {formatDate(project.endDate)}
+                    </div>
+                    <div>
+                      <span className="font-semibold">Created at: </span>
+                      {formatDate(project.createdAt)}
+                    </div>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
+                  <h4 className="mb-2 text-sm font-semibold text-slate-800">
+                    Members
+                  </h4>
+                  <div className="space-y-2 text-sm text-slate-700">
+                    {project.members?.length ? (
+                      project.members.map((m) => (
+                        <div
+                          key={m.userId}
+                          className="flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2"
+                        >
+                          <div>
+                            <div className="font-semibold">
+                              {m.userName || `User #${m.userId}`}
+                            </div>
+                            <div className="text-xs text-slate-500">
+                              ID: {m.userId}
+                            </div>
+                          </div>
+                          <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
+                            {m.role}
+                          </span>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-xs text-slate-500">No members yet.</p>
+                    )}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
+                  <h4 className="mb-2 text-sm font-semibold text-slate-800">
+                    Guidelines
+                  </h4>
+                  {sectionErrors?.guidelines && (
+                    <p className="mb-2 text-xs text-rose-600">
+                      {sectionErrors.guidelines}
+                    </p>
+                  )}
+                  <div className="space-y-2 text-sm text-slate-700">
+                    {guidelines.length ? (
+                      guidelines.map((g) => (
+                        <div
+                          key={g.id}
+                          className="rounded-lg border border-slate-100 px-3 py-2"
+                        >
+                          <div className="font-semibold">{g.title}</div>
+                          <div
+                            className="mt-1 line-clamp-3 text-xs text-slate-600"
+                            dangerouslySetInnerHTML={{
+                              __html: DOMPurify.sanitize(
+                                g.contentMarkdown || "-",
+                              ),
+                            }}
+                          />
+                          <button
+                            onClick={() => setSelectedGuideline(g)}
+                            className="mt-2 text-xs font-semibold text-indigo-700 hover:underline"
+                          >
+                            View full
+                          </button>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-xs text-slate-500">
+                        No guidelines yet.
+                      </p>
+                    )}
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
+                  <div className="mb-2 flex items-center justify-between">
+                    <h4 className="text-sm font-semibold text-slate-800">
+                      Label Schemas & Labels
+                    </h4>
+                    <span className="text-xs text-slate-500">
+                      {schemas.length} schemas
+                    </span>
+                  </div>
+                  {sectionErrors?.labels && (
+                    <p className="mb-2 text-xs text-rose-600">
+                      {sectionErrors.labels}
+                    </p>
+                  )}
+                  <div className="space-y-2 text-sm text-slate-700">
+                    {schemas.length ? (
+                      schemas.map((s) => (
+                        <div
+                          key={s.id}
+                          className="rounded-lg border border-slate-100 px-3 py-2"
+                        >
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <div className="font-semibold">{s.schemaName}</div>
+                              <div className="text-xs text-slate-500">
+                                {s.annotationType}
+                              </div>
+                            </div>
+                            <span className="text-[11px] text-slate-500">
+                              {labelsMap[s.id]?.length || 0} labels
+                            </span>
+                          </div>
+                          {labelsMap[s.id]?.length ? (
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              {labelsMap[s.id].map((l) => (
+                                <span
+                                  key={l.id}
+                                  className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold"
+                                >
+                                  {l.labelName}
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="mt-1 text-xs text-slate-500">
+                              No labels yet.
+                            </p>
+                          )}
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-xs text-slate-500">
+                        No label schemas yet.
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
+                  <div className="mb-2 flex items-center justify-between">
+                    <h4 className="text-sm font-semibold text-slate-800">
+                      Datasets
+                    </h4>
+                    <span className="text-xs text-slate-500">
+                      {datasets.length} datasets
+                    </span>
+                  </div>
+                  {sectionErrors?.datasets && (
+                    <p className="mb-2 text-xs text-rose-600">
+                      {sectionErrors.datasets}
+                    </p>
+                  )}
+                  <div className="space-y-3 text-sm text-slate-700">
+                    {datasets.length ? (
+                      datasets.map((d) => (
+                        <div
+                          key={d.id}
+                          className="flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2"
+                        >
+                          <div>
+                            <div className="font-semibold">{d.name}</div>
+                          </div>
+                          <button
+                            onClick={() => setSelectedDataset(d)}
+                            className="text-xs font-semibold text-indigo-700 hover:underline"
+                          >
+                            View details
+                          </button>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-xs text-slate-500">No datasets yet.</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <ProjectFinalizationPanel
+              projectId={projectId}
+              onFinalized={() => {
+                loadProjectData();
+              }}
+            />
+          )}
         </>
       )}
 

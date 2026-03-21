@@ -78,4 +78,14 @@ public interface AnnotationRepository extends JpaRepository<Annotation, Long> {
         AND t.project.isDeleted = false
       """)
   List<Annotation> findBySubmittedTaskStatus();
+
+  @Query("""
+      SELECT a
+      FROM Annotation a
+      WHERE a.annotatorTask.project.id = :projectId
+        AND a.dataItem.id IN :dataItemIds
+      """)
+  List<Annotation> findByProjectIdAndDataItemIds(
+      @Param("projectId") Long projectId,
+      @Param("dataItemIds") List<Long> dataItemIds);
 }
