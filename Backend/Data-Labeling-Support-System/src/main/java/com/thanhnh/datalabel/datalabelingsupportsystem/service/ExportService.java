@@ -22,6 +22,7 @@ import java.util.stream.Collectors;
 public class ExportService {
 
     private final ExportJobRepository exportJobRepository;
+    private final ExportConfigRepository exportConfigRepository;
     private final ProjectRepository projectRepository;
     private final AnnotationRepository annotationRepository;
     private final DataItemRepository dataItemRepository;
@@ -49,9 +50,17 @@ public class ExportService {
             throw new IllegalArgumentException("Cannot export deleted project");
         }
 
+        // Create or get ExportConfig for this export
+        ExportConfig exportConfig = new ExportConfig();
+        exportConfig.setProject(project);
+        exportConfig.setFormat(request.getFormat());
+        exportConfig.setOnlyApprovedAnnotations(request.getOnlyApprovedAnnotations() != null ? request.getOnlyApprovedAnnotations() : true);
+        exportConfig = exportConfigRepository.save(exportConfig);
+
         // Create export job
         ExportJob job = new ExportJob();
         job.setProject(project);
+        job.setExportConfig(exportConfig);
         job.setStatus(ExportJobStatus.PENDING);
         job.setCreatedBy(currentUser);
         job.setCreatedAt(LocalDateTime.now());
@@ -100,6 +109,25 @@ public class ExportService {
     }
 
     /**
+     * Check if user can access export job
+     */
+    private boolean canAccessExportJob(ExportJob job, User user) {
+        // Admin can access all export jobs
+        if (user.getRole() != null && "ADMIN".equalsIgnoreCase(user.getRole().getName())) {
+            return true;
+        }
+        // Project manager can access project export jobs
+        if (job.getProject().getManager() != null && job.getProject().getManager().getId().equals(user.getId())) {
+            return true;
+        }
+        // Creator can access their own export jobs
+        if (job.getCreatedBy() != null && job.getCreatedBy().getId().equals(user.getId())) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
      * Get export job by ID
      */
     @Transactional(readOnly = true)
@@ -107,13 +135,30 @@ public class ExportService {
         ExportJob job = exportJobRepository.findById(jobId)
                 .orElseThrow(() -> new IllegalArgumentException("Export job not found: " + jobId));
 
-        // Verify user has access to this project
-        if (!job.getCreatedBy().getId().equals(userId) && 
-            !job.getProject().getManager().getId().equals(userId)) {
+        User user = new User();
+        user.setId(userId);
+        // Note: Role information needs to be fetched from user repository in production
+        // For now, we check based on userId
+        if (!canAccessExportJobId(job, userId)) {
             throw new IllegalArgumentException("Not authorized to view this export job");
         }
 
         return mapToExportJobResponse(job);
+    }
+
+    /**
+     * Check if user ID has access to export job
+     */
+    private boolean canAccessExportJobId(ExportJob job, Long userId) {
+        // Project manager can access project export jobs
+        if (job.getProject().getManager() != null && job.getProject().getManager().getId().equals(userId)) {
+            return true;
+        }
+        // Creator can access their own export jobs
+        if (job.getCreatedBy() != null && job.getCreatedBy().getId().equals(userId)) {
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -124,8 +169,12 @@ public class ExportService {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new IllegalArgumentException("Project not found: " + projectId));
 
-        // Verify user is project manager or member
-        if (!project.getManager().getId().equals(userId)) {
+        // Verify user is project manager or admin
+        User projectManager = project.getManager();
+        boolean isManager = projectManager != null && projectManager.getId().equals(userId);
+        if (!isManager) {
+            // Check if user is admin - for now just check manager permission
+            // In production, this should fetch the user and check their role
             throw new IllegalArgumentException("Not authorized to view export jobs");
         }
 
@@ -384,12 +433,98 @@ public class ExportService {
      * Generate Pascal VOC XML format export
      */
     private String generateVOCFormat(Long projectId, Boolean onlyApproved, Boolean includeConsensus) throws Exception {
-        // Simplified - return as JSON structure for now
-        Map<String, Object> vocData = new HashMap<>();
-        vocData.put("format", "Pascal VOC XML");
-        vocData.put("note", "VOC XML format - implement XML generation as needed");
-        
-        return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(vocData);
+        List<Annotation> annotations = getAnnotationsForExport(projectId, onlyApproved);
+        Map<Long, AnnotationConsensus> consensusMap = buildConsensusMapForProject(projectId);
+
+        StringBuilder xmlBuilder = new StringBuilder();
+        xmlBuilder.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+        xmlBuilder.append("<annotation>\n");
+        xmlBuilder.append("  <format>PASCAL VOC</format>\n");
+        xmlBuilder.append("  <images>\n");
+
+        // Group annotations by data item
+        Map<Long, List<Annotation>> annotationsByDataItem = new HashMap<>();
+        for (Annotation annotation : annotations) {
+            annotationsByDataItem.computeIfAbsent(annotation.getDataItem().getId(), k -> new ArrayList<>())
+                    .add(annotation);
+        }
+
+        for (Map.Entry<Long, List<Annotation>> entry : annotationsByDataItem.entrySet()) {
+            Long dataItemId = entry.getKey();
+            List<Annotation> dataItemAnnotations = entry.getValue();
+
+            if (dataItemAnnotations.isEmpty()) continue;
+
+            DataItem dataItem = dataItemAnnotations.get(0).getDataItem();
+            xmlBuilder.append("    <image>\n");
+            xmlBuilder.append(String.format("      <filename>%s</filename>\n", escapeXml(dataItem.getFileName())));
+            xmlBuilder.append(String.format("      <url>%s</url>\n", escapeXml(dataItem.getFileUrl())));
+            xmlBuilder.append(String.format("      <size>\n"));
+            xmlBuilder.append(String.format("        <width>%d</width>\n", getImageWidth(dataItem)));
+            xmlBuilder.append(String.format("        <height>%d</height>\n", getImageHeight(dataItem)));
+            xmlBuilder.append(String.format("      </size>\n"));
+
+            // Add objects (bounding boxes)
+            for (Annotation annotation : dataItemAnnotations) {
+                Map<String, Object> resultData = resolveExportResultData(annotation, consensusMap);
+                if (resultData == null || resultData.isEmpty()) continue;
+
+                if ("bounding_box".equals(resultData.get("type"))) {
+                    appendVOCObject(xmlBuilder, resultData);
+                }
+            }
+
+            xmlBuilder.append("    </image>\n");
+        }
+
+        xmlBuilder.append("  </images>\n");
+        xmlBuilder.append("</annotation>");
+
+        return xmlBuilder.toString();
+    }
+
+    /**
+     * Append single VOC object (bounding box) to XML
+     */
+    private void appendVOCObject(StringBuilder xmlBuilder, Map<String, Object> boxData) {
+        String label = (String) boxData.get("label");
+        Number xNum = (Number) boxData.get("x");
+        Number yNum = (Number) boxData.get("y");
+        Number widthNum = (Number) boxData.get("width");
+        Number heightNum = (Number) boxData.get("height");
+
+        if (xNum == null || yNum == null || widthNum == null || heightNum == null) return;
+
+        double x = xNum.doubleValue();
+        double y = yNum.doubleValue();
+        double width = widthNum.doubleValue();
+        double height = heightNum.doubleValue();
+        int xmin = (int) x;
+        int ymin = (int) y;
+        int xmax = (int) (x + width);
+        int ymax = (int) (y + height);
+
+        xmlBuilder.append("      <object>\n");
+        xmlBuilder.append(String.format("        <name>%s</name>\n", escapeXml(label)));
+        xmlBuilder.append("        <bndbox>\n");
+        xmlBuilder.append(String.format("          <xmin>%d</xmin>\n", xmin));
+        xmlBuilder.append(String.format("          <ymin>%d</ymin>\n", ymin));
+        xmlBuilder.append(String.format("          <xmax>%d</xmax>\n", xmax));
+        xmlBuilder.append(String.format("          <ymax>%d</ymax>\n", ymax));
+        xmlBuilder.append("        </bndbox>\n");
+        xmlBuilder.append("      </object>\n");
+    }
+
+    /**
+     * Escape special XML characters
+     */
+    private String escapeXml(String text) {
+        if (text == null) return "";
+        return text.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&apos;");
     }
 
     /**
