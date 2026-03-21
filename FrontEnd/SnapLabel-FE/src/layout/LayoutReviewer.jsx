@@ -10,6 +10,7 @@ import notificationIcon from "../assets/notification.svg";
 
 const navItems = [
   { to: "/reviewer/queue", label: "Review Queue", end: true },
+  { to: "/reviewer/re-review", label: "Re-review", end: true },
   { to: "/reviewer/history", label: "History", end: true },
 ];
 

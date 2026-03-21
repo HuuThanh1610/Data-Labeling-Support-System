@@ -25,6 +25,8 @@ export const buildUnifiedItems = ({
   isReworkMode = false,
   reworkAnnotations = [],
 }) => {
+  const resolveAnnotationId = (annot) => annot?.id ?? annot?.annotationId ?? null;
+
   if (readOnly) {
     return scopedMyAnnotations.map((annot) => ({
       id: annot.dataItemId,
@@ -33,7 +35,7 @@ export const buildUnifiedItems = ({
       status: "pending",
       annotationType: "",
       selectedLabels: [],
-      existingAnnotationId: annot.id ?? null,
+      existingAnnotationId: resolveAnnotationId(annot),
     }));
   }
 
@@ -45,7 +47,7 @@ export const buildUnifiedItems = ({
       status: "pending",
       annotationType: "",
       selectedLabels: [],
-      existingAnnotationId: annot.id ?? null,
+      existingAnnotationId: resolveAnnotationId(annot),
     }));
   }
 

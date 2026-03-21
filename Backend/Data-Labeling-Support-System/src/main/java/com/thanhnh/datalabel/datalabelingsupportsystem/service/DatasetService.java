@@ -55,6 +55,7 @@ public class DatasetService {
     private final AnnotatorTaskRepository annotatorTaskRepository;
     private final ReviewTaskRepository reviewTaskRepository;
     private final ProjectMemberRepository projectMemberRepository;
+    private final NotificationService notificationService;
 
     @Transactional
     public DatasetResponse createDataset(Long projectId, CreateDatasetRequest request) {
@@ -908,6 +909,9 @@ public class DatasetService {
         java.util.List<Long> createdTaskIds = new java.util.ArrayList<>();
         if (project.getStatus() == com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectStatus.ACTIVE) {
             createdTaskIds = createTasksForLinkedDataset(project, dataset);
+            if (!createdTaskIds.isEmpty()) {
+                notificationService.notifyTasksAutoCreated(projectId, createdTaskIds.size());
+            }
         }
 
         String message = createdTaskIds.isEmpty()

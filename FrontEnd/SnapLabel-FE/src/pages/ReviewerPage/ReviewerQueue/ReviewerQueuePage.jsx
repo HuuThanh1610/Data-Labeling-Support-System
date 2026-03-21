@@ -68,6 +68,7 @@ const resolveOverdue = (status, dueDate, backendOverdue) => {
 
 const mapReviewTask = (task) => {
   const rawStatus = String(task.status || "").toUpperCase();
+  const rawAnnotatorTaskStatus = String(task.annotatorTaskStatus || "").toUpperCase();
   const totalCount = toCount(task.totalAnnotations);
   const reviewedCount = toCount(task.reviewedAnnotations);
   const needReviewCount = toCount(task.pendingAnnotations);
@@ -100,6 +101,7 @@ const mapReviewTask = (task) => {
     progressPercent,
     status,
     rawStatus,
+    rawAnnotatorTaskStatus,
     assignedDate,
     dueDate,
     submittedAt: formatDate(assignedDate),
@@ -260,7 +262,7 @@ function ReviewerQueuePage() {
           addReviewerNotification({
             title: "Annotator vua nop lai task",
             detail: `${task?.projectName || "Mot project"} da duoc nop lai sau khi chinh sua.`,
-            route: "/reviewer/queue",
+            route: "/reviewer/re-review",
             focusReviewTaskId,
           }),
         );

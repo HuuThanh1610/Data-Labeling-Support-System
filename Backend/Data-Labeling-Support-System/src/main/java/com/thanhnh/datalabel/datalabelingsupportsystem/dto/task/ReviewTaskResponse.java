@@ -21,6 +21,7 @@ public class ReviewTaskResponse {
     private String reviewerEmail;
     private Long annotatorId;
     private String annotatorName;
+    private String annotatorTaskStatus; // AnnotatorTaskStatus as String
     private String status; // ReviewTaskStatus as String
     private LocalDateTime assignedDate;
     private LocalDateTime dueDate;

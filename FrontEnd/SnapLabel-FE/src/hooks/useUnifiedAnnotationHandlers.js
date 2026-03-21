@@ -31,6 +31,7 @@ export const useUnifiedAnnotationHandlers = ({
   dispatch,
   navigate,
   readOnly,
+  isReworkMode = false,
   backTarget = "tasks",
   submitting,
   setSubmitting,
@@ -390,6 +391,34 @@ export const useUnifiedAnnotationHandlers = ({
         return;
       }
 
+      if (isReworkMode) {
+        const invalidRelabelItems = normalizedItems.filter((item) => {
+          const annotationId = Number(item?.existingAnnotationId);
+          return !Number.isFinite(annotationId) || annotationId <= 0;
+        });
+
+        if (invalidRelabelItems.length > 0) {
+          const previewItems = invalidRelabelItems.slice(0, 5);
+          const detailLines = previewItems.map(
+            (item) => `- ${item.filename || `item-${item.id}`}`,
+          );
+          const remainingCount = invalidRelabelItems.length - previewItems.length;
+          const remainingText =
+            remainingCount > 0
+              ? `\n- and ${remainingCount} more item${
+                  remainingCount > 1 ? "s" : ""
+                }`
+              : "";
+
+          alert(
+            `Cannot submit relabel because some items are missing original annotation id.\nReload the relabel task and try again.\n\n${detailLines.join(
+              "\n",
+            )}${remainingText}`,
+          );
+          return;
+        }
+      }
+
       applyOptionalSetter(setDataItems, normalizedItems);
 
       await Promise.all(
@@ -405,12 +434,17 @@ export const useUnifiedAnnotationHandlers = ({
             effectivePolygons,
             effectiveLabelSchema,
           );
+          const annotationId = Number(item.existingAnnotationId);
+          const resolvedAnnotationId =
+            Number.isFinite(annotationId) && annotationId > 0
+              ? annotationId
+              : null;
 
           return new Promise((resolve, reject) => {
             dispatch(
               saveAnnotationRequest({
                 projectId: resolvedProjectId,
-                annotationId: item.existingAnnotationId ?? null,
+                annotationId: resolvedAnnotationId,
                 dataItemId: item.id,
                 resultData,
                 timeSpentSeconds: elapsedSeconds,

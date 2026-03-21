@@ -345,6 +345,7 @@ const UnifiedAnnotationPage = () => {
     dispatch,
     navigate,
     readOnly,
+    isReworkMode,
     backTarget,
     submitting,
     setSubmitting,

@@ -41,7 +41,16 @@ const normalizeTaskStatus = (apiStatus) => {
   const status = String(apiStatus || "").toUpperCase();
   if (status === "PENDING_REVIEW") return "pending";
   if (status === "IN_PROGRESS") return "in_progress";
+  if (status === "WAITING_RELABEL_RESULT") return "waiting_relabel";
   if (status === "COMPLETED") return "completed";
+  return "unknown";
+};
+
+const normalizeAnnotatorTaskStatus = (apiStatus) => {
+  const status = String(apiStatus || "").toUpperCase();
+  if (status === "SUBMITTED") return "submitted";
+  if (status === "RELABEL_SUBMITTED") return "relabel_submitted";
+  if (status === "REWORK_REQUIRED") return "rework_required";
   return "unknown";
 };
 
@@ -344,6 +353,9 @@ function ReviewDetailPage() {
     Boolean(reviewTaskId);
   const taskStatusFromState = normalizeTaskStatus(
     location.state?.taskRawStatus || location.state?.taskStatus,
+  );
+  const annotatorTaskStatusFromState = normalizeAnnotatorTaskStatus(
+    location.state?.annotatorTaskStatus,
   );
   const reviewStartDateValue =
     location.state?.startDate ||
@@ -839,32 +851,17 @@ function ReviewDetailPage() {
       });
 
       setSubmitted(true);
-      setReviewTaskStatus("in_progress");
-      if (
-        submitResult?.hasRejectedSubmission &&
-        !submitResult?.requestedRelabel
-      ) {
-        toast.info("Task is in final 10% of timeline, so relabel request is skipped.");
+      if (submitResult?.requestedRelabel) {
+        toast.success("Relabel requested successfully.");
+        navigate("/reviewer/queue", { replace: true });
+        return;
       }
 
-      setCompleting(true);
-      try {
-        await runReviewerSagaAction(completeReviewDetailTaskRequest, {
-          reviewTaskId,
-        });
-        setReviewTaskStatus("completed");
-        toast.success("Review task completed successfully.");
-        navigate("/reviewer/queue", { replace: true });
-      } catch (completeAfterSubmitError) {
-        const completeMessage =
-          completeAfterSubmitError?.message ||
-          completeAfterSubmitError?.error?.response?.data?.message ||
-          completeAfterSubmitError?.error?.message ||
-          "Failed to complete review task";
-        setAnnotationError(completeMessage);
-        toast.error(completeMessage);
-      } finally {
-        setCompleting(false);
+      setReviewTaskStatus("in_progress");
+      if (submitResult?.hasRejectedSubmission) {
+        toast.info("Task is in final 10% of timeline, so relabel request is skipped.");
+      } else {
+        toast.success("Review submitted. Click Complete to finish the task.");
       }
     } catch (submitError) {
       const failedIndex = Number(submitError?.failedIndex);
@@ -919,9 +916,15 @@ function ReviewDetailPage() {
     annotations[0]?.task?.project?.name ||
     (projectId ? `Project #${projectId}` : "Review Queue");
   const backTarget = location.state?.backTo || "/reviewer/queue";
+  const isRereviewMode =
+    backTarget === "/reviewer/re-review" ||
+    taskStatusFromState === "waiting_relabel" ||
+    annotatorTaskStatusFromState === "relabel_submitted" ||
+    annotatorTaskStatusFromState === "rework_required";
   const isTaskInProgress = reviewTaskStatus === "in_progress";
   const hasSubmittedReview =
-    submitted || (isTaskInProgress && allAnnotationsReviewedByStatus);
+    submitted ||
+    (!isRereviewMode && isTaskInProgress && allAnnotationsReviewedByStatus);
   const canShowComplete = !isReadOnly && isTaskInProgress && hasSubmittedReview;
   const isDecisionReadOnly = isReadOnly || hasSubmittedReview;
   const shouldShowTimeline = !isReadOnly && Boolean(timelineInfo);
@@ -1164,4 +1167,3 @@ function ReviewDetailPage() {
 }
 
 export default ReviewDetailPage;
-
