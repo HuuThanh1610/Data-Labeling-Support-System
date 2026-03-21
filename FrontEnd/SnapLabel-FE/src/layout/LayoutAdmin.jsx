@@ -6,6 +6,7 @@ import { logoutRequest } from "../feature/auth/authSlice";
 const navItems = [
   { to: "/admin/dashboard", label: "Dashboard" },
   { to: "/admin/users", label: "Users" },
+  { to: "/admin/error-types", label: "Error Types" },
 ];
 
 function LayoutAdmin() {

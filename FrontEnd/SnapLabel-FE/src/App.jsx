@@ -5,6 +5,7 @@ import ProtectedRoute from "./components/ProtectedRoute/ProtectedRoute.jsx";
 import LayoutAdmin from "./layout/LayoutAdmin.jsx";
 import DashBoard from "./pages/AdminPage/AdminDashBoardPage.jsx";
 import UserController from "./pages/AdminPage/UserController/UserControllerPage.jsx";
+import ErrorTypeControllerPage from "./pages/AdminPage/ErrorTypeController/ErrorTypeControllerPage.jsx";
 import LayoutManager from "./layout/LayoutManager.jsx";
 import LayoutAnnotator from "./layout/LayoutAnnotator.jsx";
 import ManagerProjectsPage from "./pages/ManagerPage/ManagerProjects/ManagerProjectsPage.jsx";
@@ -41,6 +42,10 @@ function App() {
           >
             <Route path="/admin/dashboard" element={<DashBoard />} />
             <Route path="/admin/users" element={<UserController />} />
+            <Route
+              path="/admin/error-types"
+              element={<ErrorTypeControllerPage />}
+            />
           </Route>
 
           {/* Route dành cho MANAGER*/}
