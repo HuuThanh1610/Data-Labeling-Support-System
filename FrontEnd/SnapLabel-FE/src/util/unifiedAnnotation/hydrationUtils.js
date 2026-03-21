@@ -18,24 +18,49 @@ export const scopeMyAnnotationsByDataset = ({
     : myAnnotations;
 };
 
-export const buildUnifiedItems = ({ readOnly, scopedMyAnnotations, fileItems }) =>
-  readOnly
-    ? scopedMyAnnotations.map((annot) => ({
-        id: annot.dataItemId,
-        imageUrl: annot.dataItemFileUrl,
-        filename: annot.dataItemFileName || `file-${annot.dataItemId}`,
-        status: "pending",
-        annotationType: "",
-        selectedLabels: [],
-      }))
-    : fileItems.map((file) => ({
-        id: file.id,
-        imageUrl: file.fileUrl,
-        filename: file.fileName || `file-${file.id}`,
-        status: "pending",
-        annotationType: "",
-        selectedLabels: [],
-      }));
+export const buildUnifiedItems = ({
+  readOnly,
+  scopedMyAnnotations,
+  fileItems,
+  isReworkMode = false,
+  reworkAnnotations = [],
+}) => {
+  const resolveAnnotationId = (annot) => annot?.id ?? annot?.annotationId ?? null;
+
+  if (readOnly) {
+    return scopedMyAnnotations.map((annot) => ({
+      id: annot.dataItemId,
+      imageUrl: annot.dataItemFileUrl,
+      filename: annot.dataItemFileName || `file-${annot.dataItemId}`,
+      status: "pending",
+      annotationType: "",
+      selectedLabels: [],
+      existingAnnotationId: resolveAnnotationId(annot),
+    }));
+  }
+
+  if (isReworkMode) {
+    return (reworkAnnotations || []).map((annot) => ({
+      id: annot.dataItemId,
+      imageUrl: annot.dataItemFileUrl,
+      filename: annot.dataItemFileName || `file-${annot.dataItemId}`,
+      status: "pending",
+      annotationType: "",
+      selectedLabels: [],
+      existingAnnotationId: resolveAnnotationId(annot),
+    }));
+  }
+
+  return fileItems.map((file) => ({
+    id: file.id,
+    imageUrl: file.fileUrl,
+    filename: file.fileName || `file-${file.id}`,
+    status: "pending",
+    annotationType: "",
+    selectedLabels: [],
+    existingAnnotationId: file.existingAnnotationId ?? null,
+  }));
+};
 
 export const buildSchemasWithLabels = (projectDetail) =>
   (projectDetail.schemas || []).map((schema) => ({

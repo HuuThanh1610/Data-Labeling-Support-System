@@ -72,6 +72,7 @@ public class ReviewTaskService {
             .filter(task -> isActiveReviewerMember(task.getAnnotatorTask().getProject().getId(), reviewerId))
                 .filter(task -> task.getStatus() == ReviewTaskStatus.PENDING_REVIEW
                         || task.getStatus() == ReviewTaskStatus.IN_PROGRESS)
+                .filter(task -> task.getAnnotatorTask().getStatus() == AnnotatorTaskStatus.SUBMITTED)
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
     }
@@ -97,11 +98,12 @@ public class ReviewTaskService {
         List<ReviewTask> tasks = reviewTaskRepository.findByReviewerId(reviewerId);
         return tasks.stream()
             .filter(task -> isActiveReviewerMember(task.getAnnotatorTask().getProject().getId(), reviewerId))
-            .filter(task -> task.getStatus() == ReviewTaskStatus.PENDING_REVIEW
-                || task.getStatus() == ReviewTaskStatus.WAITING_RELABEL_RESULT
-                    || (task.getStatus() == ReviewTaskStatus.ASSIGNED
-                            && (task.getAnnotatorTask().getStatus() == AnnotatorTaskStatus.SUBMITTED
-                                || task.getAnnotatorTask().getStatus() == AnnotatorTaskStatus.RELABEL_SUBMITTED)))
+            .filter(task ->
+                task.getStatus() == ReviewTaskStatus.WAITING_RELABEL_RESULT
+                    || ((task.getStatus() == ReviewTaskStatus.PENDING_REVIEW
+                            || task.getStatus() == ReviewTaskStatus.IN_PROGRESS
+                            || task.getStatus() == ReviewTaskStatus.ASSIGNED)
+                        && task.getAnnotatorTask().getStatus() == AnnotatorTaskStatus.RELABEL_SUBMITTED))
             .map(this::convertToResponse)
             .collect(Collectors.toList());
         }
@@ -285,23 +287,35 @@ public class ReviewTaskService {
      */
     private ReviewTaskResponse convertToResponse(ReviewTask task) {
         Long annotatorId = task.getAnnotatorTask().getAnnotator().getId();
-        Long datasetId = task.getAnnotatorTask().getDataset().getId();
+        List<Annotation> taskAnnotations = annotationRepository.findByAnnotatorTaskId(task.getAnnotatorTask().getId());
 
-        // Đếm số lượng annotations cần review
-        Long totalAnnotations = annotationRepository.countByAnnotatorIdAndDatasetId(annotatorId, datasetId);
+        Long totalAnnotations = (long) taskAnnotations.size();
+        Long reviewedAnnotations = 0L;
+        Long approvedAnnotations = 0L;
+        Long rejectedAnnotations = 0L;
 
-        // Đếm số annotations đã được review
-        Long reviewedAnnotations = reviewRepository.countByReviewerIdAndAnnotationDatasetId(
-                task.getReviewer().getId(), datasetId);
+        for (Annotation annotation : taskAnnotations) {
+            Optional<Review> latestReviewInTask = reviewRepository.findByAnnotationId(annotation.getId()).stream()
+                    .filter(review -> review.getReviewTask() != null
+                            && review.getReviewTask().getId().equals(task.getId()))
+                    .filter(review -> review.getReviewer() != null
+                            && review.getReviewer().getId().equals(task.getReviewer().getId()))
+                    .max(Comparator.comparing(Review::getReviewedAt));
 
-        // Đếm theo status
-        Long approvedAnnotations = reviewRepository.countByReviewerIdAndStatusAndAnnotationDatasetId(
-                task.getReviewer().getId(), ReviewStatus.APPROVED, datasetId);
+            if (latestReviewInTask.isEmpty()) {
+                continue;
+            }
 
-        Long rejectedAnnotations = reviewRepository.countByReviewerIdAndStatusAndAnnotationDatasetId(
-                task.getReviewer().getId(), ReviewStatus.REJECTED, datasetId);
+            reviewedAnnotations += 1;
+            ReviewStatus latestStatus = latestReviewInTask.get().getStatus();
+            if (latestStatus == ReviewStatus.APPROVED) {
+                approvedAnnotations += 1;
+            } else if (latestStatus == ReviewStatus.REJECTED) {
+                rejectedAnnotations += 1;
+            }
+        }
 
-        Long pendingAnnotations = totalAnnotations - reviewedAnnotations;
+        Long pendingAnnotations = Math.max(0L, totalAnnotations - reviewedAnnotations);
 
         double progress = totalAnnotations > 0 ? (reviewedAnnotations * 100.0 / totalAnnotations) : 0.0;
         boolean isOverdue = task.getDueDate() != null && task.getDueDate().isBefore(LocalDateTime.now())
@@ -319,6 +333,7 @@ public class ReviewTaskService {
                 .reviewerEmail(task.getReviewer().getEmail())
                 .annotatorId(annotatorId)
                 .annotatorName(task.getAnnotatorTask().getAnnotator().getFullName())
+                .annotatorTaskStatus(task.getAnnotatorTask().getStatus().toString())
                 .status(task.getStatus().toString())
                 .assignedDate(task.getStartDate())
                 .dueDate(task.getDueDate())

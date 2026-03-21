@@ -3,6 +3,10 @@ import React from "react";
 const STATUS_MAP = {
   assigned: { label: "Assigned", class: "bg-amber-100 text-amber-700" },
   in_progress: { label: "In Progress", class: "bg-blue-100 text-blue-700" },
+  rework_required: {
+    label: "Needs relabel",
+    class: "bg-orange-100 text-orange-700",
+  },
   submitted: { label: "Submitted", class: "bg-purple-100 text-purple-700" },
   overdue: { label: "Overdue", class: "bg-rose-100 text-rose-700" },
 };
@@ -60,18 +64,29 @@ const TaskCard = ({
   onViewGuideline = () => {},
   isLoading = false,
   mode = "active",
+  isHighlighted = false,
+  cardId = "",
 }) => {
   const daysRemaining = getDaysRemaining(task.dueDate);
   const progress = Math.round(task.progress ?? 0);
   const canOpenAnnotation =
     mode === "active" &&
-    (task.status === "assigned" || task.status === "in_progress");
+    (task.status === "assigned" ||
+      task.status === "in_progress" ||
+      task.status === "rework_required");
   const canViewSubmittedDetail = mode === "active" && task.status === "submitted";
   const canReviewHistory =
     mode === "history" && (task.status === "submitted" || task.status === "overdue");
 
   return (
-    <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
+    <div
+      id={cardId || undefined}
+      className={`bg-white rounded-xl p-6 shadow-sm border border-slate-100 transition-all ${
+        isHighlighted
+          ? "ring-2 ring-orange-400 bg-orange-50/30 animate-pulse"
+          : "hover:shadow-md"
+      }`}
+    >
       <div className="flex items-start justify-between mb-4">
         <div className="flex-1">
           <div className="flex items-center gap-3 mb-2">
@@ -122,7 +137,9 @@ const TaskCard = ({
             >
               {isLoading
                 ? "Opening..."
-                : task.status === "in_progress"
+                : task.status === "rework_required"
+                  ? "Start relabel"
+                  : task.status === "in_progress"
                   ? "Continue annotation"
                   : "Start annotation"}
             </button>

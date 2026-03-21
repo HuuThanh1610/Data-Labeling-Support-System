@@ -5,6 +5,7 @@ const REVIEW_TASK_TODO_ENDPOINT = "/api/review-tasks/my-tasks/todo";
 
 const REVIEW_TASK_SCOPE_ENDPOINTS = {
   todo: REVIEW_TASK_TODO_ENDPOINT,
+  rereview: "/api/review-tasks/my-tasks/waiting-review",
   completed: "/api/review-tasks/my-tasks/completed",
   overdue: "/api/review-tasks/my-tasks/overdue",
 };
@@ -17,6 +18,8 @@ const normalizeScope = (scope = "todo") => {
 const extractData = (response) => response.data?.data || response.data || [];
 const getStatusCode = (error) => error?.response?.status ?? null;
 const toRawStatus = (task) => String(task?.status || "").trim().toUpperCase();
+const toAnnotatorTaskStatus = (task) =>
+  String(task?.annotatorTaskStatus || "").trim().toUpperCase();
 const mapQueueStatus = (tasks, queueStatus) =>
   (tasks || []).map((task) => ({ ...task, queueStatus }));
 const filterByRawStatus = (tasks, expectedStatus) =>
@@ -24,6 +27,25 @@ const filterByRawStatus = (tasks, expectedStatus) =>
 const filterByAnyRawStatus = (tasks, expectedStatuses = []) => {
   const lookup = new Set((expectedStatuses || []).map((status) => String(status || "").toUpperCase()));
   return (tasks || []).filter((task) => lookup.has(toRawStatus(task)));
+};
+
+const isQueueNewSubmissionTask = (task) => {
+  const annotatorTaskStatus = toAnnotatorTaskStatus(task);
+  return annotatorTaskStatus === "SUBMITTED";
+};
+
+const isRereviewTask = (task) => {
+  const rawReviewTaskStatus = toRawStatus(task);
+  if (rawReviewTaskStatus === "WAITING_RELABEL_RESULT") return true;
+
+  const annotatorTaskStatus = toAnnotatorTaskStatus(task);
+
+  return (
+    annotatorTaskStatus === "RELABEL_SUBMITTED" &&
+    (rawReviewTaskStatus === "PENDING_REVIEW" ||
+      rawReviewTaskStatus === "IN_PROGRESS" ||
+      rawReviewTaskStatus === "ASSIGNED")
+  );
 };
 
 const createSafeAuthClient = () => {
@@ -54,8 +76,16 @@ export const fetchReviewTasksByScope = async (scope = "todo") => {
     if (normalizedScope === "todo") {
       // Backend todo includes both pending_review and in_progress.
       return mapQueueStatus(
-        filterByAnyRawStatus(tasks, ["PENDING_REVIEW", "IN_PROGRESS"]),
+        filterByAnyRawStatus(tasks, ["PENDING_REVIEW", "IN_PROGRESS"]).filter(
+          isQueueNewSubmissionTask,
+        ),
         "todo",
+      );
+    }
+    if (normalizedScope === "rereview") {
+      return mapQueueStatus(
+        (tasks || []).filter(isRereviewTask),
+        "rereview",
       );
     }
     if (normalizedScope === "completed") {

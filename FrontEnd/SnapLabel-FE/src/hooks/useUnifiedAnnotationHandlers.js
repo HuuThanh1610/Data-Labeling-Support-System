@@ -6,6 +6,7 @@ import { createLabelWhileAnnotating } from "../feature/annotator/annotatorAPI";
 import {
   buildItemResultData,
   collectUnlabeledShapeStats,
+  hasItemAnnotation,
   resolveItemAnnotationType,
   resolveLatestShapeIdForItem,
   toIdKey,
@@ -31,6 +32,8 @@ export const useUnifiedAnnotationHandlers = ({
   dispatch,
   navigate,
   readOnly,
+  isReworkMode = false,
+  backTarget = "tasks",
   submitting,
   setSubmitting,
   projectId,
@@ -389,6 +392,47 @@ export const useUnifiedAnnotationHandlers = ({
         return;
       }
 
+      const unlabeledDataItems = normalizedItems.filter(
+        (item) =>
+          !hasItemAnnotation(item, effectiveBoundingBoxes, effectivePolygons),
+      );
+      if (unlabeledDataItems.length > 0) {
+        const confirmed = window.confirm(
+          `You still have ${unlabeledDataItems.length} data item(s) without annotation. Do you want to submit anyway?`,
+        );
+        if (!confirmed) {
+          return;
+        }
+      }
+
+      if (isReworkMode) {
+        const invalidRelabelItems = normalizedItems.filter((item) => {
+          const annotationId = Number(item?.existingAnnotationId);
+          return !Number.isFinite(annotationId) || annotationId <= 0;
+        });
+
+        if (invalidRelabelItems.length > 0) {
+          const previewItems = invalidRelabelItems.slice(0, 5);
+          const detailLines = previewItems.map(
+            (item) => `- ${item.filename || `item-${item.id}`}`,
+          );
+          const remainingCount = invalidRelabelItems.length - previewItems.length;
+          const remainingText =
+            remainingCount > 0
+              ? `\n- and ${remainingCount} more item${
+                  remainingCount > 1 ? "s" : ""
+                }`
+              : "";
+
+          alert(
+            `Cannot submit relabel because some items are missing original annotation id.\nReload the relabel task and try again.\n\n${detailLines.join(
+              "\n",
+            )}${remainingText}`,
+          );
+          return;
+        }
+      }
+
       applyOptionalSetter(setDataItems, normalizedItems);
 
       await Promise.all(
@@ -404,11 +448,17 @@ export const useUnifiedAnnotationHandlers = ({
             effectivePolygons,
             effectiveLabelSchema,
           );
+          const annotationId = Number(item.existingAnnotationId);
+          const resolvedAnnotationId =
+            Number.isFinite(annotationId) && annotationId > 0
+              ? annotationId
+              : null;
 
           return new Promise((resolve, reject) => {
             dispatch(
               saveAnnotationRequest({
                 projectId: resolvedProjectId,
+                annotationId: resolvedAnnotationId,
                 dataItemId: item.id,
                 resultData,
                 timeSpentSeconds: elapsedSeconds,
@@ -436,7 +486,13 @@ export const useUnifiedAnnotationHandlers = ({
       clearTaskAnnotationStorage(STORAGE_KEYS, PROGRESS_STORAGE_KEY);
       clearTaskStartedAt(taskId);
 
-      navigate("/annotator/tasks", { replace: true });
+      const returnPath =
+        backTarget === "history"
+          ? "/annotator/tasks/history"
+          : backTarget === "relabel"
+            ? "/annotator/relabel"
+            : "/annotator/tasks";
+      navigate(returnPath, { replace: true });
     } catch (error) {
       alert(
         error.response?.data?.message ||

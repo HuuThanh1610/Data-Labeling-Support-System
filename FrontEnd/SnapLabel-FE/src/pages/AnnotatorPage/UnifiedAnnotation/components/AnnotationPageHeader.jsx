@@ -18,16 +18,22 @@ function AnnotationPageHeader({
   const backPath =
     resolvedBackTarget === "history"
       ? "/annotator/tasks/history"
-      : "/annotator/tasks";
+      : resolvedBackTarget === "relabel"
+        ? "/annotator/relabel"
+        : "/annotator/tasks";
   const backText =
     resolvedBackTarget === "history"
       ? "Back to task history"
-      : "Back to task list";
+      : resolvedBackTarget === "relabel"
+        ? "Back to relabel tasks"
+        : "Back to task list";
   const pageTitle = readOnly
     ? resolvedBackTarget === "history"
       ? "Review task"
       : "Task detail"
-    : "Annotation task";
+    : resolvedBackTarget === "relabel"
+      ? "Re-label task"
+      : "Annotation task";
 
   return (
     <header className="border-b border-gray-200 bg-white px-6 py-4">

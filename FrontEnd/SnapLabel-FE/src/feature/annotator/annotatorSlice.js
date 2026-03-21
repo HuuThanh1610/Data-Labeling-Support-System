@@ -14,6 +14,10 @@ const initialState = {
   myAnnotations: [],
   myAnnotationsLoading: false,
   myAnnotationsError: null,
+  rejectedAnnotationsByTaskId: {},
+  rejectedAnnotationsLoadingByTaskId: {},
+  rejectedAnnotationsErrorByTaskId: {},
+  notifications: [],
 };
 
 const annotatorSlice = createSlice({
@@ -114,6 +118,28 @@ const annotatorSlice = createSlice({
         action.payload || "Failed to save annotation";
     },
 
+    fetchRejectedAnnotationsRequest: (state, action) => {
+      const { taskId } = action.payload || {};
+      if (!taskId) return;
+      state.rejectedAnnotationsLoadingByTaskId[taskId] = true;
+      state.rejectedAnnotationsErrorByTaskId[taskId] = null;
+    },
+    fetchRejectedAnnotationsSuccess: (state, action) => {
+      const { taskId, annotations } = action.payload || {};
+      if (!taskId) return;
+      state.rejectedAnnotationsLoadingByTaskId[taskId] = false;
+      state.rejectedAnnotationsErrorByTaskId[taskId] = null;
+      state.rejectedAnnotationsByTaskId[taskId] = annotations || [];
+    },
+    fetchRejectedAnnotationsFailure: (state, action) => {
+      const { taskId, error } = action.payload || {};
+      if (!taskId) return;
+      state.rejectedAnnotationsLoadingByTaskId[taskId] = false;
+      state.rejectedAnnotationsErrorByTaskId[taskId] =
+        error || "Failed to load rejected annotations";
+      state.rejectedAnnotationsByTaskId[taskId] = [];
+    },
+
     // My annotations (read-only view)
     fetchMyAnnotationsRequest: (state) => {
       state.myAnnotationsLoading = true;
@@ -142,6 +168,32 @@ const annotatorSlice = createSlice({
       state.myAnnotationsLoading = false;
       state.myAnnotationsError = null;
     },
+    addAnnotatorNotification: (state, action) => {
+      const payload = action.payload || {};
+      const notification = {
+        id:
+          payload.id ||
+          `annotator-noti-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        title: payload.title || "New notification",
+        detail: payload.detail || "",
+        createdAt: payload.createdAt || new Date().toISOString(),
+        route: payload.route || "/annotator/tasks",
+        focusAnnotatorTaskId:
+          payload.focusAnnotatorTaskId !== undefined &&
+          payload.focusAnnotatorTaskId !== null
+            ? String(payload.focusAnnotatorTaskId)
+            : null,
+        unread: true,
+      };
+
+      state.notifications = [notification, ...(state.notifications || [])].slice(0, 30);
+    },
+    markAllAnnotatorNotificationsAsRead: (state) => {
+      state.notifications = (state.notifications || []).map((item) => ({
+        ...item,
+        unread: false,
+      }));
+    },
   },
 });
 
@@ -161,10 +213,18 @@ export const {
   saveAnnotationRequest,
   saveAnnotationSuccess,
   saveAnnotationFailure,
+  fetchRejectedAnnotationsRequest,
+  fetchRejectedAnnotationsSuccess,
+  fetchRejectedAnnotationsFailure,
   fetchMyAnnotationsRequest,
   fetchMyAnnotationsSuccess,
   fetchMyAnnotationsFailure,
   clearMyAnnotations,
+  addAnnotatorNotification,
+  markAllAnnotatorNotificationsAsRead,
 } = annotatorSlice.actions;
+
+export const selectAnnotatorNotifications = (state) =>
+  state.annotator.notifications || [];
 
 export default annotatorSlice.reducer;

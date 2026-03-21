@@ -1,5 +1,18 @@
 import { apiClient } from "../../constant/common";
 
+const resolveEndDateParam = (endDate) => {
+  if (!endDate) {
+    throw new Error("endDate is required when attaching dataset to a project");
+  }
+
+  const parsed = new Date(endDate);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new Error("Invalid endDate when attaching dataset to a project");
+  }
+
+  return parsed.toISOString();
+};
+
 export const fetchProjects = async () => {
   const response = await apiClient().get("/projects");
   return response.data?.data || response.data;
@@ -49,14 +62,20 @@ export const createGuideline = async (projectId, payload) => {
   return response.data?.data || response.data;
 };
 
-export const createDataset = async (projectId, formData) => {
+export const createDataset = async (projectId, formData, endDate) => {
   // New architecture: create dataset independently, then attach to project.
   const created = await apiClient().post("/datasets", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   });
   const dataset = created.data?.data || created.data;
   if (dataset?.id) {
-    await apiClient().post(`/datasets/${dataset.id}/attach-to-project/${projectId}`);
+    await apiClient().post(
+      `/datasets/${dataset.id}/attach-to-project/${projectId}`,
+      null,
+      {
+        params: { endDate: resolveEndDateParam(endDate) },
+      },
+    );
   }
   return dataset;
 };
@@ -118,9 +137,13 @@ export const replaceIndependentDatasetFiles = async (datasetId, formData) => {
   return response.data?.data || response.data;
 };
 
-export const attachDatasetToProject = async (datasetId, projectId) => {
+export const attachDatasetToProject = async (datasetId, projectId, endDate) => {
   const response = await apiClient().post(
     `/datasets/${datasetId}/attach-to-project/${projectId}`,
+    null,
+    {
+      params: { endDate: resolveEndDateParam(endDate) },
+    },
   );
   return response.data?.data || response.data;
 };
@@ -204,5 +227,20 @@ export const replaceProjectDatasetFiles = async (
 export const deleteProjectDataset = async (projectId, datasetId) => {
   // Project dataset write flow is deprecated in favor of independent dataset flow.
   const response = await apiClient().delete(`/datasets/${datasetId}`);
+  return response.data?.data || response.data;
+};
+
+export const fetchProjectFinalizationOverview = async (projectId) => {
+  const response = await apiClient().get(
+    `/projects/${projectId}/finalization/overview`,
+  );
+  return response.data?.data || response.data;
+};
+
+export const submitProjectFinalization = async (projectId, payload) => {
+  const response = await apiClient().post(
+    `/projects/${projectId}/finalization/submit`,
+    payload,
+  );
   return response.data?.data || response.data;
 };

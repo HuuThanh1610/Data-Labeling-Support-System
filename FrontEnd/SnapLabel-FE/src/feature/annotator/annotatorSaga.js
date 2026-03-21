@@ -16,17 +16,23 @@ import {
   saveAnnotationRequest,
   saveAnnotationSuccess,
   saveAnnotationFailure,
+  fetchRejectedAnnotationsRequest,
+  fetchRejectedAnnotationsSuccess,
+  fetchRejectedAnnotationsFailure,
   fetchMyAnnotationsRequest,
   fetchMyAnnotationsSuccess,
   fetchMyAnnotationsFailure,
 } from "./annotatorSlice";
 import {
   fetchMyTasks,
+  fetchMyTasksByStatus,
   fetchMyAnnotationsByTask,
   fetchTaskById,
   fetchMyAnnotationsByProject,
+  fetchRejectedAnnotationsForTask,
   startAnnotatorTask as startAnnotatorTaskApi,
   saveAnnotationToProject as saveAnnotationToProjectApi,
+  updateAnnotationInProject as updateAnnotationInProjectApi,
   submitAnnotatorTask as submitAnnotatorTaskApi,
 } from "./annotatorAPI";
 
@@ -55,6 +61,8 @@ function* fetchTasksSaga(action) {
       tasks = yield call(fetchMyTasks, "todo");
     } else if (scope === "todo") {
       tasks = yield call(fetchMyTasks, "todo");
+    } else if (scope === "relabel") {
+      tasks = yield call(fetchMyTasksByStatus, "REWORK_REQUIRED");
     } else if (scope === "history") {
       const [submittedTasks, overdueTasks] = yield all([
         call(fetchMyTasks, "completed"),
@@ -77,6 +85,41 @@ function* fetchTasksSaga(action) {
           "Failed to load tasks",
       ),
     );
+  }
+}
+
+function* fetchRejectedAnnotationsSaga(action) {
+  const { taskId, onSuccess, onFailure } = action.payload || {};
+
+  if (!taskId) {
+    return;
+  }
+
+  try {
+    const annotations = yield call(fetchRejectedAnnotationsForTask, taskId);
+    yield put(
+      fetchRejectedAnnotationsSuccess({
+        taskId,
+        annotations: annotations || [],
+      }),
+    );
+    if (typeof onSuccess === "function") {
+      yield call(onSuccess, annotations || []);
+    }
+  } catch (error) {
+    const errorMessage =
+      error.response?.data?.message ||
+      error.message ||
+      "Failed to load rejected annotations";
+    yield put(
+      fetchRejectedAnnotationsFailure({
+        taskId,
+        error: errorMessage,
+      }),
+    );
+    if (typeof onFailure === "function") {
+      yield call(onFailure, errorMessage);
+    }
   }
 }
 
@@ -278,6 +321,7 @@ function* submitTaskSaga(action) {
 function* saveAnnotationSaga(action) {
   const {
     projectId,
+    annotationId,
     dataItemId,
     resultData,
     timeSpentSeconds = 0,
@@ -304,14 +348,31 @@ function* saveAnnotationSaga(action) {
   }
 
   try {
-    const savedAnnotation = yield call(
-      saveAnnotationToProjectApi,
-      projectId,
-      dataItemId,
-      resultData,
-      timeSpentSeconds,
-      annotatorTaskId,
-    );
+    const normalizedAnnotationId = Number(annotationId);
+    const hasExistingAnnotation =
+      Number.isFinite(normalizedAnnotationId) && normalizedAnnotationId > 0;
+    let savedAnnotation = null;
+
+    if (hasExistingAnnotation) {
+      savedAnnotation = yield call(
+        updateAnnotationInProjectApi,
+        projectId,
+        normalizedAnnotationId,
+        dataItemId,
+        resultData,
+        timeSpentSeconds,
+        annotatorTaskId,
+      );
+    } else {
+      savedAnnotation = yield call(
+        saveAnnotationToProjectApi,
+        projectId,
+        dataItemId,
+        resultData,
+        timeSpentSeconds,
+        annotatorTaskId,
+      );
+    }
     yield put(saveAnnotationSuccess(savedAnnotation));
     if (typeof onSuccess === "function") {
       yield call(onSuccess, savedAnnotation);
@@ -330,6 +391,10 @@ function* saveAnnotationSaga(action) {
 
 export function* watchAnnotator() {
   yield takeLatest(fetchTasksRequest.type, fetchTasksSaga);
+  yield takeLatest(
+    fetchRejectedAnnotationsRequest.type,
+    fetchRejectedAnnotationsSaga,
+  );
   yield takeLatest(fetchMyAnnotationsRequest.type, fetchMyAnnotationsSaga);
   yield takeLatest(fetchTaskDetailRequest.type, fetchTaskDetailSaga);
   yield takeEvery(startTaskRequest.type, startTaskSaga);

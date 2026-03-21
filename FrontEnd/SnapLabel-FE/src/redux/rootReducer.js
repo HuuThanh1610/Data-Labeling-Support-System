@@ -4,6 +4,7 @@ import userReducer from "../feature/user/userSlice";
 import projectReducer from "../feature/project/projectSlice";
 import annotatorReducer from "../feature/annotator/annotatorSlice";
 import reviewerReducer from "../feature/reviewer/reviewerSlice";
+import errorTypeReducer from "../feature/errorType/errorTypeSlice";
 
 const rootReducer = combineReducers({
   auth: authReducer,
@@ -11,6 +12,7 @@ const rootReducer = combineReducers({
   project: projectReducer,
   annotator: annotatorReducer,
   reviewer: reviewerReducer,
+  errorType: errorTypeReducer,
 });
 
 export default rootReducer;

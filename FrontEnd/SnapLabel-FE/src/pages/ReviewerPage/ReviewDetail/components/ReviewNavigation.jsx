@@ -9,13 +9,20 @@ function ReviewNavigation({
   rejectedCount,
   onNavigate,
   onSubmit,
+  onRequestRelabel,
   readOnly = false,
-  submitted = false,
   submitting = false,
+  submitLabel = "Submit results",
+  requestRelabelLabel = "Request re-label",
+  showRequestRelabel = false,
+  disableRequestRelabel = false,
 }) {
   const remaining =
     items.length -
     Object.values(decisions).filter((d) => d.decision !== null).length;
+  const submitDisabled = readOnly || !allReviewed || submitting;
+  const requestRelabelDisabled =
+    submitDisabled || disableRequestRelabel || typeof onRequestRelabel !== "function";
 
   return (
     <div className="bg-white rounded-xl p-4 shadow-sm border border-slate-100">
@@ -62,27 +69,43 @@ function ReviewNavigation({
         </button>
       </div>
 
-      <button
-        onClick={onSubmit}
-        disabled={readOnly || submitted || !allReviewed || submitting}
-        className={`w-full py-3 rounded-xl text-sm font-bold transition-all ${
-          readOnly || submitted || submitting
-            ? "bg-slate-100 text-slate-400 cursor-not-allowed"
-            : allReviewed
-            ? "bg-violet-600 hover:bg-violet-700 text-white shadow-md"
-            : "bg-slate-100 text-slate-400 cursor-not-allowed"
+      <div
+        className={`grid gap-2 ${
+          showRequestRelabel ? "grid-cols-1 md:grid-cols-2" : "grid-cols-1"
         }`}
       >
-        {readOnly
-          ? "View-only mode"
-          : submitted
-          ? "Review submitted"
-          : submitting
-          ? "Submitting review..."
-          : allReviewed
-          ? `Submit results (${approvedCount} approved / ${rejectedCount} rejected)`
-          : `Remaining ${remaining} images not reviewed`}
-      </button>
+        <button
+          onClick={onSubmit}
+          disabled={submitDisabled}
+          className={`w-full py-3 rounded-xl text-sm font-bold transition-all ${
+            submitDisabled
+              ? "bg-slate-100 text-slate-400 cursor-not-allowed"
+              : "bg-violet-600 hover:bg-violet-700 text-white shadow-md"
+          }`}
+        >
+          {readOnly
+            ? "View-only mode"
+            : submitting
+              ? "Submitting review..."
+              : allReviewed
+                ? `${submitLabel} (${approvedCount} approved / ${rejectedCount} rejected)`
+                : `Remaining ${remaining} images not reviewed`}
+        </button>
+
+        {showRequestRelabel && (
+          <button
+            onClick={onRequestRelabel}
+            disabled={requestRelabelDisabled}
+            className={`w-full py-3 rounded-xl text-sm font-bold transition-all ${
+              requestRelabelDisabled
+                ? "bg-slate-100 text-slate-400 cursor-not-allowed"
+                : "bg-amber-500 hover:bg-amber-600 text-white shadow-md"
+            }`}
+          >
+            {requestRelabelLabel}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

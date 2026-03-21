@@ -27,6 +27,8 @@ public interface AnnotatorTaskRepository extends JpaRepository<AnnotatorTask, Lo
     // Tìm task theo dataset
     List<AnnotatorTask> findByDatasetId(Long datasetId);
 
+    List<AnnotatorTask> findByProjectIdAndDatasetId(Long projectId, Long datasetId);
+
     // Đếm số task của annotator theo status
     @Query("SELECT COUNT(at) FROM AnnotatorTask at WHERE at.annotator.id = :annotatorId AND at.status = :status")
     long countByAnnotatorIdAndStatus(@Param("annotatorId") Long annotatorId,

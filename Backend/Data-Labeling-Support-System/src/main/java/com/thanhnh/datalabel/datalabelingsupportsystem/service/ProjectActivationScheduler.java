@@ -42,9 +42,6 @@ public class ProjectActivationScheduler {
 
             projectService.autoCreateTasksForProject(projectId);
             log.info("Auto-activated project {} and created tasks", projectId);
-
-            // Notify UI: tasks have been auto-created
-            notificationService.notifyTasksAutoCreated(projectId, 0);
         }
     }
 }

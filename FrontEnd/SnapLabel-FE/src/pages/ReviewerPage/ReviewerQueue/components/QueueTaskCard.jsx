@@ -5,6 +5,10 @@ import { toast } from "react-toastify";
 const STATUS_LABEL = {
   pending: { text: "Pending", cls: "bg-sky-100 text-sky-700" },
   in_progress: { text: "In progress", cls: "bg-amber-100 text-amber-700" },
+  waiting_relabel: {
+    text: "Waiting relabel",
+    cls: "bg-orange-100 text-orange-700",
+  },
   completed: { text: "Completed", cls: "bg-emerald-100 text-emerald-700" },
   overdue: { text: "Overdue", cls: "bg-rose-100 text-rose-700" },
 };
@@ -22,6 +26,8 @@ function QueueTaskCard({
   const [starting, setStarting] = useState(false);
   const rawStatus = String(task.rawStatus || "").toUpperCase();
   const isPendingReview = rawStatus === "PENDING_REVIEW";
+  const isWaitingRelabel =
+    rawStatus === "WAITING_RELABEL_RESULT" || task.status === "waiting_relabel";
   const isInProgress = rawStatus === "IN_PROGRESS" || task.status === "in_progress";
   const canOpenReviewDetail =
     Boolean(task.reviewTaskId) &&
@@ -44,6 +50,7 @@ function QueueTaskCard({
         reviewTaskId: task.reviewTaskId,
         taskStatus: task.status ?? null,
         taskRawStatus: task.rawStatus ?? null,
+        annotatorTaskStatus: task.rawAnnotatorTaskStatus ?? null,
         startDate: readOnlyDetail ? null : task.assignedDate ?? null,
         dueDate: readOnlyDetail ? null : task.dueDate ?? null,
         annotatorTaskId: task.annotatorTaskId,
@@ -129,6 +136,8 @@ function QueueTaskCard({
                 ? "Opening..."
                 : readOnlyDetail
                   ? "View detail"
+                  : isWaitingRelabel
+                    ? "Waiting relabel submit"
                   : isPendingReview
                     ? "Start review"
                   : isInProgress

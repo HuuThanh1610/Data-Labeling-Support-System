@@ -30,8 +30,22 @@ const HISTORY_STATS = [
   },
 ];
 
+const RELABEL_STATS = [
+  {
+    key: "rework_required",
+    label: "Needs Relabel",
+    cardClass: "bg-orange-50",
+    textClass: "text-orange-600",
+  },
+];
+
 const TasksHeader = ({ tasks, title = "Task List", variant = "active" }) => {
-  const statsConfig = variant === "history" ? HISTORY_STATS : ACTIVE_STATS;
+  const statsConfig =
+    variant === "history"
+      ? HISTORY_STATS
+      : variant === "relabel"
+        ? RELABEL_STATS
+        : ACTIVE_STATS;
 
   return (
     <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-100">
