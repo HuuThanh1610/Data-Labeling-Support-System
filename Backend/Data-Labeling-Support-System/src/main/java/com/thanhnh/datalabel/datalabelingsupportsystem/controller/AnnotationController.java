@@ -34,7 +34,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/api/annotations")
+@RequestMapping("/annotations")
 @RequiredArgsConstructor
 @Tag(name = "Annotation", description = "Annotation management APIs")
 public class AnnotationController {

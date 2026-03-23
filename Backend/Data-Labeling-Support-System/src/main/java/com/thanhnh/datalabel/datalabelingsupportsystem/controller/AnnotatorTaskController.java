@@ -24,7 +24,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/api/annotator-tasks")
+@RequestMapping("/annotator-tasks")
 @RequiredArgsConstructor
 @Tag(name = "Annotator Task", description = "API quản lý task của annotator")
 public class AnnotatorTaskController {

@@ -1,25 +1,32 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.controller;
 
+import java.util.List;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.ApiResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.export.ExportJobResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.export.ExportRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.User;
 import com.thanhnh.datalabel.datalabelingsupportsystem.service.ExportService;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
-@RequestMapping("/api/exports")
+@RequestMapping("/exports")
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
 @Tag(name = "Export", description = "Export annotations to various formats (COCO, YOLO, VOC, JSON)")
