@@ -637,6 +637,7 @@ public class AnnotationService {
 
         return AnnotationResponse.builder()
                 .id(annotation.getId())
+                .taskId(annotation.getAnnotatorTask().getId())
                 .dataItemId(annotation.getDataItem().getId())
                 .dataItemFileName(annotation.getDataItem().getFileName())
                 .dataItemFileUrl(annotation.getDataItem().getFileUrl())

@@ -16,6 +16,7 @@ public class AnnotationResponse {
     private Long id;
     // Null means this annotation has not been reviewed in current reviewer-task context yet.
     private Long reviewId;
+    private Long taskId;
     private Long dataItemId;
     private String dataItemFileName;
     private String dataItemFileUrl;
