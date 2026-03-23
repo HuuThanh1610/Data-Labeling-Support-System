@@ -633,7 +633,9 @@ public class AnnotationService {
     private AnnotationResponse mapToAnnotationResponse(Annotation annotation) {
         // Get latest review if exists
         List<Review> reviews = reviewRepository.findByAnnotationId(annotation.getId());
-        Review latestReview = reviews.isEmpty() ? null : reviews.get(reviews.size() - 1);
+        Review latestReview = reviews.stream()
+            .max(Comparator.comparing(Review::getReviewedAt, Comparator.nullsLast(Comparator.naturalOrder())))
+            .orElse(null);
 
         return AnnotationResponse.builder()
                 .id(annotation.getId())
@@ -722,27 +724,20 @@ public class AnnotationService {
         // Verify user is a member of the project
         verifyProjectAccess(projectId, userId);
 
-        // Get all annotations by this user for this project that have been approved
-        List<Annotation> allAnnotations = annotationRepository.findByAnnotatorId(userId)
-                .stream()
-                .filter(a -> a.getAnnotatorTask().getProject().getId().equals(projectId))
-                .filter(a -> {
-                    // Check if annotation has been approved
-                    List<Review> reviews = reviewRepository.findByAnnotationId(a.getId());
-                    return reviews.stream()
-                            .anyMatch(r -> r.getStatus() == ReviewStatus.APPROVED);
-                })
-                .collect(Collectors.toList());
+        Page<Annotation> approvedAnnotationsPage = annotationRepository.findApprovedByAnnotatorIdAndProjectId(
+            userId,
+            projectId,
+            pageable);
 
-        // Apply pagination manually
-        int start = (int) pageable.getOffset();
-        int end = Math.min((start + pageable.getPageSize()), allAnnotations.size());
-
-        List<AnnotationResponse> pageContent = allAnnotations.subList(start, end).stream()
+        List<AnnotationResponse> pageContent = approvedAnnotationsPage.getContent().stream()
                 .map(this::mapToAnnotationResponse)
                 .collect(Collectors.toList());
 
-        return PageResponse.of(pageContent, pageable.getPageNumber(), pageable.getPageSize(), allAnnotations.size());
+        return PageResponse.of(
+            pageContent,
+            approvedAnnotationsPage.getNumber(),
+            approvedAnnotationsPage.getSize(),
+            approvedAnnotationsPage.getTotalElements());
     }
 
     /**

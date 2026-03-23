@@ -1,6 +1,8 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.repository;
 
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Annotation;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -88,4 +90,50 @@ public interface AnnotationRepository extends JpaRepository<Annotation, Long> {
   List<Annotation> findByProjectIdAndDataItemIds(
       @Param("projectId") Long projectId,
       @Param("dataItemIds") List<Long> dataItemIds);
+
+  @Query(value = """
+      SELECT a
+      FROM Annotation a
+      JOIN a.annotatorTask at
+      JOIN at.project p
+      WHERE a.annotator.id = :annotatorId
+        AND p.id = :projectId
+        AND p.isDeleted = false
+        AND EXISTS (
+          SELECT 1
+          FROM Review r
+          WHERE r.annotation = a
+            AND r.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewStatus.APPROVED
+            AND NOT EXISTS (
+              SELECT 1
+              FROM Review r2
+              WHERE r2.annotation = a
+                AND r2.reviewedAt > r.reviewedAt
+            )
+        )
+      """, countQuery = """
+      SELECT COUNT(a)
+      FROM Annotation a
+      JOIN a.annotatorTask at
+      JOIN at.project p
+      WHERE a.annotator.id = :annotatorId
+        AND p.id = :projectId
+        AND p.isDeleted = false
+        AND EXISTS (
+          SELECT 1
+          FROM Review r
+          WHERE r.annotation = a
+            AND r.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewStatus.APPROVED
+            AND NOT EXISTS (
+              SELECT 1
+              FROM Review r2
+              WHERE r2.annotation = a
+                AND r2.reviewedAt > r.reviewedAt
+            )
+        )
+      """)
+  Page<Annotation> findApprovedByAnnotatorIdAndProjectId(
+      @Param("annotatorId") Long annotatorId,
+      @Param("projectId") Long projectId,
+      Pageable pageable);
 }
