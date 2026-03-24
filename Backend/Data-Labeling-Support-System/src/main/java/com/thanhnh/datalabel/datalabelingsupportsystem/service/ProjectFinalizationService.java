@@ -108,6 +108,7 @@ public class ProjectFinalizationService {
                 selectedConsensus.setDataItem(itemContext.dataItem());
                 selectedConsensus.setAnnotatorTask(option.annotation().getAnnotatorTask());
                 selectedConsensus.setFinalResult(option.annotation().getResultData());
+                selectedConsensus.setApproveRate(option.approveRate());
                 selectedConsensus.setIsAccepted(Boolean.TRUE);
                 selectedConsensus.setDecidedAt(finalizedAt);
                 consensusRows.add(selectedConsensus);
@@ -274,6 +275,7 @@ public class ProjectFinalizationService {
                 : annotationRepository.findByProjectIdAndDataItemIds(projectId, dataItemIds);
 
         Map<Long, Review> latestReviewByAnnotationId = resolveLatestReviewByAnnotation(annotations);
+        Map<Long, Float> approveRateByAnnotationId = resolveApproveRateByAnnotation(annotations);
 
         Map<Long, List<ApprovedOption>> approvedOptionsByDataItem = new HashMap<>();
         for (Annotation annotation : annotations) {
@@ -284,7 +286,7 @@ public class ProjectFinalizationService {
 
             approvedOptionsByDataItem
                     .computeIfAbsent(annotation.getDataItem().getId(), ignored -> new ArrayList<>())
-                    .add(new ApprovedOption(annotation, latestReview));
+                .add(new ApprovedOption(annotation, latestReview, approveRateByAnnotationId.get(annotation.getId())));
         }
 
         long totalApprovedOptions = 0L;
@@ -375,6 +377,50 @@ public class ProjectFinalizationService {
         return latestReviewByAnnotationId;
     }
 
+    private Map<Long, Float> resolveApproveRateByAnnotation(List<Annotation> annotations) {
+        List<Long> annotationIds = annotations.stream()
+                .map(Annotation::getId)
+                .collect(Collectors.toList());
+        if (annotationIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+
+        List<Review> reviews = reviewRepository.findByAnnotationIdIn(annotationIds);
+        Map<Long, Map<Long, Review>> latestReviewByAnnotationByReviewer = new HashMap<>();
+        for (Review review : reviews) {
+            Long annotationId = review.getAnnotation() != null ? review.getAnnotation().getId() : null;
+            Long reviewerId = review.getReviewer() != null ? review.getReviewer().getId() : null;
+            if (annotationId == null || reviewerId == null) {
+                continue;
+            }
+
+            Map<Long, Review> latestByReviewer = latestReviewByAnnotationByReviewer
+                    .computeIfAbsent(annotationId, ignored -> new HashMap<>());
+
+            Review existingReview = latestByReviewer.get(reviewerId);
+            if (existingReview == null || isLaterReview(review, existingReview)) {
+                latestByReviewer.put(reviewerId, review);
+            }
+        }
+
+        Map<Long, Float> approveRateByAnnotationId = new HashMap<>();
+        for (Map.Entry<Long, Map<Long, Review>> entry : latestReviewByAnnotationByReviewer.entrySet()) {
+            long totalReviewerCount = entry.getValue().size();
+            if (totalReviewerCount == 0) {
+                continue;
+            }
+
+            long approvedReviewerCount = entry.getValue().values().stream()
+                    .filter(review -> review.getStatus() == ReviewStatus.APPROVED)
+                    .count();
+
+            float approveRate = (float) approvedReviewerCount / totalReviewerCount;
+            approveRateByAnnotationId.put(entry.getKey(), approveRate);
+        }
+
+        return approveRateByAnnotationId;
+    }
+
     private boolean isLaterReview(Review candidate, Review existing) {
         LocalDateTime candidateTime = candidate.getReviewedAt();
         LocalDateTime existingTime = existing.getReviewedAt();
@@ -388,8 +434,8 @@ public class ProjectFinalizationService {
             return true;
         }
         if (candidateTime.isEqual(existingTime)) {
-            Long candidateId = candidate.getId() != null ? candidate.getId() : 0L;
-            Long existingId = existing.getId() != null ? existing.getId() : 0L;
+            long candidateId = candidate.getId() != null ? candidate.getId() : 0L;
+            long existingId = existing.getId() != null ? existing.getId() : 0L;
             return candidateId > existingId;
         }
         return false;
@@ -410,7 +456,7 @@ public class ProjectFinalizationService {
         return dataItems;
     }
 
-    private record ApprovedOption(Annotation annotation, Review latestReview) {
+    private record ApprovedOption(Annotation annotation, Review latestReview, Float approveRate) {
     }
 
     private record FinalizationItemContext(
