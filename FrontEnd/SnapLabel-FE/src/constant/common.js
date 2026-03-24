@@ -5,7 +5,7 @@ const rawBase = (
   import.meta.env.VITE_BASE_URL || "http://localhost:8080"
 ).replace(/\/$/, "");
 export const apiOrigin = rawBase;
-export const baseURL = `${apiOrigin}/api`;
+export const baseURL = `${apiOrigin}`;
 let isHandlingAuthError = false;
 
 const toWebSocketProtocol = (url) => {

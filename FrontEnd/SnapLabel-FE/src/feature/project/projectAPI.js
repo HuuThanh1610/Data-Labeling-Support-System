@@ -244,3 +244,32 @@ export const submitProjectFinalization = async (projectId, payload) => {
   );
   return response.data?.data || response.data;
 };
+
+export const fetchConsensusByAcceptance = async (
+  isAccepted,
+  page = 0,
+  size = 200,
+  sortBy = "decidedAt",
+  sortDirection = "DESC",
+) => {
+  const response = await apiClient().get(`/consensus/acceptance/${isAccepted}`, {
+    params: { page, size, sortBy, sortDirection },
+  });
+  return response.data?.data || response.data;
+};
+
+export const fetchApprovedAnnotationsByProject = async (
+  projectId,
+  page = 0,
+  size = 20,
+  sortBy = "createdAt",
+  sortDir = "DESC",
+) => {
+  const response = await apiClient().get(
+    `/annotations/projects/${projectId}/approved`,
+    {
+      params: { page, size, sortBy, sortDir },
+    },
+  );
+  return response.data?.data || response.data;
+};

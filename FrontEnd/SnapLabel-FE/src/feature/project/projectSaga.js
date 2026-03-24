@@ -10,6 +10,8 @@ import {
   fetchDatasetFilesFailure,
   fetchDatasetFilesRequest,
   fetchDatasetFilesSuccess,
+  fetchProjectArchivedAcceptedConsensusRequest,
+  fetchProjectFinalizationOverviewRequest,
   fetchProjectDatasetFilesFailure,
   fetchProjectDatasetFilesRequest,
   fetchProjectDatasetFilesSuccess,
@@ -26,6 +28,7 @@ import {
   fetchWizardBootstrapRequest,
   fetchWizardBootstrapSuccess,
   replaceIndependentDatasetFilesRequest,
+  submitProjectFinalizationRequest,
   submitProjectWizardRequest,
   updateProjectRequest,
   updateIndependentDatasetRequest,
@@ -39,20 +42,32 @@ import {
   deleteProject,
   fetchAllDatasets,
   fetchAssignableUsers,
+  fetchConsensusByAcceptance,
   fetchDatasetFiles,
+  fetchDataItems,
   fetchDatasetsByProject,
   fetchGuidelinesByProject,
   fetchLabelsBySchema,
   fetchLabelSchemasByProject,
+  fetchProjectFinalizationOverview,
   fetchProjectById,
   fetchProjectDatasetFiles,
   fetchProjects,
   replaceIndependentDatasetFiles,
+  submitProjectFinalization,
   updateProject,
   updateIndependentDataset,
   uploadFilesToIndependentDataset,
 } from "./projectAPI";
 import { toast } from "react-toastify";
+
+const FINALIZATION_CONSENSUS_PAGE_SIZE = 200;
+
+const normalizeDatasetItemsPayload = (payload) => {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.content)) return payload.content;
+  return [];
+};
 
 function* fetchProjectsSaga() {
   try {
@@ -485,6 +500,111 @@ function* submitProjectWizardSaga(action) {
   }
 }
 
+function* fetchProjectArchivedAcceptedConsensusSaga(action) {
+  const { datasetIds, onSuccess, onError } = action.payload || {};
+  try {
+    const normalizedDatasetIds = (Array.isArray(datasetIds) ? datasetIds : [])
+      .map((datasetId) => Number(datasetId))
+      .filter((datasetId) => Number.isFinite(datasetId));
+
+    if (!normalizedDatasetIds.length) {
+      if (onSuccess) onSuccess([]);
+      return;
+    }
+
+    const datasetItemsPayloadList = yield call(() =>
+      Promise.all(
+        normalizedDatasetIds.map((datasetId) => fetchDataItems(null, datasetId))
+      )
+    );
+
+    const projectDataItemIds = new Set();
+    (datasetItemsPayloadList || []).forEach((datasetItemsPayload) => {
+      const dataItems = normalizeDatasetItemsPayload(datasetItemsPayload);
+      dataItems.forEach((item) => {
+        const dataItemId = Number(item?.id ?? item?.dataItemId);
+        if (Number.isFinite(dataItemId)) {
+          projectDataItemIds.add(dataItemId);
+        }
+      });
+    });
+
+    if (!projectDataItemIds.size) {
+      if (onSuccess) onSuccess([]);
+      return;
+    }
+
+    let page = 0;
+    let totalPages = 1;
+    const acceptedRows = [];
+
+    while (page < totalPages) {
+      const consensusPage = yield call(
+        fetchConsensusByAcceptance,
+        true,
+        page,
+        FINALIZATION_CONSENSUS_PAGE_SIZE,
+        "decidedAt",
+        "DESC"
+      );
+
+      const pageRows = Array.isArray(consensusPage?.content)
+        ? consensusPage.content
+        : [];
+
+      pageRows.forEach((row) => {
+        const dataItemId = Number(row?.dataItemId);
+        if (Number.isFinite(dataItemId) && projectDataItemIds.has(dataItemId)) {
+          acceptedRows.push(row);
+        }
+      });
+
+      const parsedTotalPages = Number(consensusPage?.totalPages);
+      totalPages =
+        Number.isFinite(parsedTotalPages) && parsedTotalPages > 0
+          ? parsedTotalPages
+          : 1;
+      page += 1;
+    }
+
+    if (onSuccess) onSuccess(acceptedRows);
+  } catch (error) {
+    const message =
+      error.response?.data?.message ||
+      error.message ||
+      "Failed to load selected annotations.";
+    if (onError) onError(message);
+  }
+}
+
+function* fetchProjectFinalizationOverviewSaga(action) {
+  const { projectId, onSuccess, onError } = action.payload || {};
+  try {
+    const data = yield call(fetchProjectFinalizationOverview, projectId);
+    if (onSuccess) onSuccess(data);
+  } catch (error) {
+    const message =
+      error.response?.data?.message ||
+      error.message ||
+      "Failed to load project finalization overview";
+    if (onError) onError(message);
+  }
+}
+
+function* submitProjectFinalizationSaga(action) {
+  const { projectId, payload, onSuccess, onError } = action.payload || {};
+  try {
+    const result = yield call(submitProjectFinalization, projectId, payload);
+    if (onSuccess) onSuccess(result);
+  } catch (error) {
+    const message =
+      error.response?.data?.message ||
+      error.message ||
+      "Failed to submit project finalization";
+    if (onError) onError(message);
+  }
+}
+
 export function* watchProject() {
   yield takeLatest(fetchProjectsRequest.type, fetchProjectsSaga);
   yield takeLatest(deleteProjectRequest.type, deleteProjectSaga);
@@ -526,4 +646,16 @@ export function* watchProject() {
   );
   yield takeLatest(fetchWizardBootstrapRequest.type, fetchWizardBootstrapSaga);
   yield takeLatest(submitProjectWizardRequest.type, submitProjectWizardSaga);
+  yield takeLatest(
+    fetchProjectArchivedAcceptedConsensusRequest.type,
+    fetchProjectArchivedAcceptedConsensusSaga,
+  );
+  yield takeLatest(
+    fetchProjectFinalizationOverviewRequest.type,
+    fetchProjectFinalizationOverviewSaga,
+  );
+  yield takeLatest(
+    submitProjectFinalizationRequest.type,
+    submitProjectFinalizationSaga,
+  );
 }
