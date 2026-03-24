@@ -73,7 +73,7 @@ function ManagerDatasetsPage() {
     mode: "upload",
   });
 
-  const fileOrigin = baseURL.replace(/\/api$/, "");
+  const fileOrigin = baseURL.replace();
   const resolveImageSrc = (fileUrl, fallbackPath) => {
     if (!fileUrl) return fallbackPath;
     if (/^https?:\/\//i.test(fileUrl)) return fileUrl;

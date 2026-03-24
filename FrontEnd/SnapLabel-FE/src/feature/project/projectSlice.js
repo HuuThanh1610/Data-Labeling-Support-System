@@ -199,6 +199,9 @@ const projectSlice = createSlice({
       state.wizard.error = action.payload;
     },
     submitProjectWizardRequest: () => {},
+    fetchProjectFinalizationOverviewRequest: () => {},
+    submitProjectFinalizationRequest: () => {},
+    fetchProjectArchivedAcceptedConsensusRequest: () => {},
   },
 });
 
@@ -238,6 +241,9 @@ export const {
   fetchWizardBootstrapSuccess,
   fetchWizardBootstrapFailure,
   submitProjectWizardRequest,
+  fetchProjectFinalizationOverviewRequest,
+  submitProjectFinalizationRequest,
+  fetchProjectArchivedAcceptedConsensusRequest,
 } = projectSlice.actions;
 
 export default projectSlice.reducer;

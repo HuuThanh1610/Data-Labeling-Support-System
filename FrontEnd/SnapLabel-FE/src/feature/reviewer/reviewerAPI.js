@@ -1,13 +1,13 @@
 import { apiClient } from "../../constant/common";
 import { getCookie } from "../../helper/cookie";
 
-const REVIEW_TASK_TODO_ENDPOINT = "/api/review-tasks/my-tasks/todo";
+const REVIEW_TASK_TODO_ENDPOINT = "/review-tasks/my-tasks/todo";
 
 const REVIEW_TASK_SCOPE_ENDPOINTS = {
   todo: REVIEW_TASK_TODO_ENDPOINT,
-  rereview: "/api/review-tasks/my-tasks/waiting-review",
-  completed: "/api/review-tasks/my-tasks/completed",
-  overdue: "/api/review-tasks/my-tasks/overdue",
+  rereview: "/review-tasks/my-tasks/waiting-review",
+  completed: "/review-tasks/my-tasks/completed",
+  overdue: "/review-tasks/my-tasks/overdue",
 };
 
 const normalizeScope = (scope = "todo") => {
@@ -113,32 +113,32 @@ export const fetchReviewTasksByScope = async (scope = "todo") => {
 };
 
 export const fetchReviewTaskAnnotations = async (taskId) => {
-  const response = await apiClient().get(`/api/review-tasks/${taskId}/annotations`);
+  const response = await apiClient().get(`/review-tasks/${taskId}/annotations`);
   return response.data?.data || response.data || [];
 };
 
 export const fetchReviewTaskById = async (taskId) => {
-  const response = await apiClient().get(`/api/review-tasks/${taskId}`);
+  const response = await apiClient().get(`/review-tasks/${taskId}`);
   return response.data?.data || response.data || null;
 };
 
 export const startReviewTask = async (taskId) => {
-  const response = await apiClient().put(`/api/review-tasks/${taskId}/start`, {});
+  const response = await apiClient().put(`/review-tasks/${taskId}/start`, {});
   return response.data?.data || response.data || null;
 };
 
 export const completeReviewTask = async (taskId) => {
-  const response = await apiClient().put(`/api/review-tasks/${taskId}/complete`, {});
+  const response = await apiClient().put(`/review-tasks/${taskId}/complete`, {});
   return response.data?.data || response.data || null;
 };
 
 export const requestReviewTaskRelabel = async (taskId) => {
-  const response = await apiClient().put(`/api/review-tasks/${taskId}/request-relabel`, {});
+  const response = await apiClient().put(`/review-tasks/${taskId}/request-relabel`, {});
   return response.data?.data || response.data || null;
 };
 
 export const fetchErrorTypes = async () => {
-  const response = await createSafeAuthClient().get("/api/error-types");
+  const response = await createSafeAuthClient().get("/error-types");
   return response.data?.data || response.data || [];
 };
 
@@ -149,7 +149,7 @@ export const submitReviewDecision = async ({
   errorTypeIds = [],
   reviewTaskId,
 }) => {
-  const response = await apiClient().post("/api/reviews", {
+  const response = await apiClient().post("/reviews", {
     annotationId,
     status,
     comment,
@@ -169,7 +169,7 @@ export const updateReviewDecision = async (
     reviewTaskId,
   },
 ) => {
-  const response = await apiClient().put(`/api/reviews/${reviewId}`, {
+  const response = await apiClient().put(`/reviews/${reviewId}`, {
     annotationId,
     status,
     comment,

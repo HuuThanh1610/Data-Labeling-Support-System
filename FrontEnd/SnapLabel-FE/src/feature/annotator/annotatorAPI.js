@@ -1,6 +1,6 @@
 import { apiClient } from "../../constant/common";
 
-const ANNOTATOR_TASKS_BASE = "/api/annotator-tasks";
+const ANNOTATOR_TASKS_BASE = "/annotator-tasks";
 
 const TASK_SCOPE_ENDPOINTS = {
   all: "/my-tasks",
@@ -68,7 +68,7 @@ export const saveAnnotationToProject = async (
         : annotatorTaskId,
   };
   const response = await apiClient().post(
-    `/api/annotations/projects/${projectId}`,
+    `/annotations/projects/${projectId}`,
     payload,
   );
   return response.data?.data || null;
@@ -95,7 +95,7 @@ export const updateAnnotationInProject = async (
         : annotatorTaskId,
   };
   const response = await apiClient().put(
-    `/api/annotations/projects/${projectId}/${annotationId}`,
+    `/annotations/projects/${projectId}/${annotationId}`,
     payload,
   );
   return response.data?.data || null;
@@ -131,7 +131,7 @@ export const fetchMyAnnotationsByProject = async (
   sortDir = "DESC",
 ) => {
   const response = await apiClient().get(
-    `/api/annotations/projects/${projectId}/my-annotations`,
+    `/annotations/projects/${projectId}/my-annotations`,
     {
       params: { page, size, sortBy, sortDir },
     },
@@ -147,7 +147,7 @@ export const fetchMyAnnotationsByTask = async (
   sortDir = "DESC",
 ) => {
   const response = await apiClient().get(
-    `/api/annotations/tasks/${taskId}/my-annotations`,
+    `/annotations/tasks/${taskId}/my-annotations`,
     {
       params: { page, size, sortBy, sortDir },
     },

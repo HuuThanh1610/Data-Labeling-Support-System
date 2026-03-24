@@ -6,11 +6,14 @@ import DOMPurify from "dompurify";
 import useRealtimeRefresh from "../../../hooks/useRealtimeRefresh";
 import {
   deleteProjectRequest,
+  fetchProjectArchivedAcceptedConsensusRequest,
+  fetchProjectFinalizationOverviewRequest,
   fetchProjectDetailRequest,
   fetchWizardBootstrapRequest,
   updateProjectRequest,
 } from "../../../feature/project/projectSlice";
 import { normalizeInputDateTime } from "../../../util/format";
+import { parseCocoResultData } from "../../../helper/cocoAnnotationHelper";
 import {
   getCurrentProjectDateTimeValue,
   getMinProjectEndDateTimeValue,
@@ -40,6 +43,426 @@ const editStepTitles = [
   "Guidelines",
   "Members",
 ];
+const exportFormats = ["COCO", "YOLO", "VOC", "JSON"];
+
+const toNumber = (value, fallback = null) => {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return fallback;
+  return parsed;
+};
+
+const clamp01 = (value) => Math.min(1, Math.max(0, Number(value) || 0));
+
+const slugifyFileName = (value) =>
+  String(value || "project")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "project";
+
+const escapeXml = (value) =>
+  String(value || "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+
+const flattenOverviewApprovedOptions = (overview) => {
+  const items = Array.isArray(overview?.items) ? overview.items : [];
+  const rows = [];
+
+  items.forEach((item) => {
+    const options = Array.isArray(item?.approvedOptions) ? item.approvedOptions : [];
+    options.forEach((option) => {
+      rows.push({
+        annotationId: toNumber(option?.annotationId),
+        dataItemId: toNumber(item?.dataItemId),
+        dataItemFileName: item?.fileName || "",
+        dataItemFileUrl: item?.fileUrl || "",
+        datasetId: toNumber(item?.datasetId),
+        datasetName: item?.datasetName || "",
+        optionTaskId: toNumber(option?.annotatorTaskId),
+        annotatorName: option?.annotatorName || "",
+        resultData:
+          option?.resultData && typeof option.resultData === "object"
+            ? option.resultData
+            : {},
+      });
+    });
+  });
+
+  return rows;
+};
+
+const buildArchivedSelectedRows = (overview, consensusRows = []) => {
+  const overviewRows = flattenOverviewApprovedOptions(overview);
+  const consensusByDataItemAndTask = new Map();
+
+  (Array.isArray(consensusRows) ? consensusRows : []).forEach((row) => {
+    const dataItemId = toNumber(row?.dataItemId);
+    const taskId = toNumber(row?.taskId);
+    if (dataItemId === null || taskId === null) return;
+
+    const key = `${dataItemId}::${taskId}`;
+    const previous = consensusByDataItemAndTask.get(key);
+    const previousTime = previous?.decidedAt ? new Date(previous.decidedAt).getTime() : 0;
+    const currentTime = row?.decidedAt ? new Date(row.decidedAt).getTime() : 0;
+    if (!previous || currentTime >= previousTime) {
+      consensusByDataItemAndTask.set(key, row);
+    }
+  });
+
+  return overviewRows
+    .map((row) => {
+      const dataItemId = toNumber(row?.dataItemId);
+      const taskId = toNumber(row?.optionTaskId);
+      if (dataItemId === null || taskId === null) return null;
+
+      const matched = consensusByDataItemAndTask.get(`${dataItemId}::${taskId}`);
+      if (!matched) return null;
+
+      return {
+        ...row,
+        decidedAt: matched?.decidedAt || null,
+        resultData:
+          matched?.finalResult && typeof matched.finalResult === "object"
+            ? matched.finalResult
+            : row?.resultData || {},
+      };
+    })
+    .filter(Boolean);
+};
+
+const resolveImageSize = (resultData, parsed) => {
+  const widthCandidates = [
+    resultData?.imageWidth,
+    resultData?.naturalWidth,
+    resultData?.width,
+    resultData?.metadata?.imageWidth,
+    resultData?.metadata?.naturalWidth,
+    resultData?.metadata?.width,
+  ];
+  const heightCandidates = [
+    resultData?.imageHeight,
+    resultData?.naturalHeight,
+    resultData?.height,
+    resultData?.metadata?.imageHeight,
+    resultData?.metadata?.naturalHeight,
+    resultData?.metadata?.height,
+  ];
+
+  const pickPositive = (candidates) => {
+    for (const value of candidates) {
+      const parsedNumber = Number(value);
+      if (Number.isFinite(parsedNumber) && parsedNumber > 0) return parsedNumber;
+    }
+    return null;
+  };
+
+  let width = pickPositive(widthCandidates);
+  let height = pickPositive(heightCandidates);
+  if (width && height) return { width, height };
+
+  let maxX = 0;
+  let maxY = 0;
+  (parsed?.boundingBoxes || []).forEach((box) => {
+    const x = Number(box?.x || 0);
+    const y = Number(box?.y || 0);
+    const w = Number(box?.width || 0);
+    const h = Number(box?.height || 0);
+    maxX = Math.max(maxX, x + w);
+    maxY = Math.max(maxY, y + h);
+  });
+  (parsed?.polygons || []).forEach((polygon) => {
+    (polygon?.points || []).forEach((point) => {
+      maxX = Math.max(maxX, Number(point?.x || 0));
+      maxY = Math.max(maxY, Number(point?.y || 0));
+    });
+  });
+
+  width = width || Math.max(1, maxX);
+  height = height || Math.max(1, maxY);
+  return { width, height };
+};
+
+const prepareExportRecords = (selectedRows = []) =>
+  (Array.isArray(selectedRows) ? selectedRows : []).map((row) => {
+    const parsed = parseCocoResultData(row?.resultData || {}) || {
+      annotationType: "unknown",
+      selectedCategories: [],
+      boundingBoxes: [],
+      polygons: [],
+    };
+    const imageSize = resolveImageSize(row?.resultData || {}, parsed);
+    return {
+      ...row,
+      parsed,
+      imageSize,
+    };
+  });
+
+const buildCategoryMap = (records = []) => {
+  const byName = new Map();
+  let nextId = 1;
+
+  const addCategory = (name) => {
+    const normalizedName = String(name || "").trim();
+    if (!normalizedName) return;
+    const key = normalizedName.toLowerCase();
+    if (byName.has(key)) return;
+    byName.set(key, { id: nextId, name: normalizedName });
+    nextId += 1;
+  };
+
+  records.forEach((record) => {
+    (record?.parsed?.selectedCategories || []).forEach((category) =>
+      addCategory(category?.name || category?.label),
+    );
+    (record?.parsed?.boundingBoxes || []).forEach((box) =>
+      addCategory(box?.label || box?.name),
+    );
+    (record?.parsed?.polygons || []).forEach((polygon) =>
+      addCategory(polygon?.label || polygon?.name),
+    );
+  });
+
+  return byName;
+};
+
+const getCategoryId = (categoryMap, labelName) => {
+  const key = String(labelName || "").trim().toLowerCase();
+  return categoryMap.get(key)?.id || 0;
+};
+
+const buildJsonExport = (records, payload) =>
+  JSON.stringify(
+    {
+      meta: payload,
+      totalSelections: records.length,
+      selections: records.map((record) => ({
+        dataItemId: record?.dataItemId,
+        fileName: record?.dataItemFileName,
+        fileUrl: record?.dataItemFileUrl,
+        datasetId: record?.datasetId,
+        datasetName: record?.datasetName,
+        annotatorName: record?.annotatorName,
+        taskId: record?.optionTaskId,
+        decidedAt: record?.decidedAt,
+        resultData: record?.resultData || {},
+      })),
+    },
+    null,
+    2,
+  );
+
+const buildCocoExport = (records, payload) => {
+  const categoryMap = buildCategoryMap(records);
+  const categories = Array.from(categoryMap.values()).map((category) => ({
+    id: category.id,
+    name: category.name,
+    supercategory: "object",
+  }));
+
+  const images = [];
+  const imageIdSet = new Set();
+  const annotations = [];
+  let annotationId = 1;
+
+  records.forEach((record) => {
+    const imageId = toNumber(record?.dataItemId, 0);
+    if (!imageIdSet.has(imageId)) {
+      imageIdSet.add(imageId);
+      images.push({
+        id: imageId,
+        file_name: record?.dataItemFileName || `item_${imageId}`,
+        file_url: record?.dataItemFileUrl || "",
+        width: Math.round(record?.imageSize?.width || 1),
+        height: Math.round(record?.imageSize?.height || 1),
+      });
+    }
+
+    (record?.parsed?.boundingBoxes || []).forEach((box) => {
+      const width = Number(box?.width || 0);
+      const height = Number(box?.height || 0);
+      const x = Number(box?.x || 0);
+      const y = Number(box?.y || 0);
+      annotations.push({
+        id: annotationId,
+        image_id: imageId,
+        category_id: getCategoryId(categoryMap, box?.label || box?.name),
+        segmentation: [],
+        area: Math.max(0, width * height),
+        bbox: [x, y, width, height],
+        iscrowd: 0,
+      });
+      annotationId += 1;
+    });
+
+    (record?.parsed?.polygons || []).forEach((polygon) => {
+      const points = Array.isArray(polygon?.points) ? polygon.points : [];
+      const segmentation = points.flatMap((point) => [
+        Number(point?.x || 0),
+        Number(point?.y || 0),
+      ]);
+      const xs = points.map((point) => Number(point?.x || 0));
+      const ys = points.map((point) => Number(point?.y || 0));
+      const minX = xs.length ? Math.min(...xs) : 0;
+      const minY = ys.length ? Math.min(...ys) : 0;
+      const maxX = xs.length ? Math.max(...xs) : 0;
+      const maxY = ys.length ? Math.max(...ys) : 0;
+      annotations.push({
+        id: annotationId,
+        image_id: imageId,
+        category_id: getCategoryId(categoryMap, polygon?.label || polygon?.name),
+        segmentation: [segmentation],
+        area: Math.max(0, (maxX - minX) * (maxY - minY)),
+        bbox: [minX, minY, Math.max(0, maxX - minX), Math.max(0, maxY - minY)],
+        iscrowd: 0,
+      });
+      annotationId += 1;
+    });
+  });
+
+  return JSON.stringify(
+    {
+      info: {
+        description: payload.description,
+        exportedAt: payload.exportedAt,
+      },
+      images,
+      annotations,
+      categories,
+    },
+    null,
+    2,
+  );
+};
+
+const buildYoloExport = (records) => {
+  const categoryMap = buildCategoryMap(records);
+  const classes = Array.from(categoryMap.values())
+    .sort((left, right) => left.id - right.id)
+    .map((category) => category.name);
+
+  const lines = [];
+  records.forEach((record) => {
+    const imageWidth = Math.max(1, Number(record?.imageSize?.width || 1));
+    const imageHeight = Math.max(1, Number(record?.imageSize?.height || 1));
+    const imageName = record?.dataItemFileName || `item_${record?.dataItemId}`;
+    const imageUrl = String(record?.dataItemFileUrl || "").trim();
+
+    lines.push(`# ${imageName}`);
+    if (imageUrl) {
+      lines.push(`# image_url: ${imageUrl}`);
+    }
+
+    (record?.parsed?.boundingBoxes || []).forEach((box) => {
+      const classId = getCategoryId(categoryMap, box?.label || box?.name) - 1;
+      const x = Number(box?.x || 0);
+      const y = Number(box?.y || 0);
+      const w = Number(box?.width || 0);
+      const h = Number(box?.height || 0);
+      const xc = clamp01((x + w / 2) / imageWidth);
+      const yc = clamp01((y + h / 2) / imageHeight);
+      const wn = clamp01(w / imageWidth);
+      const hn = clamp01(h / imageHeight);
+      lines.push(`${classId} ${xc.toFixed(6)} ${yc.toFixed(6)} ${wn.toFixed(6)} ${hn.toFixed(6)}`);
+    });
+
+    (record?.parsed?.polygons || []).forEach((polygon) => {
+      const classId = getCategoryId(categoryMap, polygon?.label || polygon?.name) - 1;
+      const points = (polygon?.points || [])
+        .flatMap((point) => [
+          clamp01(Number(point?.x || 0) / imageWidth).toFixed(6),
+          clamp01(Number(point?.y || 0) / imageHeight).toFixed(6),
+        ])
+        .join(" ");
+      if (points) lines.push(`${classId} ${points}`);
+    });
+
+    if (
+      (!record?.parsed?.boundingBoxes || record.parsed.boundingBoxes.length === 0) &&
+      (!record?.parsed?.polygons || record.parsed.polygons.length === 0)
+    ) {
+      lines.push("# No shape annotation for this item");
+    }
+
+    lines.push("");
+  });
+
+  return `# classes\n${classes.join("\n")}\n\n# labels\n${lines.join("\n")}`;
+};
+
+const buildVocExport = (records) => {
+  const annotationsXml = records
+    .map((record) => {
+      const width = Math.max(1, Math.round(Number(record?.imageSize?.width || 1)));
+      const height = Math.max(1, Math.round(Number(record?.imageSize?.height || 1)));
+      const objects = [];
+
+      (record?.parsed?.boundingBoxes || []).forEach((box) => {
+        const x = Number(box?.x || 0);
+        const y = Number(box?.y || 0);
+        const w = Number(box?.width || 0);
+        const h = Number(box?.height || 0);
+        objects.push(`
+    <object>
+      <name>${escapeXml(box?.label || box?.name || "object")}</name>
+      <bndbox>
+        <xmin>${Math.round(x)}</xmin>
+        <ymin>${Math.round(y)}</ymin>
+        <xmax>${Math.round(x + w)}</xmax>
+        <ymax>${Math.round(y + h)}</ymax>
+      </bndbox>
+    </object>`);
+      });
+
+      (record?.parsed?.polygons || []).forEach((polygon) => {
+        const points = (polygon?.points || [])
+          .map(
+            (point) => `
+        <pt>
+          <x>${Math.round(Number(point?.x || 0))}</x>
+          <y>${Math.round(Number(point?.y || 0))}</y>
+        </pt>`,
+          )
+          .join("");
+        objects.push(`
+    <object>
+      <name>${escapeXml(polygon?.label || polygon?.name || "object")}</name>
+      <polygon>${points}
+      </polygon>
+    </object>`);
+      });
+
+      return `
+  <annotation>
+    <filename>${escapeXml(record?.dataItemFileName || "")}</filename>
+    <path>${escapeXml(record?.dataItemFileUrl || "")}</path>
+    <size>
+      <width>${width}</width>
+      <height>${height}</height>
+      <depth>3</depth>
+    </size>${objects.join("")}
+  </annotation>`;
+    })
+    .join("");
+
+  return `<annotations>${annotationsXml}
+</annotations>`;
+};
+
+const downloadExportFile = (fileName, content, mimeType) => {
+  const blob = new Blob([content], { type: mimeType });
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = objectUrl;
+  anchor.download = fileName;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(objectUrl);
+};
 
 const hasValidationErrors = (value) => {
   if (!value) return false;
@@ -74,7 +497,11 @@ function ManagerProjectsDetailPage() {
   const [selectedDataset, setSelectedDataset] = useState(null);
   const [selectedGuideline, setSelectedGuideline] = useState(null);
   const [openDeleteModal, setOpenDeleteModal] = useState(false);
+  const [openExportModal, setOpenExportModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [selectedExportFormats, setSelectedExportFormats] = useState(["COCO"]);
+  const [exportDescription, setExportDescription] = useState("");
   const [openEditModal, setOpenEditModal] = useState(false);
   const [openDiscardEditModal, setOpenDiscardEditModal] = useState(false);
   const [editStep, setEditStep] = useState(0);
@@ -98,10 +525,34 @@ function ManagerProjectsDetailPage() {
   ]);
   const [activeTab, setActiveTab] = useState("overview");
   const isProjectActive = String(project?.status || "").toUpperCase() === "ACTIVE";
+  const isProjectArchived =
+    String(project?.status || "").toUpperCase() === "ARCHIVED";
+  const projectDatasetIds = useMemo(
+    () =>
+      (Array.isArray(datasets) ? datasets : [])
+        .map((dataset) => toNumber(dataset?.id))
+        .filter((datasetId) => datasetId !== null),
+    [datasets],
+  );
 
   const loadProjectData = useCallback(() => {
     dispatch(fetchProjectDetailRequest({ projectId }));
   }, [dispatch, projectId]);
+
+  const runProjectSagaAction = useCallback(
+    (actionCreator, payload = {}) =>
+      new Promise((resolve, reject) => {
+        dispatch(
+          actionCreator({
+            ...payload,
+            onSuccess: resolve,
+            onError: (message) =>
+              reject(new Error(message || "Project request failed")),
+          })
+        );
+      }),
+    [dispatch]
+  );
 
   useEffect(() => {
     loadProjectData();
@@ -543,6 +994,123 @@ function ManagerProjectsDetailPage() {
     );
   };
 
+  const handleOpenExportModal = useCallback(() => {
+    if (!isProjectArchived || !project) return;
+    setSelectedExportFormats((previous) =>
+      previous.length ? previous : ["COCO"]
+    );
+    setExportDescription("");
+    setOpenExportModal(true);
+  }, [isProjectArchived, project]);
+
+  const handleToggleExportFormat = useCallback((format) => {
+    setSelectedExportFormats((previous) => {
+      if (previous.includes(format)) {
+        return previous.filter((item) => item !== format);
+      }
+      return [...previous, format];
+    });
+  }, []);
+
+  const handleExportProject = useCallback(async () => {
+    const targetProjectId = project?.id ?? projectId;
+    if (!targetProjectId || exporting) return;
+    if (!selectedExportFormats.length) {
+      toast.error("Please select at least one export format.");
+      return;
+    }
+
+    setExporting(true);
+    const normalizedDescription = exportDescription.trim();
+
+    try {
+      const [overviewData, acceptedConsensusRows] = await Promise.all([
+        runProjectSagaAction(fetchProjectFinalizationOverviewRequest, {
+          projectId: targetProjectId,
+        }),
+        runProjectSagaAction(fetchProjectArchivedAcceptedConsensusRequest, {
+          datasetIds: projectDatasetIds,
+        }),
+      ]);
+
+      const selectedRows = buildArchivedSelectedRows(
+        overviewData,
+        acceptedConsensusRows,
+      );
+      const records = prepareExportRecords(selectedRows);
+
+      if (!records.length) {
+        toast.error("No finalized annotations found to export.");
+        return;
+      }
+
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      const baseName = slugifyFileName(project?.name || `project-${targetProjectId}`);
+      const payloadMeta = {
+        projectId: targetProjectId,
+        projectName: project?.name || "",
+        exportedAt: new Date().toISOString(),
+        description:
+          normalizedDescription ||
+          `Export from finalized annotations for project ${project?.name || targetProjectId}`,
+      };
+
+      selectedExportFormats.forEach((format) => {
+        const normalizedFormat = String(format || "").toUpperCase();
+        if (normalizedFormat === "COCO") {
+          const content = buildCocoExport(records, payloadMeta);
+          downloadExportFile(
+            `${baseName}_coco_${stamp}.json`,
+            content,
+            "application/json",
+          );
+          return;
+        }
+
+        if (normalizedFormat === "YOLO") {
+          const content = buildYoloExport(records);
+          downloadExportFile(
+            `${baseName}_yolo_${stamp}.txt`,
+            content,
+            "text/plain;charset=utf-8",
+          );
+          return;
+        }
+
+        if (normalizedFormat === "VOC") {
+          const content = buildVocExport(records);
+          downloadExportFile(
+            `${baseName}_voc_${stamp}.xml`,
+            content,
+            "application/xml",
+          );
+          return;
+        }
+
+        const content = buildJsonExport(records, payloadMeta);
+        downloadExportFile(
+          `${baseName}_json_${stamp}.json`,
+          content,
+          "application/json",
+        );
+      });
+
+      toast.success(`Exported ${selectedExportFormats.length} file format(s) successfully.`);
+      setOpenExportModal(false);
+    } finally {
+      setExporting(false);
+    }
+  }, [
+    exporting,
+    exportDescription,
+    projectDatasetIds,
+    project?.id,
+    project?.name,
+    projectId,
+    runProjectSagaAction,
+    selectedExportFormats,
+  ]);
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -582,6 +1150,15 @@ function ManagerProjectsDetailPage() {
           >
             Delete project
           </button>
+          {isProjectArchived && (
+            <button
+              onClick={handleOpenExportModal}
+              disabled={detailLoading || !project || exporting}
+              className="rounded-lg border border-emerald-200 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Export
+            </button>
+          )}
           <button
             onClick={() => navigate(-1)}
             className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-indigo-200 hover:text-indigo-700"
@@ -828,6 +1405,8 @@ function ManagerProjectsDetailPage() {
           ) : (
             <ProjectFinalizationPanel
               projectId={projectId}
+              projectStatus={project?.status}
+              projectDatasets={datasets}
               onFinalized={() => {
                 loadProjectData();
               }}
@@ -1192,6 +1771,66 @@ function ManagerProjectsDetailPage() {
         </div>
       )}
 
+      {openExportModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-lg">
+            <h3 className="text-lg font-semibold text-slate-900">
+              Export Project Data
+            </h3>
+            <p className="mt-2 text-sm text-slate-600">
+              Choose one or more formats to export.
+            </p>
+
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              {exportFormats.map((format) => (
+                <label
+                  key={format}
+                  className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedExportFormats.includes(format)}
+                    onChange={() => handleToggleExportFormat(format)}
+                    disabled={exporting}
+                  />
+                  <span>{format}</span>
+                </label>
+              ))}
+            </div>
+
+            <div className="mt-4">
+              <label className="mb-1 block text-sm font-medium text-slate-700">
+                Description
+              </label>
+              <input
+                value={exportDescription}
+                onChange={(event) => setExportDescription(event.target.value)}
+                placeholder="Optional export description"
+                disabled={exporting}
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-300 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100"
+              />
+            </div>
+
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                onClick={() => setOpenExportModal(false)}
+                disabled={exporting}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleExportProject}
+                disabled={exporting}
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {exporting ? "Exporting..." : "Export selected"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {selectedGuideline && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
           <div className="w-full max-w-3xl rounded-xl border border-slate-200 bg-white shadow-lg">
@@ -1262,3 +1901,4 @@ function ManagerProjectsDetailPage() {
 }
 
 export default ManagerProjectsDetailPage;
+
