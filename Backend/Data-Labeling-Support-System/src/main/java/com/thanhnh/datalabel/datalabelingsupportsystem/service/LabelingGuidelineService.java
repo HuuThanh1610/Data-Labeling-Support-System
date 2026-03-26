@@ -42,13 +42,6 @@ public class LabelingGuidelineService {
                 .collect(Collectors.toList());
     }
 
-    @Transactional(readOnly = true)
-    public GuidelineResponse getGuidelineById(Long id) {
-        LabelingGuideline guideline = guidelineRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Guideline not found with id: " + id));
-        return mapToResponse(guideline);
-    }
-
     private GuidelineResponse mapToResponse(LabelingGuideline guideline) {
         return new GuidelineResponse(
                 guideline.getId(),

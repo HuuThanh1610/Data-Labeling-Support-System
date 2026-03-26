@@ -13,8 +13,6 @@ import java.util.Optional;
 public interface DataItemRepository extends JpaRepository<DataItem, Long> {
     List<DataItem> findByDatasetIdAndIsDeletedFalse(Long datasetId);
 
-    Page<DataItem> findByDatasetIdAndIsDeletedFalse(Long datasetId, Pageable pageable);
-
     long countByDatasetIdAndIsDeletedFalse(Long datasetId);
 
     Optional<DataItem> findByIdAndIsDeletedFalse(Long id);

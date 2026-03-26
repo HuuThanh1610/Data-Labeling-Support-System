@@ -42,13 +42,6 @@ public class ErrorTypeController {
         return ResponseEntity.ok(ApiResponse.success("Error types retrieved successfully", errorTypes));
     }
 
-    @GetMapping("/{id}")
-    @Operation(summary = "Get error type by ID", description = "Get details of a specific error type")
-    public ResponseEntity<ApiResponse<ErrorTypeResponse>> getErrorTypeById(@PathVariable Long id) {
-        ErrorTypeResponse errorType = errorTypeService.getErrorTypeById(id);
-        return ResponseEntity.ok(ApiResponse.success("Error type retrieved successfully", errorType));
-    }
-
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(summary = "Create error type", description = "Create a new error type (Admin/Manager only)")
@@ -81,21 +74,5 @@ public class ErrorTypeController {
         return ResponseEntity.ok(ApiResponse.success("Error type deleted successfully", null));
     }
 
-    @GetMapping("/projects/{projectId}/stats")
-    @Operation(summary = "Get error statistics by project", description = "Get error type statistics for a specific project")
-    public ResponseEntity<ApiResponse<List<ErrorStatsResponse>>> getErrorStatsByProject(
-            @PathVariable Long projectId,
-            @AuthenticationPrincipal User currentUser) {
-        List<ErrorStatsResponse> stats = errorTypeService.getErrorStatsByProject(projectId);
-        return ResponseEntity.ok(ApiResponse.success("Error statistics retrieved successfully", stats));
     }
 
-    @GetMapping("/annotators/{annotatorId}/stats")
-    @Operation(summary = "Get error statistics by annotator", description = "Get common errors made by a specific annotator")
-    public ResponseEntity<ApiResponse<List<ErrorStatsResponse>>> getErrorStatsByAnnotator(
-            @PathVariable Long annotatorId,
-            @AuthenticationPrincipal User currentUser) {
-        List<ErrorStatsResponse> stats = errorTypeService.getErrorStatsByAnnotator(annotatorId);
-        return ResponseEntity.ok(ApiResponse.success("Annotator error statistics retrieved successfully", stats));
-    }
-}

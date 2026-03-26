@@ -44,13 +44,6 @@ public class LabelService {
                 .collect(Collectors.toList());
     }
 
-    @Transactional(readOnly = true)
-    public LabelResponse getLabelById(Long id) {
-        Label label = labelRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Label not found with id: " + id));
-        return mapToResponse(label);
-    }
-
     private LabelResponse mapToResponse(Label label) {
         return new LabelResponse(
                 label.getId(),

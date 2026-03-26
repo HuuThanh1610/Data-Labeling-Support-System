@@ -17,6 +17,5 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Lo
     List<ProjectMember> findByProjectIdAndProjectRoleAndIsActiveTrue(Long projectId, ProjectRole role);
     
     Optional<ProjectMember> findByProjectIdAndUserId(Long projectId, Long userId);
-    
-    boolean existsByProjectIdAndUserId(Long projectId, Long userId);
+
 }

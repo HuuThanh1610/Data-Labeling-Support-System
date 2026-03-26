@@ -49,27 +49,6 @@ public class ProjectController {
         return ResponseEntity.ok(project);
     }
 
-    @GetMapping("/manager/{managerId}")
-    @Operation(summary = "Get projects by manager", description = "Retrieve all projects managed by a specific user")
-    public ResponseEntity<List<ProjectResponse>> getProjectsByManager(@PathVariable Long managerId) {
-        List<ProjectResponse> projects = projectService.getProjectsByManager(managerId);
-        return ResponseEntity.ok(projects);
-    }
-
-    @GetMapping("/annotator/{annotatorId}")
-    @Operation(summary = "Get projects by annotator", description = "Retrieve all projects where user is an annotator")
-    public ResponseEntity<List<ProjectResponse>> getProjectsByAnnotator(@PathVariable Long annotatorId) {
-        List<ProjectResponse> projects = projectService.getProjectsByAnnotator(annotatorId);
-        return ResponseEntity.ok(projects);
-    }
-
-    @GetMapping("/reviewer/{reviewerId}")
-    @Operation(summary = "Get projects by reviewer", description = "Retrieve all projects where user is a reviewer")
-    public ResponseEntity<List<ProjectResponse>> getProjectsByReviewer(@PathVariable Long reviewerId) {
-        List<ProjectResponse> projects = projectService.getProjectsByReviewer(reviewerId);
-        return ResponseEntity.ok(projects);
-    }
-
     @PutMapping("/{projectId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(summary = "Update a project", description = "Update an existing project (Manager role required)")
@@ -107,3 +86,4 @@ public class ProjectController {
         return ResponseEntity.ok(response);
     }
 }
+

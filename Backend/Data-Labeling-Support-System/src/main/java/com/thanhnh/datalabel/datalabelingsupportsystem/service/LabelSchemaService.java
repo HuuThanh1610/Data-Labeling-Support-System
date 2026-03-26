@@ -56,13 +56,6 @@ public class LabelSchemaService {
                 .collect(Collectors.toList());
     }
 
-    @Transactional(readOnly = true)
-    public LabelSchemaResponse getLabelSchemaById(Long id) {
-        LabelSchema schema = labelSchemaRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Label schema not found with id: " + id));
-        return mapToResponse(schema);
-    }
-
     private LabelSchemaResponse mapToResponse(LabelSchema schema) {
         return new LabelSchemaResponse(
                 schema.getId(),

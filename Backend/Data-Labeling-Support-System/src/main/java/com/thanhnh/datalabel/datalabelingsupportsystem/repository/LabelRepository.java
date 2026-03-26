@@ -13,9 +13,4 @@ public interface LabelRepository extends JpaRepository<Label, Long> {
 
     Optional<Label> findByLabelSchemaIdAndLabelNameIgnoreCase(Long schemaId, String labelName);
 
-    Optional<Label> findByIdAndCreatedById(Long id, Long createdById);
-
-    boolean existsByIdAndCreatedById(Long id, Long createdById);
-
-    List<Label> findByLabelSchemaIdAndCreatedById(Long schemaId, Long createdById);
 }

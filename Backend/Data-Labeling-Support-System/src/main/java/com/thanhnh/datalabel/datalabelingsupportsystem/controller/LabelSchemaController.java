@@ -38,12 +38,5 @@ public class LabelSchemaController {
         return ResponseEntity.ok(schemas);
     }
 
-    @GetMapping("/{schemaId}")
-    @Operation(summary = "Get label schema by ID", description = "Retrieve a specific label schema")
-    public ResponseEntity<LabelSchemaResponse> getLabelSchemaById(
-            @PathVariable Long projectId,
-            @PathVariable Long schemaId) {
-        LabelSchemaResponse schema = labelSchemaService.getLabelSchemaById(schemaId);
-        return ResponseEntity.ok(schema);
     }
-}
+

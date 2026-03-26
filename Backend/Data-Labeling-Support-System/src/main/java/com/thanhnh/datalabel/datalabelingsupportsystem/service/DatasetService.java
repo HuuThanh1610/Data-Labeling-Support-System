@@ -57,47 +57,6 @@ public class DatasetService {
     private final ProjectMemberRepository projectMemberRepository;
     private final NotificationService notificationService;
 
-    @Transactional
-    public DatasetResponse createDataset(Long projectId, CreateDatasetRequest request) {
-        Project project = projectRepository.findByIdAndIsDeletedFalse(projectId)
-                .orElseThrow(() -> new ResourceNotFoundException("Project not found with id: " + projectId));
-
-        Dataset dataset = new Dataset();
-        dataset.getProjects().add(project);
-        dataset.setName(request.getName());
-
-        Dataset savedDataset = datasetRepository.save(dataset);
-        project.getDatasets().add(savedDataset);
-        projectRepository.save(project);
-
-        // Handle file uploads
-        if (request.getFiles() != null && !request.getFiles().isEmpty()) {
-            for (MultipartFile file : request.getFiles()) {
-                if (!file.isEmpty()) {
-                    try {
-                        // Check if it's a ZIP file
-                        if (isZipFile(file)) {
-                            // Extract ZIP and create DataItems
-                            extractFilesOnly(savedDataset, file);
-                        } else {
-                            // Single file upload and create DataItem
-                            saveFileOnly(savedDataset, file);
-                        }
-                    } catch (IOException e) {
-                        log.error("Error processing file: {}", file.getOriginalFilename(), e);
-                        throw new RuntimeException("Error uploading file: " + file.getOriginalFilename(), e);
-                    }
-                }
-            }
-        }
-
-        if (project.getStatus() == com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectStatus.ACTIVE) {
-            createTasksForLinkedDataset(project, savedDataset);
-        }
-
-        return mapToResponse(savedDataset);
-    }
-
     /**
      * Extract ZIP file, upload to Cloudinary, and create DataItems immediately
      */
@@ -195,14 +154,6 @@ public class DatasetService {
     }
 
     @Transactional(readOnly = true)
-    public List<DatasetResponse> getDatasetsByProject(Long projectId) {
-        return datasetRepository.findByProjectIdAndIsDeletedFalse(projectId)
-                .stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
-    }
-
-    @Transactional(readOnly = true)
     public DatasetResponse getDatasetById(Long id) {
         Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Dataset not found with id: " + id));
@@ -269,46 +220,6 @@ public class DatasetService {
             log.error("Error listing files from Cloudinary for dataset {}", datasetId, e);
             throw new RuntimeException("Error retrieving dataset files: " + datasetId, e);
         }
-    }
-
-    @Transactional
-    public DatasetResponse uploadFilesToDataset(Long datasetId, List<MultipartFile> files) {
-        Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(datasetId)
-                .orElseThrow(() -> new ResourceNotFoundException("Dataset not found with id: " + datasetId));
-
-        log.info("=== uploadFilesToDataset called ===");
-        log.info("Dataset ID: {}", datasetId);
-        log.info("Files parameter is null? {}", files == null);
-        if (files != null) {
-            log.info("Files count: {}", files.size());
-            for (int i = 0; i < files.size(); i++) {
-                MultipartFile f = files.get(i);
-                log.info("File[{}]: name={}, size={}, isEmpty={}",
-                        i, f.getOriginalFilename(), f.getSize(), f.isEmpty());
-            }
-        }
-
-        if (files != null && !files.isEmpty()) {
-            for (MultipartFile file : files) {
-                if (!file.isEmpty()) {
-                    try {
-                        // Check if it's a ZIP file
-                        if (isZipFile(file)) {
-                            // Extract ZIP and create DataItems
-                            extractFilesOnly(dataset, file);
-                        } else {
-                            // Single file upload and create DataItem
-                            saveFileOnly(dataset, file);
-                        }
-                    } catch (IOException e) {
-                        log.error("Error processing file: {}", file.getOriginalFilename(), e);
-                        throw new RuntimeException("Error uploading file: " + file.getOriginalFilename(), e);
-                    }
-                }
-            }
-        }
-
-        return mapToResponse(dataset);
     }
 
     @Transactional
@@ -570,56 +481,6 @@ public class DatasetService {
     }
 
     @Transactional
-    public DatasetResponse attachDatasetToProject(Long datasetId, Long projectId) {
-        Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(datasetId)
-                .orElseThrow(() -> new ResourceNotFoundException("Dataset not found with id: " + datasetId));
-
-        Project project = projectRepository.findByIdAndIsDeletedFalse(projectId)
-                .orElseThrow(() -> new ResourceNotFoundException("Project not found with id: " + projectId));
-
-        // Check if already attached
-        if (dataset.getProjects().stream().anyMatch(p -> p.getId().equals(projectId))) {
-            throw new BadRequestException("Dataset is already attached to project: " + projectId);
-        }
-
-        // Add to both sides of the relationship
-        dataset.getProjects().add(project);
-        project.getDatasets().add(dataset);
-
-        Dataset updatedDataset = datasetRepository.save(dataset);
-        projectRepository.save(project);
-
-        log.info("Attached dataset {} to project {}", datasetId, projectId);
-
-        return mapToResponse(updatedDataset);
-    }
-
-    @Transactional
-    public DatasetResponse detachDatasetFromProject(Long datasetId, Long projectId) {
-        Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(datasetId)
-                .orElseThrow(() -> new ResourceNotFoundException("Dataset not found with id: " + datasetId));
-
-        Project project = projectRepository.findByIdAndIsDeletedFalse(projectId)
-                .orElseThrow(() -> new ResourceNotFoundException("Project not found with id: " + projectId));
-
-        // Check if attached
-        if (dataset.getProjects().stream().noneMatch(p -> p.getId().equals(projectId))) {
-            throw new BadRequestException("Dataset is not attached to project: " + projectId);
-        }
-
-        // Remove from both sides of the relationship
-        dataset.getProjects().removeIf(p -> p.getId().equals(projectId));
-        project.getDatasets().removeIf(d -> d.getId().equals(datasetId));
-
-        Dataset updatedDataset = datasetRepository.save(dataset);
-        projectRepository.save(project);
-
-        log.info("Detached dataset {} from project {}", datasetId, projectId);
-
-        return mapToResponse(updatedDataset);
-    }
-
-    @Transactional
     public DatasetResponse uploadFilesToIndependentDataset(Long datasetId, List<MultipartFile> files) {
         Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(datasetId)
                 .orElseThrow(() -> new ResourceNotFoundException("Dataset not found with id: " + datasetId));
@@ -739,79 +600,6 @@ public class DatasetService {
         log.info("Uploaded file to Cloudinary and created DataItem: {}", file.getOriginalFilename());
     }
 
-    /**
-     * Initialize DataItems from existing files in Cloudinary (for backward
-     * compatibility)
-     * This is called when an annotation task is created for a dataset
-     * NOTE: DataItems are now created automatically during file upload,
-     * so this method will skip if DataItems already exist
-     * 
-     * @param datasetId The dataset ID
-     */
-    @Transactional
-    public void initializeDataItemsFromFiles(Long datasetId) {
-        Dataset dataset = datasetRepository.findByIdAndIsDeletedFalse(datasetId)
-                .orElseThrow(() -> new ResourceNotFoundException("Dataset not found with id: " + datasetId));
-
-        // Check if DataItems already exist (created during upload)
-        List<DataItem> existingItems = dataItemRepository.findByDatasetIdAndIsDeletedFalse(datasetId);
-        if (!existingItems.isEmpty()) {
-            log.info("DataItems already exist for dataset {}, skipping initialization", datasetId);
-            return;
-        }
-
-        // Get project folder
-        String projectFolder = dataset.getProjects().isEmpty()
-                ? "independent"
-                : dataset.getProjects().iterator().next().getId().toString();
-
-        try {
-            // List all files from Cloudinary
-            List<Map<String, Object>> cloudinaryFiles = cloudinaryService.listDatasetFiles(
-                    projectFolder,
-                    dataset.getId().toString());
-
-            if (cloudinaryFiles.isEmpty()) {
-                log.warn("No files found in Cloudinary for dataset {}", datasetId);
-                return;
-            }
-
-            log.info("Initializing {} DataItems from Cloudinary for dataset {}", cloudinaryFiles.size(), datasetId);
-
-            // Create DataItems for each file from Cloudinary
-            for (Map<String, Object> fileInfo : cloudinaryFiles) {
-                String publicId = (String) fileInfo.get("public_id");
-                String secureUrl = (String) fileInfo.get("secure_url");
-                String fileName = publicId.substring(publicId.lastIndexOf("/") + 1);
-
-                DataItem dataItem = new DataItem();
-                dataItem.setDataset(dataset);
-                dataItem.setFileName(fileName);
-                dataItem.setFileUrl(secureUrl);
-                dataItem.setCloudinaryPublicId(publicId);
-
-                // Add metadata
-                Map<String, Object> metadata = new HashMap<>();
-                metadata.put("source", "cloudinary");
-                metadata.put("initializedAt", System.currentTimeMillis());
-                metadata.put("format", fileInfo.get("format"));
-                metadata.put("width", fileInfo.get("width"));
-                metadata.put("height", fileInfo.get("height"));
-                dataItem.setMetadata(metadata);
-
-                dataItemRepository.save(dataItem);
-                log.debug("Created DataItem from Cloudinary: {}", fileName);
-            }
-
-            log.info("Successfully initialized {} DataItems from Cloudinary for dataset {}", cloudinaryFiles.size(),
-                    datasetId);
-
-        } catch (Exception e) {
-            log.error("Error listing files from Cloudinary for dataset {}", datasetId, e);
-            throw new RuntimeException("Error initializing DataItems for dataset: " + datasetId, e);
-        }
-    }
-
     private boolean isZipFile(MultipartFile file) {
         if (file == null || file.getOriginalFilename() == null) {
             return false;
@@ -923,140 +711,6 @@ public class DatasetService {
                 datasetId,
                 dataset.getName(),
                 message,
-                createdTaskIds);
-    }
-
-    /**
-     * Replace a dataset in a project
-     * - If task has no annotations: UPDATE task to use new dataset
-     * - If task has annotations: ARCHIVE old task and CREATE new task
-     */
-    @Transactional
-    public ReplaceDatasetResponse replaceDatasetInProject(Long projectId, Long oldDatasetId, Long newDatasetId) {
-        Project project = projectRepository.findByIdAndIsDeletedFalse(projectId)
-                .orElseThrow(() -> new ResourceNotFoundException("Project not found with id: " + projectId));
-
-        Dataset oldDataset = datasetRepository.findByIdAndIsDeletedFalse(oldDatasetId)
-                .orElseThrow(() -> new ResourceNotFoundException("Old dataset not found with id: " + oldDatasetId));
-
-        Dataset newDataset = datasetRepository.findByIdAndIsDeletedFalse(newDatasetId)
-                .orElseThrow(() -> new ResourceNotFoundException("New dataset not found with id: " + newDatasetId));
-
-        // Check if old dataset is linked to project
-        if (oldDataset.getProjects().stream().noneMatch(p -> p.getId().equals(projectId))) {
-            throw new BadRequestException("Old dataset " + oldDatasetId + " is not linked to project " + projectId);
-        }
-
-        // Check if new dataset is already linked to project
-        if (newDataset.getProjects().stream().anyMatch(p -> p.getId().equals(projectId))) {
-            throw new BadRequestException("New dataset " + newDatasetId + " is already linked to project " + projectId);
-        }
-
-        log.info("Replacing dataset {} with {} in project {}", oldDatasetId, newDatasetId, projectId);
-
-        java.util.List<Long> updatedTaskIds = new java.util.ArrayList<>();
-        java.util.List<Long> archivedTaskIds = new java.util.ArrayList<>();
-        java.util.List<Long> createdTaskIds = new java.util.ArrayList<>();
-
-        List<AnnotatorTask> oldTasks = annotatorTaskRepository.findByDatasetId(oldDatasetId)
-                .stream()
-                .filter(task -> task.getProject().getId().equals(projectId))
-                .collect(Collectors.toList());
-
-        List<ProjectMember> reviewers = projectMemberRepository
-                .findByProjectIdAndProjectRoleAndIsActiveTrue(projectId, ProjectRole.REVIEWER);
-        TaskDateAllocation dates = calculateTaskDates(project.getStartDate(), project.getEndDate());
-
-        for (AnnotatorTask oldTask : oldTasks) {
-            if (oldTask.getStatus() == AnnotatorTaskStatus.ARCHIVED
-                    || oldTask.getStatus() == AnnotatorTaskStatus.DELETED) {
-                continue;
-            }
-
-            long annotationCount = annotationRepository.countByAnnotatorTaskId(oldTask.getId());
-            boolean isStarted = oldTask.getStatus() != AnnotatorTaskStatus.ASSIGNED;
-
-            if (!isStarted && annotationCount == 0) {
-                oldTask.setDataset(newDataset);
-                oldTask.setTaskName("Label dataset: " + newDataset.getName());
-                oldTask.setDescription("Annotate all items in dataset " + newDataset.getName());
-                annotatorTaskRepository.save(oldTask);
-                updatedTaskIds.add(oldTask.getId());
-
-                List<ReviewTask> reviewTasks = reviewTaskRepository.findByAnnotatorTaskId(oldTask.getId());
-                for (ReviewTask reviewTask : reviewTasks) {
-                    reviewTask.setTaskName("Review: " + oldTask.getTaskName());
-                    reviewTask.setDescription("Review annotations by " + oldTask.getAnnotator().getUsername()
-                            + " on dataset " + newDataset.getName());
-                    reviewTaskRepository.save(reviewTask);
-                }
-            } else {
-                if (oldTask.getStatus() != AnnotatorTaskStatus.ARCHIVED && oldTask.getStatus() != AnnotatorTaskStatus.DELETED) {
-                    oldTask.setStatus(AnnotatorTaskStatus.ARCHIVED);
-                    annotatorTaskRepository.save(oldTask);
-                    archivedTaskIds.add(oldTask.getId());
-                }
-
-                List<ReviewTask> oldReviewTasks = reviewTaskRepository.findByAnnotatorTaskId(oldTask.getId());
-                for (ReviewTask reviewTask : oldReviewTasks) {
-                    if (reviewTask.getStatus() != ReviewTaskStatus.ARCHIVED && reviewTask.getStatus() != ReviewTaskStatus.DELETED) {
-                        reviewTask.setStatus(ReviewTaskStatus.ARCHIVED);
-                        reviewTaskRepository.save(reviewTask);
-                    }
-                }
-
-                AnnotatorTask newTask = new AnnotatorTask();
-                newTask.setProject(project);
-                newTask.setAnnotator(oldTask.getAnnotator());
-                newTask.setDataset(newDataset);
-                newTask.setLabelSchema(oldTask.getLabelSchema());
-                newTask.setTaskName("Label dataset: " + newDataset.getName());
-                newTask.setDescription("Annotate all items in dataset " + newDataset.getName());
-                newTask.setStatus(AnnotatorTaskStatus.ASSIGNED);
-                newTask.setStartDate(dates.annotationStart);
-                newTask.setDueDate(dates.annotationDue);
-
-                AnnotatorTask savedNewTask = annotatorTaskRepository.save(newTask);
-                createdTaskIds.add(savedNewTask.getId());
-
-                for (ProjectMember reviewerMember : reviewers) {
-                    ReviewTask reviewTask = new ReviewTask();
-                    reviewTask.setReviewer(reviewerMember.getUser());
-                    reviewTask.setAnnotatorTask(savedNewTask);
-                    reviewTask.setTaskName("Review: " + savedNewTask.getTaskName());
-                    reviewTask.setDescription("Review annotations by " + savedNewTask.getAnnotator().getUsername()
-                            + " on dataset " + newDataset.getName());
-                    reviewTask.setStatus(ReviewTaskStatus.ASSIGNED);
-                    reviewTask.setStartDate(dates.reviewStart);
-                    reviewTask.setDueDate(dates.reviewDue);
-                    reviewTaskRepository.save(reviewTask);
-                }
-            }
-        }
-
-        // Update project-dataset relationships
-        oldDataset.getProjects().removeIf(p -> p.getId().equals(projectId));
-        project.getDatasets().removeIf(d -> d.getId().equals(oldDatasetId));
-
-        newDataset.getProjects().add(project);
-        project.getDatasets().add(newDataset);
-
-        datasetRepository.save(oldDataset);
-        datasetRepository.save(newDataset);
-        projectRepository.save(project);
-
-        String message = String.format("Dataset replaced successfully. Updated: %d, Archived: %d, Created: %d task(s).",
-                updatedTaskIds.size(), archivedTaskIds.size(), createdTaskIds.size());
-
-        return new ReplaceDatasetResponse(
-                projectId,
-                oldDatasetId,
-                oldDataset.getName(),
-                newDatasetId,
-                newDataset.getName(),
-                message,
-                updatedTaskIds,
-                archivedTaskIds,
                 createdTaskIds);
     }
 
