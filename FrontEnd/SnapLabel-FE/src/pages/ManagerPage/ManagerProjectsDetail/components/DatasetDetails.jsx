@@ -31,7 +31,7 @@ function DatasetDetails({ projectId, dataset, onClose }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [brokenFileKeys, setBrokenFileKeys] = useState({});
 
-  const fileOrigin = baseURL.replace(/\/api$/, "");
+  const fileOrigin = baseURL.replace();
   const resolveImageSrc = (fileUrl, fallbackPath) => {
     if (!fileUrl) return fallbackPath;
     if (/^https?:\/\//i.test(fileUrl)) return fileUrl;
