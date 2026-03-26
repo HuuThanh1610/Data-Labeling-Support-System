@@ -143,7 +143,10 @@ function ManagerProjectsPage() {
                 </tr>
               )}
               {!loading &&
-                filtered.map((p) => (
+                filtered.map((p) => {
+                  const isArchivedProject =
+                    String(p?.status || "").trim().toUpperCase() === "ARCHIVED";
+                  return (
                 <tr key={p.id} className="hover:bg-slate-50/70">
                   <td className="px-4 py-3 font-semibold text-slate-900">{p.name}</td>
                   <td className="px-4 py-3 text-slate-700">{p.managerName || "N/A"}</td>
@@ -167,15 +170,18 @@ function ManagerProjectsPage() {
                     >
                       Details
                     </button>
-                    <button
-                      onClick={() => setProjectToDelete(p)}
-                      className="rounded-lg border border-rose-200 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
-                    >
-                      Delete
-                    </button>
+                    {!isArchivedProject && (
+                      <button
+                        onClick={() => setProjectToDelete(p)}
+                        className="rounded-lg border border-rose-200 px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                      >
+                        Delete
+                      </button>
+                    )}
                   </td>
                 </tr>
-                ))}
+                  );
+                })}
             </tbody>
           </table>
           {!loading && !error && !filtered.length && (

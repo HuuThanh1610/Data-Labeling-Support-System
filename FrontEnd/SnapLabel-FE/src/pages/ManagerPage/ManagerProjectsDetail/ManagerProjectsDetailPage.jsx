@@ -1136,20 +1136,24 @@ function ManagerProjectsDetailPage() {
           </p>
         </div>
         <div className="flex gap-3">
-          <button
-            onClick={handleOpenEdit}
-            disabled={detailLoading || !project || isProjectActive}
-            title={isProjectActive ? "Active projects cannot be edited." : ""}
-            className="rounded-lg border border-indigo-200 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Edit project
-          </button>
-          <button
-            onClick={() => setOpenDeleteModal(true)}
-            className="rounded-lg border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50"
-          >
-            Delete project
-          </button>
+          {!isProjectArchived && (
+            <>
+              <button
+                onClick={handleOpenEdit}
+                disabled={detailLoading || !project || isProjectActive}
+                title={isProjectActive ? "Active projects cannot be edited." : ""}
+                className="rounded-lg border border-indigo-200 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Edit project
+              </button>
+              <button
+                onClick={() => setOpenDeleteModal(true)}
+                className="rounded-lg border border-rose-200 px-4 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50"
+              >
+                Delete project
+              </button>
+            </>
+          )}
           {isProjectArchived && (
             <button
               onClick={handleOpenExportModal}
@@ -1743,7 +1747,7 @@ function ManagerProjectsDetailPage() {
       )}
 
       {openDiscardEditModal && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-4">
+        <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/40 px-4">
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-lg">
             <h3 className="text-lg font-semibold text-slate-900">
               Discard unsaved changes?
