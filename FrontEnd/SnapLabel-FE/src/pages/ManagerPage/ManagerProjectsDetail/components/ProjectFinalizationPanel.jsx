@@ -25,6 +25,22 @@ const toDataItemKey = (dataItemId) => {
   return String(normalizedDataItemId);
 };
 
+const buildRowIdentityKey = (row, fallbackIndex = 0) => {
+  const dataItemKey = toDataItemKey(row?.dataItemId) || `data-item-${fallbackIndex + 1}`;
+  const annotationId = toNumber(row?.annotationId);
+  const optionTaskId = toNumber(row?.optionTaskId ?? row?.taskId);
+  const annotatorId = toNumber(row?.annotatorId);
+
+  const stableTail =
+    optionTaskId !== null
+      ? `task-${optionTaskId}`
+      : annotatorId !== null
+        ? `annotator-${annotatorId}`
+        : `index-${fallbackIndex + 1}`;
+
+  return `${dataItemKey}::annotation-${annotationId ?? "unknown"}::${stableTail}`;
+};
+
 const normalizeFileIdentity = (value) => {
   const raw = String(value || "").trim();
   if (!raw) return "";
@@ -375,11 +391,144 @@ const resolveImagePreviewUrl = (fileUrl) => {
     : `${origin}/${normalizedFileUrl}`;
 };
 
-const formatDateTime = (value) => {
-  if (!value) return "-";
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return "-";
-  return parsed.toLocaleString();
+const normalizeColorKey = (value) => String(value || "").trim().toLowerCase();
+
+const hslToHexColor = (hue, saturation, lightness) => {
+  const normalizedHue = ((Number(hue) % 360) + 360) % 360;
+  const normalizedSaturation = Math.max(0, Math.min(100, Number(saturation))) / 100;
+  const normalizedLightness = Math.max(0, Math.min(100, Number(lightness))) / 100;
+
+  const chroma =
+    (1 - Math.abs(2 * normalizedLightness - 1)) * normalizedSaturation;
+  const hueSegment = normalizedHue / 60;
+  const secondary = chroma * (1 - Math.abs((hueSegment % 2) - 1));
+  const match = normalizedLightness - chroma / 2;
+
+  let redPrime = 0;
+  let greenPrime = 0;
+  let bluePrime = 0;
+
+  if (hueSegment >= 0 && hueSegment < 1) {
+    redPrime = chroma;
+    greenPrime = secondary;
+  } else if (hueSegment >= 1 && hueSegment < 2) {
+    redPrime = secondary;
+    greenPrime = chroma;
+  } else if (hueSegment >= 2 && hueSegment < 3) {
+    greenPrime = chroma;
+    bluePrime = secondary;
+  } else if (hueSegment >= 3 && hueSegment < 4) {
+    greenPrime = secondary;
+    bluePrime = chroma;
+  } else if (hueSegment >= 4 && hueSegment < 5) {
+    redPrime = secondary;
+    bluePrime = chroma;
+  } else {
+    redPrime = chroma;
+    bluePrime = secondary;
+  }
+
+  const toHexChannel = (channel) =>
+    Math.round((channel + match) * 255)
+      .toString(16)
+      .padStart(2, "0");
+
+  return `#${toHexChannel(redPrime)}${toHexChannel(greenPrime)}${toHexChannel(bluePrime)}`;
+};
+
+const hashText = (value) => {
+  const text = String(value || "");
+  let hash = 0;
+
+  for (let index = 0; index < text.length; index += 1) {
+    hash = (hash * 31 + text.charCodeAt(index)) >>> 0;
+  }
+
+  return hash;
+};
+
+const generateDistinctColor = (seed, usedColorKeys) => {
+  const baseHash = hashText(seed || "overlay-color");
+
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const hue = (baseHash + attempt * 47) % 360;
+    const saturation = 68 + ((baseHash + attempt * 17) % 24);
+    const lightness = 42 + ((baseHash + attempt * 13) % 16);
+    const candidate = hslToHexColor(hue, saturation, lightness);
+    const candidateKey = normalizeColorKey(candidate);
+
+    if (candidateKey && !usedColorKeys.has(candidateKey)) {
+      return candidate;
+    }
+  }
+
+  return "#0ea5e9";
+};
+
+const resolveDistinctOverlayColor = (originalColor, usedColorKeys, seed) => {
+  const originalColorKey = normalizeColorKey(originalColor);
+  if (originalColorKey && !usedColorKeys.has(originalColorKey)) {
+    usedColorKeys.add(originalColorKey);
+    return originalColor;
+  }
+
+  const generatedColor = generateDistinctColor(seed, usedColorKeys);
+  const generatedColorKey = normalizeColorKey(generatedColor);
+  if (generatedColorKey) {
+    usedColorKeys.add(generatedColorKey);
+  }
+  return generatedColor;
+};
+
+const buildMergedOverlayForRows = (rows = [], visibleRowKeys = null) => {
+  const usedColorKeys = new Set();
+  const visibleRowKeySet = visibleRowKeys instanceof Set ? visibleRowKeys : null;
+  const boxes = [];
+  const polygons = [];
+
+  (Array.isArray(rows) ? rows : []).forEach((row, rowIndex) => {
+    const rowKey = row?.__rowKey || `row-${rowIndex + 1}`;
+    const overlay =
+      row?.overlay && typeof row.overlay === "object"
+        ? row.overlay
+        : extractOverlayFromResultData(row?.resultData);
+
+    (Array.isArray(overlay?.boxes) ? overlay.boxes : []).forEach((box, boxIndex) => {
+      const resolvedBox = {
+        ...box,
+        id: `${rowKey}::box::${box?.id ?? boxIndex + 1}`,
+        color: resolveDistinctOverlayColor(
+          box?.color,
+          usedColorKeys,
+          `${rowKey}::box::${box?.id ?? boxIndex + 1}`,
+        ),
+      };
+
+      if (!visibleRowKeySet || visibleRowKeySet.has(rowKey)) {
+        boxes.push(resolvedBox);
+      }
+    });
+
+    (Array.isArray(overlay?.polygons) ? overlay.polygons : []).forEach(
+      (polygon, polygonIndex) => {
+        const resolvedPolygon = {
+          ...polygon,
+          id: `${rowKey}::polygon::${polygon?.id ?? polygonIndex + 1}`,
+          color: resolveDistinctOverlayColor(
+            polygon?.color,
+            usedColorKeys,
+            `${rowKey}::polygon::${polygon?.id ?? polygonIndex + 1}`,
+          ),
+        };
+
+        if (!visibleRowKeySet || visibleRowKeySet.has(rowKey)) {
+          polygons.push(resolvedPolygon);
+        }
+      },
+    );
+  });
+
+  return { boxes, polygons };
 };
 
 const flattenOverviewApprovedOptions = (overview) => {
@@ -480,6 +629,7 @@ function ProjectFinalizationPanel({
   const [submittingFinalization, setSubmittingFinalization] = useState(false);
   const [error, setError] = useState(null);
   const [draftSelectionByDataItem, setDraftSelectionByDataItem] = useState({});
+  const [overlayVisibilityByRowKey, setOverlayVisibilityByRowKey] = useState({});
   const [brokenPreviewByRowKey, setBrokenPreviewByRowKey] = useState({});
   const [imageSizeByRowKey, setImageSizeByRowKey] = useState({});
   const imageElementByRowKeyRef = useRef({});
@@ -573,7 +723,51 @@ function ProjectFinalizationPanel({
     return flattenOverviewApprovedOptions(overview);
   }, [archivedConsensusRows, isArchivedByProp, overview]);
 
-  const totalElements = allApprovedRows.length;
+  const allApprovedRowsWithKeys = useMemo(
+    () =>
+      allApprovedRows.map((row, index) => ({
+        ...row,
+        __rowKey: buildRowIdentityKey(row, index),
+      })),
+    [allApprovedRows],
+  );
+
+  const groupedApprovedRows = useMemo(() => {
+    const groupedRows = [];
+    const groupedByKey = new Map();
+
+    allApprovedRowsWithKeys.forEach((row, index) => {
+      const fileGroupKey = resolveFileGroupKey(row);
+      const dataItemKey = toDataItemKey(row?.dataItemId);
+      const groupKey =
+        fileGroupKey ||
+        (dataItemKey ? `data-item::${dataItemKey}` : `row::${row.__rowKey || index}`);
+
+      if (!groupedByKey.has(groupKey)) {
+        const nextGroup = {
+          key: groupKey,
+          dataItemFileName: row?.dataItemFileName || "",
+          dataItemFileUrl: row?.dataItemFileUrl || "",
+          rows: [],
+        };
+        groupedByKey.set(groupKey, nextGroup);
+        groupedRows.push(nextGroup);
+      }
+
+      const group = groupedByKey.get(groupKey);
+      group.rows.push(row);
+      if (!group.dataItemFileName && row?.dataItemFileName) {
+        group.dataItemFileName = row.dataItemFileName;
+      }
+      if (!group.dataItemFileUrl && row?.dataItemFileUrl) {
+        group.dataItemFileUrl = row.dataItemFileUrl;
+      }
+    });
+
+    return groupedRows;
+  }, [allApprovedRowsWithKeys]);
+
+  const totalElements = groupedApprovedRows.length;
   const totalPages = Math.max(1, Math.ceil(totalElements / PAGE_SIZE));
   const normalizedCurrentPage = Math.min(currentPage, totalPages - 1);
 
@@ -583,10 +777,45 @@ function ProjectFinalizationPanel({
     }
   }, [currentPage, normalizedCurrentPage]);
 
-  const currentPageRows = useMemo(() => {
+  const currentPageGroups = useMemo(() => {
     const start = normalizedCurrentPage * PAGE_SIZE;
-    return allApprovedRows.slice(start, start + PAGE_SIZE);
-  }, [allApprovedRows, normalizedCurrentPage]);
+    return groupedApprovedRows.slice(start, start + PAGE_SIZE);
+  }, [groupedApprovedRows, normalizedCurrentPage]);
+
+  useEffect(() => {
+    const activeRowKeys = new Set(
+      allApprovedRowsWithKeys
+        .map((row) => row?.__rowKey)
+        .filter((rowKey) => typeof rowKey === "string" && rowKey.length > 0),
+    );
+
+    setOverlayVisibilityByRowKey((previous) => {
+      const next = {};
+      let changed = false;
+
+      activeRowKeys.forEach((rowKey) => {
+        if (Object.prototype.hasOwnProperty.call(previous, rowKey)) {
+          next[rowKey] = Boolean(previous[rowKey]);
+          return;
+        }
+
+        next[rowKey] = true;
+        changed = true;
+      });
+
+      Object.keys(previous).forEach((rowKey) => {
+        if (!activeRowKeys.has(rowKey)) {
+          changed = true;
+        }
+      });
+
+      if (!changed && Object.keys(next).length === Object.keys(previous).length) {
+        return previous;
+      }
+
+      return next;
+    });
+  }, [allApprovedRowsWithKeys]);
 
   const projectStatus =
     normalizedProjectStatusFromProp ||
@@ -641,7 +870,7 @@ function ProjectFinalizationPanel({
         resizeObserver.disconnect();
       }
     };
-  }, [currentPageRows, updateImageSizeForRow]);
+  }, [currentPageGroups, updateImageSizeForRow]);
 
   const loadFinalizationData = useCallback(async () => {
     if (!projectId) return;
@@ -709,6 +938,14 @@ function ProjectFinalizationPanel({
       }
       return next;
     });
+  }, []);
+
+  const handleToggleOverlayVisibility = useCallback((rowKey, nextVisible) => {
+    if (!rowKey) return;
+    setOverlayVisibilityByRowKey((previous) => ({
+      ...previous,
+      [rowKey]: Boolean(nextVisible),
+    }));
   }, []);
 
   const handleCompleteProject = useCallback(async () => {
@@ -917,7 +1154,6 @@ function ProjectFinalizationPanel({
                 disabled={
                   submittingFinalization ||
                   loadingOverview ||
-                  !overview?.readyForFinalization ||
                   !isProjectActive
                 }
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
@@ -930,70 +1166,77 @@ function ProjectFinalizationPanel({
       </div>
 
       <div className="space-y-3">
-        {currentPageRows.map((row) => {
-          const dataItemId = toNumber(row?.dataItemId);
-          const dataItemKey = toDataItemKey(dataItemId);
-          const annotationId = toNumber(row?.annotationId);
-          const rowKey =
-            `${dataItemKey || "item"}::${annotationId ?? "annotation"}::${row?.id ?? "row"}`;
-          const selectedAnnotationId = toNumber(draftSelectionByDataItem[dataItemKey]);
-          const isAccepted =
-            annotationId !== null &&
-            selectedAnnotationId !== null &&
-            selectedAnnotationId === annotationId;
+        {currentPageGroups.map((group, groupIndex) => {
+          const fallbackGroupKey =
+            group?.rows?.[0]?.__rowKey || `group-${normalizedCurrentPage}-${groupIndex}`;
+          const groupKey = group?.key || `group::${fallbackGroupKey}`;
           const showSelectionControl = !isProjectCompleted;
-          const canCheck = dataItemId !== null && annotationId !== null;
-          const canUncheck = dataItemId !== null;
-          const canToggle = isAccepted ? canUncheck : canCheck;
-          const labelStats = countLabelsFromResultData(row?.resultData);
-          const overlay = extractOverlayFromResultData(row?.resultData);
-          const hasOverlayShapes =
-            (overlay?.boxes || []).length > 0 || (overlay?.polygons || []).length > 0;
-          const previewUrl = resolveImagePreviewUrl(row?.dataItemFileUrl);
-          const isPreviewBroken = Boolean(brokenPreviewByRowKey[rowKey]);
-          const imageSize = imageSizeByRowKey[rowKey];
-          const annotationTypeMeta = resolveAnnotationTypeMeta(row?.resultData);
+          const rowViews = (Array.isArray(group?.rows) ? group.rows : []).map((row) => {
+            const overlay = extractOverlayFromResultData(row?.resultData);
+            const labelStats = countLabelsFromResultData(row?.resultData);
+            const hasOverlayShapes =
+              (overlay?.boxes || []).length > 0 || (overlay?.polygons || []).length > 0;
+
+            return {
+              ...row,
+              overlay,
+              labelStats,
+              hasOverlayShapes,
+            };
+          });
+
+          const visibleOverlayRowKeys = new Set(
+            rowViews
+              .filter(
+                (rowView) =>
+                  rowView.hasOverlayShapes &&
+                  (showSelectionControl
+                    ? overlayVisibilityByRowKey[rowView.__rowKey] !== false
+                    : true),
+              )
+              .map((rowView) => rowView.__rowKey),
+          );
+          const mergedOverlay = buildMergedOverlayForRows(
+            rowViews,
+            visibleOverlayRowKeys,
+          );
+          const hasMergedOverlayShapes =
+            mergedOverlay.boxes.length > 0 || mergedOverlay.polygons.length > 0;
+          const totalShapeCount = rowViews.reduce(
+            (total, rowView) =>
+              total +
+              (rowView?.overlay?.boxes || []).length +
+              (rowView?.overlay?.polygons || []).length,
+            0,
+          );
+          const annotationTypeMeta = resolveAnnotationTypeMeta(rowViews[0]?.resultData);
+
+          const previewUrl = resolveImagePreviewUrl(group?.dataItemFileUrl);
+          const isPreviewBroken = Boolean(brokenPreviewByRowKey[groupKey]);
+          const imageSize = imageSizeByRowKey[groupKey];
 
           return (
             <div
-              key={rowKey}
+              key={groupKey}
               className="rounded-xl border border-slate-100 bg-white p-3 shadow-sm"
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="text-sm font-semibold text-slate-900">
-                    {row?.dataItemFileName || "Unnamed file"}
+                    {group?.dataItemFileName || "Unnamed file"}
                   </p>
-                  <p className="text-xs text-slate-500">
-                    {showSelectionControl ? (
-                      <>
-                        Annotator: {row?.annotatorName || "N/A"} | Reviewed:{" "}
-                        {formatDateTime(row?.createdAt)}
-                      </>
-                    ) : (
-                      <>Decided: {formatDateTime(row?.createdAt)}</>
-                    )}
-                  </p>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <span className="text-xs text-slate-500">Type:</span>
+                    <span
+                      className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold ${annotationTypeMeta.badgeClass}`}
+                    >
+                      {annotationTypeMeta.label}
+                    </span>
+                  </div>
                 </div>
-
-                {showSelectionControl ? (
-                  <label className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={isAccepted}
-                      onChange={(event) => handleToggleAccepted(row, event.target.checked)}
-                      disabled={!canToggle || submittingFinalization}
-                    />
-                    <span>{isAccepted ? "Selected" : "Select"}</span>
-                  </label>
-                ) : (
-                  <span className="inline-flex items-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">
-                    Selected
-                  </span>
-                )}
               </div>
 
-              <div className="mt-2 grid grid-cols-1 gap-2">
+              <div className="mt-2 grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
                 <div className="overflow-hidden rounded-lg border border-slate-100 bg-slate-50">
                   <div className="relative h-72 w-full bg-slate-100 md:h-80">
                     {previewUrl && !isPreviewBroken ? (
@@ -1001,39 +1244,41 @@ function ProjectFinalizationPanel({
                         <img
                           ref={(element) => {
                             if (!element) {
-                              delete imageElementByRowKeyRef.current[rowKey];
+                              delete imageElementByRowKeyRef.current[groupKey];
                               return;
                             }
 
-                            imageElementByRowKeyRef.current[rowKey] = element;
+                            imageElementByRowKeyRef.current[groupKey] = element;
                             if (element.complete && element.naturalWidth > 0) {
-                              updateImageSizeForRow(rowKey, element);
+                              updateImageSizeForRow(groupKey, element);
                             }
                           }}
                           src={previewUrl}
-                          alt={row?.dataItemFileName || "Data item preview"}
+                          alt={group?.dataItemFileName || "Data item preview"}
                           className="absolute inset-0 h-full w-full bg-slate-100 object-contain"
                           onLoad={(event) => {
-                            updateImageSizeForRow(rowKey, event.currentTarget);
+                            updateImageSizeForRow(groupKey, event.currentTarget);
                           }}
                           onError={() =>
                             setBrokenPreviewByRowKey((previous) => ({
                               ...previous,
-                              [rowKey]: true,
+                              [groupKey]: true,
                             }))
                           }
                         />
-                        {hasOverlayShapes && imageSize && (
+
+                        {hasMergedOverlayShapes && imageSize && (
                           <BBoxOverlay
-                            boxes={overlay.boxes}
-                            polygons={overlay.polygons}
+                            boxes={mergedOverlay.boxes}
+                            polygons={mergedOverlay.polygons}
                             imgSize={imageSize}
                             zoomScale={1}
                           />
                         )}
-                        {!hasOverlayShapes && (
+
+                        {!hasMergedOverlayShapes && totalShapeCount === 0 && (
                           <div className="absolute bottom-2 left-2 rounded-md bg-white/90 px-2 py-1 text-[11px] font-semibold text-slate-600">
-                            No drawable shape in this annotation
+                            No drawable shape in these annotations
                           </div>
                         )}
                       </>
@@ -1045,52 +1290,119 @@ function ProjectFinalizationPanel({
                   </div>
                 </div>
 
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-1.5">
-                    <p className="text-xs text-slate-500">Labels</p>
-                    {labelStats.length > 0 ? (
-                      <div className="mt-1 flex flex-wrap gap-2">
-                        {labelStats.map((labelStat) => (
-                          <span
-                            key={`${rowKey}-${labelStat.name}`}
-                            className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700"
-                          >
-                            {labelStat.name}
-                            {labelStat.count > 1 ? ` x${labelStat.count}` : ""}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="mt-1 text-xs text-slate-500">
-                        No label name found in this annotation.
-                      </p>
-                    )}
-                  </div>
+                <div className="rounded-lg border border-slate-100 bg-slate-50 p-2">
+                  <div className="space-y-2">
+                    {rowViews.map((rowView) => {
+                      const dataItemId = toNumber(rowView?.dataItemId);
+                      const dataItemKey = toDataItemKey(dataItemId);
+                      const annotationId = toNumber(rowView?.annotationId);
+                      const selectedAnnotationId = toNumber(
+                        draftSelectionByDataItem[dataItemKey],
+                      );
+                      const isAccepted =
+                        annotationId !== null &&
+                        selectedAnnotationId !== null &&
+                        selectedAnnotationId === annotationId;
+                      const canCheck = dataItemId !== null && annotationId !== null;
+                      const canUncheck = dataItemId !== null;
+                      const canToggleSelection = isAccepted ? canUncheck : canCheck;
+                      const isOverlayVisible =
+                        overlayVisibilityByRowKey[rowView.__rowKey] !== false;
+                      const isSelectedInCompletedMode =
+                        String(rowView?.reviewStatus || "").trim().toUpperCase() ===
+                        "SELECTED";
 
-                  <div className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-1.5">
-                    <p className="text-xs text-slate-500">Annotation type</p>
-                    <span
-                      className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-xs font-semibold ${annotationTypeMeta.badgeClass}`}
-                    >
-                      {annotationTypeMeta.label}
-                    </span>
+                      return (
+                        <div
+                          key={rowView.__rowKey}
+                          className="rounded-lg border border-slate-200 bg-white px-3 py-2"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <p className="text-sm font-semibold text-slate-900">
+                              {rowView?.annotatorName || "N/A"}
+                            </p>
+                            <div className="flex items-center gap-2">
+                              {showSelectionControl ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={isOverlayVisible}
+                                    aria-label={`Toggle overlay for ${rowView?.annotatorName || "annotator"}`}
+                                    onClick={() =>
+                                      handleToggleOverlayVisibility(
+                                        rowView.__rowKey,
+                                        !isOverlayVisible,
+                                      )
+                                    }
+                                    disabled={!rowView.hasOverlayShapes}
+                                    className={`relative inline-flex h-5 w-10 items-center rounded-full transition ${
+                                      rowView.hasOverlayShapes
+                                        ? isOverlayVisible
+                                          ? "bg-emerald-500"
+                                          : "bg-slate-300"
+                                        : "cursor-not-allowed bg-slate-200 opacity-60"
+                                    }`}
+                                  >
+                                    <span
+                                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                                        isOverlayVisible ? "translate-x-5" : "translate-x-1"
+                                      }`}
+                                    />
+                                  </button>
+
+                                  <label className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700">
+                                    <input
+                                      type="checkbox"
+                                      checked={isAccepted}
+                                      onChange={(event) =>
+                                        handleToggleAccepted(rowView, event.target.checked)
+                                      }
+                                      disabled={!canToggleSelection || submittingFinalization}
+                                    />
+                                    <span>{isAccepted ? "Selected" : "Select"}</span>
+                                  </label>
+                                </>
+                              ) : (
+                                <span
+                                  className={`inline-flex items-center rounded-lg border px-2 py-1 text-xs font-semibold ${
+                                    isSelectedInCompletedMode
+                                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                      : "border-slate-200 bg-slate-50 text-slate-600"
+                                  }`}
+                                >
+                                  {isSelectedInCompletedMode ? "Selected" : "Archived"}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            {rowView.labelStats.length > 0 ? (
+                              rowView.labelStats.map((labelStat) => (
+                                <span
+                                  key={`${rowView.__rowKey}-${labelStat.name}`}
+                                  className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700"
+                                >
+                                  {labelStat.name}
+                                  {labelStat.count > 1 ? ` x${labelStat.count}` : ""}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-xs text-slate-500">No label</span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
-
-              <details className="mt-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2">
-                <summary className="cursor-pointer text-xs font-semibold text-slate-700">
-                  View result data
-                </summary>
-                <pre className="mt-2 overflow-x-auto text-[11px] leading-relaxed text-slate-700">
-                  {JSON.stringify(row?.resultData || {}, null, 2)}
-                </pre>
-              </details>
             </div>
           );
         })}
 
-        {!currentPageRows.length && (
+        {!currentPageGroups.length && (
           <div className="rounded-xl border border-slate-100 bg-white p-8 text-center text-sm text-slate-500 shadow-sm">
             {isProjectCompleted
               ? "No selected annotations found."
