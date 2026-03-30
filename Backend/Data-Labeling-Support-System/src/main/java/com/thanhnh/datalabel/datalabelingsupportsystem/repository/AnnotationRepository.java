@@ -19,17 +19,7 @@ public interface AnnotationRepository extends JpaRepository<Annotation, Long> {
 
   List<Annotation> findByAnnotatorId(Long annotatorId);
 
-  List<Annotation> findByDataItemId(Long dataItemId);
-
   long countByAnnotatorTaskId(Long annotatorTaskId);
-
-  // Đếm số annotation theo dataset
-  @Query("SELECT COUNT(a) FROM Annotation a WHERE a.dataItem.dataset.id = :datasetId")
-  long countByDatasetId(@Param("datasetId") Long datasetId);
-
-  // Đếm số annotation theo annotator và dataset
-  @Query("SELECT COUNT(a) FROM Annotation a WHERE a.annotator.id = :annotatorId AND a.dataItem.dataset.id = :datasetId")
-  long countByAnnotatorIdAndDatasetId(@Param("annotatorId") Long annotatorId, @Param("datasetId") Long datasetId);
 
   /**
    * Lấy annotations pending review cho reviewer trong project
@@ -72,68 +62,10 @@ public interface AnnotationRepository extends JpaRepository<Annotation, Long> {
   @Query("""
       SELECT a
       FROM Annotation a
-      JOIN a.annotatorTask t
-      WHERE (
-            t.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus.SUBMITTED
-         OR t.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus.RELABEL_SUBMITTED
-      )
-        AND t.project.isDeleted = false
-      """)
-  List<Annotation> findBySubmittedTaskStatus();
-
-  @Query("""
-      SELECT a
-      FROM Annotation a
       WHERE a.annotatorTask.project.id = :projectId
         AND a.dataItem.id IN :dataItemIds
       """)
   List<Annotation> findByProjectIdAndDataItemIds(
       @Param("projectId") Long projectId,
       @Param("dataItemIds") List<Long> dataItemIds);
-
-  @Query(value = """
-      SELECT a
-      FROM Annotation a
-      JOIN a.annotatorTask at
-      JOIN at.project p
-      WHERE a.annotator.id = :annotatorId
-        AND p.id = :projectId
-        AND p.isDeleted = false
-        AND EXISTS (
-          SELECT 1
-          FROM Review r
-          WHERE r.annotation = a
-            AND r.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewStatus.APPROVED
-            AND NOT EXISTS (
-              SELECT 1
-              FROM Review r2
-              WHERE r2.annotation = a
-                AND r2.reviewedAt > r.reviewedAt
-            )
-        )
-      """, countQuery = """
-      SELECT COUNT(a)
-      FROM Annotation a
-      JOIN a.annotatorTask at
-      JOIN at.project p
-      WHERE a.annotator.id = :annotatorId
-        AND p.id = :projectId
-        AND p.isDeleted = false
-        AND EXISTS (
-          SELECT 1
-          FROM Review r
-          WHERE r.annotation = a
-            AND r.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.ReviewStatus.APPROVED
-            AND NOT EXISTS (
-              SELECT 1
-              FROM Review r2
-              WHERE r2.annotation = a
-                AND r2.reviewedAt > r.reviewedAt
-            )
-        )
-      """)
-  Page<Annotation> findApprovedByAnnotatorIdAndProjectId(
-      @Param("annotatorId") Long annotatorId,
-      @Param("projectId") Long projectId,
-      Pageable pageable);
 }

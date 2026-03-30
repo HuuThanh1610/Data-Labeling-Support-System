@@ -44,15 +44,6 @@ public class LabelController {
         return ResponseEntity.ok(labels);
     }
 
-    @GetMapping("/label-schemas/{schemaId}/labels/{labelId}")
-    @Operation(summary = "Get label by ID", description = "Retrieve a specific label")
-    public ResponseEntity<LabelResponse> getLabelById(
-            @PathVariable Long schemaId,
-            @PathVariable Long labelId) {
-        LabelResponse label = labelService.getLabelById(labelId);
-        return ResponseEntity.ok(label);
-    }
-
     @PostMapping("/labels/projects/{projectId}/tasks/{taskId}")
     @Operation(summary = "Create label while annotating", description = "Allow annotator to create a new label in the task label schema if it does not exist")
     public ResponseEntity<ApiResponse<LabelResponse>> createLabelWhileAnnotating(
@@ -68,30 +59,5 @@ public class LabelController {
                 .body(ApiResponse.success("Label created successfully", response));
     }
 
-    @PutMapping("/labels/projects/{projectId}/tasks/{taskId}/{labelId}")
-    @Operation(summary = "Update label while annotating", description = "Allow annotator to update only labels created by themselves in the task label schema")
-    public ResponseEntity<ApiResponse<LabelResponse>> updateLabelWhileAnnotating(
-            @PathVariable Long projectId,
-            @PathVariable Long taskId,
-            @PathVariable Long labelId,
-            @Valid @RequestBody UpdateLabelRequest request,
-            @AuthenticationPrincipal User currentUser) {
-
-        LabelResponse response = annotationService.updateLabelWhileAnnotating(
-                projectId, taskId, labelId, request, currentUser.getId());
-
-        return ResponseEntity.ok(ApiResponse.success("Label updated successfully", response));
     }
 
-    @DeleteMapping("/labels/projects/{projectId}/tasks/{taskId}/{labelId}")
-    @Operation(summary = "Delete label while annotating", description = "Allow annotator to delete only labels created by themselves in the task label schema")
-    public ResponseEntity<ApiResponse<Void>> deleteLabelWhileAnnotating(
-            @PathVariable Long projectId,
-            @PathVariable Long taskId,
-            @PathVariable Long labelId,
-            @AuthenticationPrincipal User currentUser) {
-
-        annotationService.deleteLabelWhileAnnotating(projectId, taskId, labelId, currentUser.getId());
-        return ResponseEntity.ok(ApiResponse.success("Label deleted successfully", null));
-    }
-}

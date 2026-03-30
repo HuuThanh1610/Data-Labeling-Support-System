@@ -38,12 +38,5 @@ public class LabelingGuidelineController {
         return ResponseEntity.ok(guidelines);
     }
 
-    @GetMapping("/{guidelineId}")
-    @Operation(summary = "Get guideline by ID", description = "Retrieve a specific guideline")
-    public ResponseEntity<GuidelineResponse> getGuidelineById(
-            @PathVariable Long projectId,
-            @PathVariable Long guidelineId) {
-        GuidelineResponse guideline = guidelineService.getGuidelineById(guidelineId);
-        return ResponseEntity.ok(guideline);
     }
-}
+
