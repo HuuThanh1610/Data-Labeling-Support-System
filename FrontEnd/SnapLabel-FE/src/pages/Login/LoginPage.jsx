@@ -25,7 +25,7 @@ const LoginPage = () => {
     }
   }, [dispatch, token]);
 
-  // Redirect nếu đã login
+  // Redirect n?u d� login
   useEffect(() => {
     if (token && user) {
       const userRole = user.role || user.roleName;
@@ -34,9 +34,9 @@ const LoginPage = () => {
       } else if (userRole === "MANAGER") {
         navigate("/manager/dashboard", { replace: true });
       } else if (userRole === "REVIEWER") {
-        navigate("/reviewer/dashboard", { replace: true });
+        navigate("/reviewer/queue", { replace: true });
       } else if (userRole === "ANNOTATOR") {
-        navigate("/annotator/dashboard", { replace: true });
+        navigate("/annotator/tasks", { replace: true });
       }
     }
   }, [token, user, navigate]);
@@ -52,7 +52,7 @@ const LoginPage = () => {
       loginRequest({
         username: form.username.trim(),
         password: form.password,
-        navigate, // Truyền navigate vào saga
+        navigate, // Truy?n navigate v�o saga
       }),
     );
   };
@@ -63,7 +63,7 @@ const LoginPage = () => {
   if (isRestoring) {
     return (
       <div className="min-h-screen bg-linear-to-br from-slate-100 via-white to-indigo-50 flex items-center justify-center">
-        <div className="text-slate-600">Đang khôi phục phiên đăng nhập...</div>
+        <div className="text-slate-600">Restoring login session...</div>
       </div>
     );
   }
@@ -73,10 +73,10 @@ const LoginPage = () => {
       <div className="w-full max-w-md">
         <div className="bg-white/90 backdrop-blur shadow-2xl rounded-2xl p-8 border border-slate-100">
           <h1 className="text-2xl font-semibold text-slate-900 text-center mb-2">
-            Chào mừng trở lại
+            Welcome back
           </h1>
           <p className="text-sm text-slate-500 text-center mb-6">
-            Đăng nhập bằng tài khoản do Admin cung cấp.
+            Sign in with an account provided by Admin.
           </p>
 
           <form className="space-y-5" onSubmit={handleSubmit}>
@@ -85,14 +85,14 @@ const LoginPage = () => {
                 htmlFor="username"
                 className="block text-sm font-medium text-slate-700"
               >
-                Tên đăng nhập
+                Username
               </label>
               <input
                 id="username"
                 name="username"
                 type="text"
                 autoComplete="username"
-                placeholder="Nhập username"
+                placeholder="Enter username"
                 value={form.username}
                 onChange={handleChange}
                 className="w-full rounded-xl border border-slate-200 px-4 py-3 text-slate-900 placeholder:text-slate-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-indigo-400 transition"
@@ -104,7 +104,7 @@ const LoginPage = () => {
                 htmlFor="password"
                 className="block text-sm font-medium text-slate-700"
               >
-                Mật khẩu
+                Password
               </label>
               <div className="relative">
                 <input
@@ -112,7 +112,7 @@ const LoginPage = () => {
                   name="password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
-                  placeholder="Nhập mật khẩu"
+                  placeholder="Enter password"
                   value={form.password}
                   onChange={handleChange}
                   className="w-full rounded-xl border border-slate-200 px-4 py-3 pr-12 text-slate-900 placeholder:text-slate-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 focus:border-indigo-400 transition"
@@ -164,7 +164,7 @@ const LoginPage = () => {
 
             {error && (
               <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
-                {typeof error === "string" ? error : "Đăng nhập thất bại"}
+                {typeof error === "string" ? error : "Login failed"}
               </div>
             )}
 
@@ -178,7 +178,7 @@ const LoginPage = () => {
                   : "bg-indigo-500 hover:bg-indigo-600 hover:shadow-xl"
               }`}
             >
-              {loading ? "Đang xử lý..." : "Đăng nhập"}
+              {loading ? "Processing..." : "Sign in"}
             </button>
           </form>
         </div>

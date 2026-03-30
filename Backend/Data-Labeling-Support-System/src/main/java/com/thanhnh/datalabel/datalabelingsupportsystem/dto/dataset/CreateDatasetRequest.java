@@ -13,9 +13,6 @@ public class CreateDatasetRequest {
     @Schema(description = "Name of the dataset", example = "Traffic Signs Dataset")
     private String name;
     
-    @Schema(description = "Storage URL (optional)", example = "")
-    private String storageUrl;
-    
     @Schema(description = "Upload files (ZIP file or multiple image files)", type = "array", format = "binary")
     private List<MultipartFile> files;
 }

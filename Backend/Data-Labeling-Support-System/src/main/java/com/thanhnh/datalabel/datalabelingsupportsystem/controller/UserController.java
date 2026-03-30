@@ -2,6 +2,7 @@ package com.thanhnh.datalabel.datalabelingsupportsystem.controller;
 
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.ApiResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.CreateUserRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.ImportUserResult;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.RoleDTO;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.UpdateUserRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.UserDTO;
@@ -19,11 +20,13 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -170,6 +173,44 @@ public class UserController {
         }
     }
 
+    @PostMapping(value = "/admin/users/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(
+            summary = "Import users from Excel file", 
+            description = "Upload an Excel file (.xlsx) to import multiple users. " +
+                    "Excel format: Row 1 (Header): username | email | password | fullName | roleName. " +
+                    "Data rows start from row 2. roleName must be one of: MANAGER, ANNOTATOR, REVIEWER (ADMIN role is not allowed). " +
+                    "Returns summary with successful imports and errors for failed rows."
+    )
+    public ResponseEntity<ApiResponse<ImportUserResult>> importUsers(
+            @Parameter(description = "Excel file (.xlsx) containing user data")
+            @RequestParam("file") MultipartFile file
+    ) {
+        try {
+            // Validate file
+            if (file.isEmpty()) {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body(ApiResponse.error("File is empty"));
+            }
+            
+            String filename = file.getOriginalFilename();
+            if (filename == null || !filename.endsWith(".xlsx")) {
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                        .body(ApiResponse.error("Only .xlsx files are allowed"));
+            }
+            
+            ImportUserResult result = userService.importUsersFromExcel(file);
+            
+            String message = String.format("Import completed: %d successful, %d failed out of %d total rows",
+                    result.getSuccessCount(), result.getFailureCount(), result.getTotalRows());
+            
+            return ResponseEntity.ok(ApiResponse.success(message, result));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to import users: " + e.getMessage()));
+        }
+    }
+
     // ====================== OTHER ROLE-BASED ENDPOINTS ======================
 
     @GetMapping("/admin/dashboard")
@@ -197,5 +238,18 @@ public class UserController {
     @Operation(summary = "Label Data", description = "Label data - All authenticated users can access")
     public ResponseEntity<String> labelData() {
         return ResponseEntity.ok("Label Data");
+    }
+
+    @GetMapping("/manager/users")
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
+    @Operation(summary = "Get annotators & reviewers", description = "Fetch ACTIVE users with role ANNOTATOR or REVIEWER - accessible to ADMIN and MANAGER")
+    public ResponseEntity<ApiResponse<List<UserDTO>>> getAnnotatorsAndReviewers() {
+        try {
+            List<UserDTO> users = userService.getUsersByRoles(List.of("ANNOTATOR", "REVIEWER"));
+            return ResponseEntity.ok(ApiResponse.success("Users retrieved successfully", users));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ApiResponse.error("Failed to retrieve users: " + e.getMessage()));
+        }
     }
 }

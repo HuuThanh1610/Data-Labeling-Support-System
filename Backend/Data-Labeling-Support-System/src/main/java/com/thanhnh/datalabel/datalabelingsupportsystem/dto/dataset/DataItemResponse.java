@@ -13,6 +13,6 @@ public class DataItemResponse {
     private Long id;
     private Long datasetId;
     private String fileName;
-    private String fileUrl;
-    private Map<String, Object> metadata;
+    private String fileUrl; // Cloudinary CDN URL
+    private Map<String, Object> metadata; // Contains cloudinary_public_id, source, dimensions, etc.
 }

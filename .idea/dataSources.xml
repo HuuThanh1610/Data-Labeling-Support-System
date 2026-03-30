@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="DataSourceManagerImpl" format="xml" multifile-model="true">
-    <data-source source="LOCAL" name="postgres@localhost" uuid="cb6f782a-6b7b-4fc0-9128-796e29e39ab2">
+    <data-source source="LOCAL" name="postgres@localhost" uuid="47076c3c-4ec8-4b23-bce5-c8ccee8e13eb">
       <driver-ref>postgresql</driver-ref>
       <synchronize>true</synchronize>
       <jdbc-driver>org.postgresql.Driver</jdbc-driver>
@@ -13,7 +13,7 @@
       </jdbc-additional-properties>
       <working-dir>$ProjectFileDir$</working-dir>
     </data-source>
-    <data-source source="LOCAL" name="data_labeling_db@localhost" uuid="0d607fc8-1c56-49b8-ae9a-4ef151e0369b">
+    <data-source source="LOCAL" name="data_labeling_db@localhost" uuid="87cce461-4795-401b-b63a-2bf715764626">
       <driver-ref>postgresql</driver-ref>
       <synchronize>true</synchronize>
       <imported>true</imported>

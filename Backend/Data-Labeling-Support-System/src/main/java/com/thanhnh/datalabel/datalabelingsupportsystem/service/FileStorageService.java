@@ -176,4 +176,37 @@ public class FileStorageService {
             log.error("Error deleting dataset files", e);
         }
     }
+
+    /**
+     * List all files in a dataset directory
+     * @return List of relative file paths
+     */
+    public List<String> listDatasetFiles(String projectId, String datasetId) throws IOException {
+        List<String> files = new ArrayList<>();
+        Path datasetPath = Paths.get(uploadDir, "projects", projectId, "datasets", datasetId);
+        
+        if (!Files.exists(datasetPath)) {
+            log.warn("Dataset directory does not exist: {}", datasetPath);
+            return files;
+        }
+        
+        Files.walk(datasetPath)
+            .filter(Files::isRegularFile)
+            .filter(path -> isImageFile(path.getFileName().toString()))
+            .forEach(path -> {
+                String relativePath = Paths.get("projects", projectId, "datasets", datasetId, path.getFileName().toString()).toString();
+                files.add(relativePath);
+            });
+        
+        log.info("Found {} files in dataset {}", files.size(), datasetId);
+        return files;
+    }
+    
+    /**
+     * Get the upload directory path
+     * @return Upload directory path
+     */
+    public String getUploadDir() {
+        return uploadDir;
+    }
 }

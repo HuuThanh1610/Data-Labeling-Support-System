@@ -3,6 +3,7 @@ import { createSlice } from "@reduxjs/toolkit";
 const initialState = {
   users: [],
   roles: [],
+  importResult: null,
   pagination: {
     page: 0,
     size: 10,
@@ -99,6 +100,20 @@ const adminSlice = createSlice({
       state.error = action.payload;
     },
 
+    // Import Users
+    importUsersRequest: (state) => {
+      state.loading = true;
+      state.error = null;
+    },
+    importUsersSuccess: (state, action) => {
+      state.loading = false;
+      state.importResult = action.payload;
+    },
+    importUsersFailure: (state, action) => {
+      state.loading = false;
+      state.error = action.payload;
+    },
+
     clearError: (state) => {
       state.error = null;
     },
@@ -121,6 +136,9 @@ export const {
   updateUserStatusRequest,
   updateUserStatusSuccess,
   updateUserStatusFailure,
+  importUsersRequest,
+  importUsersSuccess,
+  importUsersFailure,
   clearError,
 } = adminSlice.actions;
 

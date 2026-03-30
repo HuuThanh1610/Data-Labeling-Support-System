@@ -2,6 +2,11 @@ package com.thanhnh.datalabel.datalabelingsupportsystem.controller;
 
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.CreateProjectRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.ProjectResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.UpdateProjectRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.finalization.ProjectFinalizationOverviewResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.finalization.ProjectFinalizationSubmitRequest;
+import com.thanhnh.datalabel.datalabelingsupportsystem.dto.project.finalization.ProjectFinalizationSubmitResponse;
+import com.thanhnh.datalabel.datalabelingsupportsystem.service.ProjectFinalizationService;
 import com.thanhnh.datalabel.datalabelingsupportsystem.service.ProjectService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -20,6 +25,7 @@ import java.util.List;
 @Tag(name = "Projects", description = "Project management endpoints")
 public class ProjectController {
     private final ProjectService projectService;
+    private final ProjectFinalizationService projectFinalizationService;
 
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
@@ -50,11 +56,54 @@ public class ProjectController {
         return ResponseEntity.ok(projects);
     }
 
+    @GetMapping("/annotator/{annotatorId}")
+    @Operation(summary = "Get projects by annotator", description = "Retrieve all projects where user is an annotator")
+    public ResponseEntity<List<ProjectResponse>> getProjectsByAnnotator(@PathVariable Long annotatorId) {
+        List<ProjectResponse> projects = projectService.getProjectsByAnnotator(annotatorId);
+        return ResponseEntity.ok(projects);
+    }
+
+    @GetMapping("/reviewer/{reviewerId}")
+    @Operation(summary = "Get projects by reviewer", description = "Retrieve all projects where user is a reviewer")
+    public ResponseEntity<List<ProjectResponse>> getProjectsByReviewer(@PathVariable Long reviewerId) {
+        List<ProjectResponse> projects = projectService.getProjectsByReviewer(reviewerId);
+        return ResponseEntity.ok(projects);
+    }
+
+    @PutMapping("/{projectId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(summary = "Update a project", description = "Update an existing project (Manager role required)")
+    public ResponseEntity<ProjectResponse> updateProject(
+            @PathVariable Long projectId,
+            @Valid @RequestBody UpdateProjectRequest request) {
+        ProjectResponse response = projectService.updateProject(projectId, request);
+        return ResponseEntity.ok(response);
+    }
+
     @DeleteMapping("/{projectId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @Operation(summary = "Delete a project", description = "Soft delete a project (Manager role required)")
     public ResponseEntity<Void> deleteProject(@PathVariable Long projectId) {
         projectService.deleteProject(projectId);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{projectId}/finalization/overview")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(summary = "Get project finalization overview", description = "Return approved annotation options for manager consensus finalization")
+    public ResponseEntity<ProjectFinalizationOverviewResponse> getProjectFinalizationOverview(
+            @PathVariable Long projectId) {
+        ProjectFinalizationOverviewResponse response = projectFinalizationService.getFinalizationOverview(projectId);
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/{projectId}/finalization/submit")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @Operation(summary = "Submit project finalization", description = "Save final consensus for all project data items and archive project")
+    public ResponseEntity<ProjectFinalizationSubmitResponse> submitProjectFinalization(
+            @PathVariable Long projectId,
+            @Valid @RequestBody ProjectFinalizationSubmitRequest request) {
+        ProjectFinalizationSubmitResponse response = projectFinalizationService.submitFinalization(projectId, request);
+        return ResponseEntity.ok(response);
     }
 }
