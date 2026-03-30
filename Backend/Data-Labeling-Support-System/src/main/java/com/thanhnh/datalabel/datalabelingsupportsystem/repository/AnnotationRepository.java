@@ -1,8 +1,6 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.repository;
 
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Annotation;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -18,6 +16,8 @@ public interface AnnotationRepository extends JpaRepository<Annotation, Long> {
   Optional<Annotation> findByAnnotatorTaskIdAndDataItemId(Long annotatorTaskId, Long dataItemId);
 
   List<Annotation> findByAnnotatorId(Long annotatorId);
+
+  List<Annotation> findByAnnotatorTaskProjectId(Long projectId);
 
   long countByAnnotatorTaskId(Long annotatorTaskId);
 
