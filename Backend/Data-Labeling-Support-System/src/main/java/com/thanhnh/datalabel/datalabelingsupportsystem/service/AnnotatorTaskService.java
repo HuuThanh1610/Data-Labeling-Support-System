@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import org.hibernate.grammars.hql.HqlParser;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -172,6 +173,7 @@ public class AnnotatorTaskService {
             ? AnnotatorTaskStatus.RELABEL_SUBMITTED
             : AnnotatorTaskStatus.SUBMITTED;
         task.setStatus(targetStatus);
+        task.setCompletedAt(LocalDateTime.now());
         annotatorTaskRepository.save(task);
 
         // Mark all active review tasks as pending review when annotator submits.
