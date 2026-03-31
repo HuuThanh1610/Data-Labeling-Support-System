@@ -214,6 +214,7 @@ public class ReviewTaskService {
         }
 
         task.setStatus(ReviewTaskStatus.COMPLETED);
+        task.setCompletedAt(LocalDateTime.now());
         reviewTaskRepository.save(task);
 
         return convertToResponse(task);
