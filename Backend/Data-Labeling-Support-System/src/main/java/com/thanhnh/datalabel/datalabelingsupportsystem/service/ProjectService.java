@@ -145,40 +145,6 @@ public class ProjectService {
         return mapToResponse(project);
     }
 
-    @Transactional(readOnly = true)
-    public List<ProjectResponse> getProjectsByManager(Long managerId) {
-        return projectRepository.findByManagerIdAndIsDeletedFalse(managerId)
-                .stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
-    }
-
-    @Transactional(readOnly = true)
-    public List<ProjectResponse> getProjectsByAnnotator(Long annotatorId) {
-        List<ProjectMember> projectMembers = projectMemberRepository.findByUserIdAndIsActiveTrue(annotatorId);
-
-        return projectMembers.stream()
-                .filter(member -> member
-                        .getProjectRole() == com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectRole.ANNOTATOR)
-                .map(ProjectMember::getProject)
-                .filter(project -> !project.getIsDeleted())
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
-    }
-
-    @Transactional(readOnly = true)
-    public List<ProjectResponse> getProjectsByReviewer(Long reviewerId) {
-        List<ProjectMember> projectMembers = projectMemberRepository.findByUserIdAndIsActiveTrue(reviewerId);
-
-        return projectMembers.stream()
-                .filter(member -> member
-                        .getProjectRole() == com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectRole.REVIEWER)
-                .map(ProjectMember::getProject)
-                .filter(project -> !project.getIsDeleted())
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
-    }
-
     @Transactional
     public void deleteProject(Long id) {
         Project project = projectRepository.findByIdAndIsDeletedFalse(id)
@@ -1046,27 +1012,6 @@ public class ProjectService {
     }
 
     /**
-     * Validate task dates against project timeline
-     */
-    private void validateTaskDates(LocalDateTime taskStart, LocalDateTime taskDue,
-            LocalDateTime projectStart, LocalDateTime projectEnd) {
-        if (taskStart != null && taskDue != null) {
-            if (taskDue.isBefore(taskStart) || taskDue.isEqual(taskStart)) {
-                throw new IllegalArgumentException("Task due date must be after start date");
-            }
-        }
-
-        // Task should be within project timeline
-        if (projectStart != null && taskStart != null && taskStart.isBefore(projectStart)) {
-            log.warn("Task start date is before project start date. Adjusting to project start.");
-        }
-
-        if (projectEnd != null && taskDue != null && taskDue.isAfter(projectEnd)) {
-            log.warn("Task due date is after project end date. This may cause timeline issues.");
-        }
-    }
-
-    /**
      * Handle project status changes and update related tasks
      */
     @Transactional
@@ -1224,45 +1169,6 @@ public class ProjectService {
         }
 
         log.info("Archived {} tasks for removed dataset {}", tasksToArchive.size(), datasetId);
-    }
-
-    /**
-     * Update tasks when project dates change
-     */
-    @Transactional
-    public void updateTaskDatesForProject(Long projectId, LocalDateTime newProjectEnd) {
-        if (newProjectEnd == null) {
-            return;
-        }
-
-        List<AnnotatorTask> tasks = annotatorTaskRepository.findByProjectId(projectId);
-        int updatedCount = 0;
-
-        for (AnnotatorTask task : tasks) {
-            // Only update tasks that are not completed
-            if (task.getStatus() == AnnotatorTaskStatus.ASSIGNED
-                    || task.getStatus() == AnnotatorTaskStatus.IN_PROGRESS) {
-                // If task due date is after new project end, adjust it
-                if (task.getDueDate().isAfter(newProjectEnd)) {
-                    task.setDueDate(newProjectEnd.minusDays(1)); // Set to 1 day before project end
-                    annotatorTaskRepository.save(task);
-                    updatedCount++;
-
-                    // Update related review tasks
-                    List<ReviewTask> reviewTasks = reviewTaskRepository.findByAnnotatorTaskId(task.getId());
-                    for (ReviewTask reviewTask : reviewTasks) {
-                        if (reviewTask.getDueDate().isAfter(newProjectEnd)) {
-                            reviewTask.setDueDate(newProjectEnd);
-                            reviewTaskRepository.save(reviewTask);
-                        }
-                    }
-                }
-            }
-        }
-
-        if (updatedCount > 0) {
-            log.info("Updated due dates for {} tasks to align with new project end date", updatedCount);
-        }
     }
 
     /**

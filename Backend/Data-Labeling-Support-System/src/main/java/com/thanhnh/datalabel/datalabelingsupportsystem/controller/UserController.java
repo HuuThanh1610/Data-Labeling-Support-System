@@ -1,5 +1,27 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.controller;
 
+import java.util.List;
+import java.util.stream.Collectors;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.ApiResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.CreateUserRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.ImportUserResult;
@@ -9,27 +31,13 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.dto.UserDTO;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.UserStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.repository.RoleRepository;
 import com.thanhnh.datalabel.datalabelingsupportsystem.service.UserService;
+
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
-
-import java.util.List;
-import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping()
@@ -41,12 +49,7 @@ public class UserController {
     private final UserService userService;
     private final RoleRepository roleRepository;
 
-    @GetMapping("/user/profile")
-    @Operation(summary = "Get current user profile", description = "Get the profile of the currently authenticated user")
-    public ResponseEntity<?> getCurrentUser(@AuthenticationPrincipal UserDetails userDetails) {
-        return ResponseEntity.ok(userDetails);
-    }
-
+    // ====================== ADMIN CRUD OPERATIONS ======================
     // ====================== ADMIN CRUD OPERATIONS ======================
     
     @GetMapping("/admin/users")
@@ -213,34 +216,8 @@ public class UserController {
 
     // ====================== OTHER ROLE-BASED ENDPOINTS ======================
 
-    @GetMapping("/admin/dashboard")
-    @PreAuthorize("hasRole('ADMIN')")
-    @Operation(summary = "Admin Dashboard", description = "Access admin dashboard - ADMIN role required")
-    public ResponseEntity<String> adminDashboard() {
-        return ResponseEntity.ok("Welcome to Admin Dashboard");
-    }
-
-    @GetMapping("/manager/projects")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
-    @Operation(summary = "Manager Projects", description = "Manage projects - ADMIN or MANAGER role required")
-    public ResponseEntity<String> managerProjects() {
-        return ResponseEntity.ok("Manager Projects");
-    }
-
-    @GetMapping("/reviewer/review")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'REVIEWER')")
-    @Operation(summary = "Review Tasks", description = "Review labeled data - ADMIN, MANAGER or REVIEWER role required")
-    public ResponseEntity<String> reviewTasks() {
-        return ResponseEntity.ok("Review Tasks");
-    }
-
-    @GetMapping("/annotator/label")
-    @Operation(summary = "Label Data", description = "Label data - All authenticated users can access")
-    public ResponseEntity<String> labelData() {
-        return ResponseEntity.ok("Label Data");
-    }
-
     @GetMapping("/manager/users")
+
     @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
     @Operation(summary = "Get annotators & reviewers", description = "Fetch ACTIVE users with role ANNOTATOR or REVIEWER - accessible to ADMIN and MANAGER")
     public ResponseEntity<ApiResponse<List<UserDTO>>> getAnnotatorsAndReviewers() {

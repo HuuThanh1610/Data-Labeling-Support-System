@@ -11,8 +11,6 @@ import java.util.Optional;
 
 @Repository
 public interface DatasetRepository extends JpaRepository<Dataset, Long> {
-    @Query("SELECT d FROM Dataset d JOIN d.projects p WHERE p.id = :projectId AND d.isDeleted = false")
-    List<Dataset> findByProjectIdAndIsDeletedFalse(@Param("projectId") Long projectId);
     
     Optional<Dataset> findByIdAndIsDeletedFalse(Long id);
     

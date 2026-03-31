@@ -8,7 +8,5 @@ import java.util.Optional;
 
 @Repository
 public interface ErrorTypeRepository extends JpaRepository<ErrorType, Long> {
-    Optional<ErrorType> findByName(String name);
-
     boolean existsByName(String name);
 }

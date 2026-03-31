@@ -11,9 +11,6 @@ import java.util.Optional;
 
 @Repository
 public interface ProjectRepository extends JpaRepository<Project, Long> {
-    List<Project> findByManagerIdAndIsDeletedFalse(Long managerId);
-    
-    List<Project> findByStatusAndIsDeletedFalse(ProjectStatus status);
     
     Optional<Project> findByIdAndIsDeletedFalse(Long id);
     
