@@ -172,6 +172,7 @@ public class AnnotatorTaskService {
             ? AnnotatorTaskStatus.RELABEL_SUBMITTED
             : AnnotatorTaskStatus.SUBMITTED;
         task.setStatus(targetStatus);
+        task.setCompletedAt(LocalDateTime.now());
         annotatorTaskRepository.save(task);
 
         // Mark all active review tasks as pending review when annotator submits.
