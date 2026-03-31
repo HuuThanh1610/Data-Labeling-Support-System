@@ -4,8 +4,18 @@ import { deleteCookie, getCookie } from "../helper/cookie";
 const rawBase = (
   import.meta.env.VITE_BASE_URL || "http://localhost:8080"
 ).replace(/\/$/, "");
+
+const ensureApiContextPath = (url) => {
+  const normalized = String(url || "").trim().replace(/\/+$/, "");
+  if (!normalized) return "";
+  if (/\/api$/i.test(normalized)) {
+    return normalized;
+  }
+  return `${normalized}/api`;
+};
+
 export const apiOrigin = rawBase;
-export const baseURL = `${apiOrigin}`;
+export const baseURL = ensureApiContextPath(apiOrigin);
 let isHandlingAuthError = false;
 
 const toWebSocketProtocol = (url) => {

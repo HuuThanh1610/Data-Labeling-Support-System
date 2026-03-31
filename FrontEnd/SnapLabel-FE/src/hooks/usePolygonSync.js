@@ -4,6 +4,7 @@ import {
   getPolygonColor,
   hexToRgba,
 } from "../helper/polygonHelper";
+import { imagePointToCanvasPoint } from "../helper/annotationGeometryHelper";
 
 export const usePolygonSync = (
   fabricCanvas,
@@ -43,14 +44,9 @@ export const usePolygonSync = (
       getCurrentItemPolygons().forEach((polygon, index) => {
         try {
           const color = getPolygonColor(polygon, labelSchema);
-          const scaleX = imageRef.scaleX ?? imageRef.scale ?? 1;
-          const scaleY = imageRef.scaleY ?? imageRef.scale ?? 1;
-          const offsetX = imageRef.offsetX ?? 0;
-          const offsetY = imageRef.offsetY ?? 0;
-          const canvasPoints = (polygon.points || []).map((point) => ({
-            x: offsetX + Number(point.x || 0) * scaleX,
-            y: offsetY + Number(point.y || 0) * scaleY,
-          }));
+          const canvasPoints = (polygon.points || []).map((point) =>
+            imagePointToCanvasPoint(point, imageRef),
+          );
 
           if (canvasPoints.length < 3) return;
 

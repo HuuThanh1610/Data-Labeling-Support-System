@@ -10,7 +10,6 @@ import {
   buildTaskProgressStorageKey,
   buildTaskStorageKeys,
 } from "../../../constant/unifiedAnnotation/storageKeys";
-import { toIdKey } from "../../../util/unifiedAnnotation/annotationResultUtils";
 import {
   loadTaskMetaFromSession,
   loadTaskStartedAt,
@@ -331,7 +330,6 @@ const UnifiedAnnotationPage = () => {
   const resolvedApiError = apiError || externalApiError;
 
   const {
-    handleAnnotationTypeChange,
     handleLabelSelect,
     handleBoundingBoxDelete,
     handlePolygonDelete,
@@ -384,16 +382,6 @@ const UnifiedAnnotationPage = () => {
   };
 
   // --- Derived ---
-  const currentItemBoxes = currentItem
-    ? boundingBoxes.filter(
-        (box) => toIdKey(box.itemId) === toIdKey(currentItem.id),
-      )
-    : [];
-  const currentItemPolygons = currentItem
-    ? polygons.filter(
-        (polygon) => toIdKey(polygon.itemId) === toIdKey(currentItem.id),
-      )
-    : [];
   const activeBoxLabel =
     effectiveLabelSchema
       .flatMap((schema) => schema.labels || [])
@@ -403,10 +391,6 @@ const UnifiedAnnotationPage = () => {
       .flatMap((schema) => schema.labels || [])
       .find((label) => String(label.id) === String(activePolygonLabelId)) ||
     null;
-  const isTypeLocked =
-    currentItemBoxes.length > 0 ||
-    currentItemPolygons.length > 0 ||
-    effectiveSelectedLabels.length > 0;
   const totalCount = effectiveDataItems.length;
 
   const isInitialLoading = !hasInitialized && !resolvedApiError;
@@ -466,9 +450,7 @@ const UnifiedAnnotationPage = () => {
       handleClearSelection={handleClearSelection}
       handleSubmitAnnotation={handleSubmitAnnotation}
       submitting={submitting}
-      isTypeLocked={isTypeLocked}
       selectedLabels={effectiveSelectedLabels}
-      handleAnnotationTypeChange={handleAnnotationTypeChange}
       handleLabelSelect={handleLabelSelect}
       handleBoundingBoxDelete={handleBoundingBoxDelete}
       handlePolygonDelete={handlePolygonDelete}
