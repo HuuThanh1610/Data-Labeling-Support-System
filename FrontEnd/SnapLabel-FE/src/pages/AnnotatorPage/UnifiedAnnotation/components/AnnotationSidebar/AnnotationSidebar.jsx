@@ -22,7 +22,6 @@ const TYPE_LABELS = {
 
 function AnnotationSidebar({
   annotationType,
-  isTypeLocked,
   schemaAnnotationType,
   labelSchema,
   selectedLabels,
@@ -31,7 +30,6 @@ function AnnotationSidebar({
   polygons,
   selectedBoxId,
   selectedPolygonId,
-  onTypeChange,
   onLabelSelect,
   onBoxSelect,
   onPolygonSelect,
@@ -82,72 +80,19 @@ function AnnotationSidebar({
       className="w-80 bg-white border-l border-gray-200 flex flex-col"
       data-annotation-sidebar="true"
     >
-      {schemaAnnotationType ? (
-        <div className="border-b border-gray-200 p-4">
-          <h3 className="text-sm font-medium text-gray-700">
-            Current annotation type
-          </h3>
-          <p className="text-lg font-medium text-gray-900 mt-1">
-            {currentTypeLabel}
-          </p>
-          {currentTypeDesc && (
-            <p className="text-sm text-gray-500 mt-1">{currentTypeDesc}</p>
-          )}
-        </div>
-      ) : (
-        <div className="border-b border-gray-200 p-4">
-          <h3 className="text-lg font-medium text-gray-900 mb-4">
-            Choose annotation type
-          </h3>
-          <div className="space-y-2">
-            {[
-              {
-                value: "classification",
-                label: "Image classification",
-                desc: "Assign labels to the whole image",
-              },
-              {
-                value: "bounding_box",
-                label: "Object detection",
-                desc: "Draw boxes around objects in the image",
-              },
-              {
-                value: "polygon",
-                label: "Polygon",
-                desc: "Draw polygon regions around objects",
-              },
-            ].map(({ value, label, desc }) => (
-              <label
-                key={value}
-                className={`flex items-center ${
-                  isTypeLocked && annotationType !== value ? "opacity-50" : ""
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="annotationType"
-                  value={value}
-                  checked={annotationType === value}
-                  onChange={(event) => onTypeChange(event.target.value)}
-                  disabled={isTypeLocked && annotationType !== value}
-                  className="mr-3"
-                />
-                <div>
-                  <div className="font-medium">{label}</div>
-                  <div className="text-sm text-gray-500">{desc}</div>
-                </div>
-              </label>
-            ))}
-          </div>
-          {annotationType && (
-            <p className="text-xs text-gray-500 mt-3">
-              Current annotation type: {currentTypeLabel}
-            </p>
-          )}
-        </div>
-      )}
+      <div className="border-b border-gray-200 p-4">
+        <h3 className="text-sm font-medium text-gray-700">
+          Current annotation type
+        </h3>
+        <p className="text-lg font-medium text-gray-900 mt-1">
+          {currentTypeLabel}
+        </p>
+        {currentTypeDesc && (
+          <p className="text-sm text-gray-500 mt-1">{currentTypeDesc}</p>
+        )}
+      </div>
 
-      {annotationType === "classification" && (
+      {resolvedType === "classification" && (
         <div className="flex-1 p-4 overflow-auto">
           <h3 className="text-lg font-medium text-gray-900 mb-4">
             Choose labels
@@ -195,7 +140,7 @@ function AnnotationSidebar({
         </div>
       )}
 
-      {annotationType === "bounding_box" && (
+      {resolvedType === "bounding_box" && (
         <div className="flex-1 p-4 overflow-auto">
           <h3 className="text-lg font-medium text-gray-900 mb-4">
             Annotation details
@@ -252,7 +197,7 @@ function AnnotationSidebar({
         </div>
       )}
 
-      {annotationType === "polygon" && (
+      {resolvedType === "polygon" && (
         <div className="flex-1 p-4 overflow-auto">
           <h3 className="text-lg font-medium text-gray-900 mb-4">
             Annotation details
@@ -312,10 +257,10 @@ function AnnotationSidebar({
         </div>
       )}
 
-      {!annotationType && (
+      {!resolvedType && (
         <div className="flex-1 p-4 flex items-center justify-center">
           <p className="text-sm text-gray-400">
-            Choose an annotation type to get started
+            No annotation type configured
           </p>
         </div>
       )}

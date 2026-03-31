@@ -1,49 +1,39 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
-import { apiClient } from "../../constant/common";
+import { useDispatch, useSelector } from "react-redux";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import useRealtimeRefresh from "../../hooks/useRealtimeRefresh";
+import { fetchProjectsRequest } from "../../feature/project/projectSlice";
+import { fetchManagerDashboardRequest } from "../../feature/managerDashboard/managerDashboardSlice";
 import { ManagerDashboardLoadingSkeleton } from "./components/ManagerFlowSkeletons";
 
-const TASK_STATUSES = [
-  "ASSIGNED",
-  "IN_PROGRESS",
-  "SUBMITTED",
-  "APPROVED",
-  "REJECTED",
-  "ARCHIVED",
-];
-
-const TASK_STATUS_LABELS = {
-  ASSIGNED: "Assigned",
-  IN_PROGRESS: "In progress",
-  SUBMITTED: "Submitted",
-  APPROVED: "Approved",
-  REJECTED: "Rejected",
-  ARCHIVED: "Archived",
-};
-
-const PROJECT_STATUS_STYLES = {
-  DRAFT: "bg-slate-50 text-slate-700 border-slate-200",
-  ACTIVE: "bg-indigo-50 text-indigo-700 border-indigo-200",
-  ARCHIVED: "bg-amber-50 text-amber-700 border-amber-200",
-};
-
-const EMPTY_REVIEW_STATS = {
-  totalAnnotations: 0,
-  pendingReview: 0,
-  approved: 0,
-  rejected: 0,
-  needFix: 0,
-  reviewCompletionRate: 0,
-};
+const TREND_PERIOD_OPTIONS = ["DAY", "WEEK", "MONTH"];
+const TREND_RANGE_OPTIONS = [7, 14, 30, 60, 90, 180, 365];
 
 const toNumber = (value) => {
-  const numberValue = Number(value);
-  return Number.isFinite(numberValue) ? numberValue : 0;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
 };
 
+const safeList = (value) => (Array.isArray(value) ? value : []);
+
+const formatNumber = (value) => toNumber(value).toLocaleString();
 const formatPercent = (value) => `${toNumber(value).toFixed(1)}%`;
+const formatSeconds = (value) => `${toNumber(value).toFixed(1)}s`;
 
 const formatDateTime = (value) => {
   if (!value) return "-";
@@ -52,56 +42,32 @@ const formatDateTime = (value) => {
   return date.toLocaleString();
 };
 
-const extractData = (response) => response?.data?.data ?? response?.data ?? null;
+const getPendingReviewCount = (totalAnnotations, approvedCount, rejectedCount) =>
+  Math.max(toNumber(totalAnnotations) - toNumber(approvedCount) - toNumber(rejectedCount), 0);
 
-const getErrorMessage = (error, fallbackMessage) =>
-  error?.response?.data?.message || error?.message || fallbackMessage;
+const hasPositiveValues = (rows, keys) =>
+  safeList(rows).some((row) => safeList(keys).some((key) => toNumber(row?.[key]) > 0));
 
-const safeList = (value) => (Array.isArray(value) ? value : []);
-
-const fetchAllTasksByProject = async (client, projectId) => {
-  const allTasks = [];
-  let page = 0;
-  let totalPages = 1;
-
-  while (page < totalPages) {
-    const response = await client.get(`/tasks/projects/${projectId}`, {
-      params: {
-        page,
-        size: 200,
-        sortBy: "id",
-        sortDir: "ASC",
-      },
-    });
-    const payload = extractData(response) || {};
-    allTasks.push(...safeList(payload.content));
-    totalPages = Math.max(1, toNumber(payload.totalPages) || 1);
-    page += 1;
-  }
-
-  return allTasks;
+const trendTooltipFormatter = (value, name) => {
+  const normalizedName = String(name || "").toLowerCase();
+  if (normalizedName.includes("rate")) return [formatPercent(value), name];
+  if (normalizedName.includes("time")) return [formatSeconds(value), name];
+  return [formatNumber(value), name];
 };
 
-const fetchProjectErrorStats = async (client, projectId) => {
-  try {
-    const response = await client.get(`/reviews/projects/${projectId}/error-stats`);
-    return safeList(extractData(response));
-  } catch (error) {
-    if (error?.response?.status === 404) {
-      const fallbackResponse = await client.get(`/error-types/projects/${projectId}/stats`);
-      return safeList(extractData(fallbackResponse));
-    }
-    throw error;
-  }
+const formatUserName = (row, fallbackLabel = "User") => {
+  if (row?.userName) return row.userName;
+  if (row?.annotatorName) return row.annotatorName;
+  if (row?.userEmail) return row.userEmail;
+  if (row?.annotatorEmail) return row.annotatorEmail;
+  const id = Number(row?.userId ?? row?.annotatorId);
+  return Number.isFinite(id) ? `${fallbackLabel} #${id}` : fallbackLabel;
 };
 
-const safeRequest = async (requestFn, fallbackValue) => {
-  try {
-    const data = await requestFn();
-    return { data, error: null };
-  } catch (error) {
-    return { data: fallbackValue, error };
-  }
+const toShortLabel = (value, maxLength = 18) => {
+  const text = String(value || "-");
+  if (text.length <= maxLength) return text;
+  return `${text.slice(0, Math.max(maxLength - 1, 1))}\u2026`;
 };
 
 function MetricCard({ title, value, subtitle }) {
@@ -114,35 +80,56 @@ function MetricCard({ title, value, subtitle }) {
   );
 }
 
+function EmptyChart({ message = "No data available" }) {
+  return (
+    <div className="mt-4 rounded-lg border border-dashed border-slate-200 py-10 text-center text-sm text-slate-500">
+      {message}
+    </div>
+  );
+}
+
 function DonutCard({ title, subtitle, data, colors }) {
-  const hasData = data.some((item) => toNumber(item.value) > 0);
+  const baseData = useMemo(() => safeList(data), [data]);
+  const nonZeroData = useMemo(
+    () => baseData.filter((item) => toNumber(item?.value) > 0),
+    [baseData],
+  );
+  const colorByName = useMemo(() => {
+    const map = new Map();
+    baseData.forEach((item, index) => {
+      map.set(item?.name, colors[index % colors.length]);
+    });
+    return map;
+  }, [baseData, colors]);
 
   return (
     <div className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
       <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
       <p className="mt-1 text-sm text-slate-600">{subtitle}</p>
-      {!hasData ? (
-        <div className="mt-8 rounded-lg border border-dashed border-slate-200 py-10 text-center text-sm text-slate-500">
-          No data available
-        </div>
+
+      {!nonZeroData.length ? (
+        <EmptyChart />
       ) : (
         <div className="mt-4 h-72">
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
               <Pie
-                data={data}
+                data={nonZeroData}
                 dataKey="value"
                 nameKey="name"
                 innerRadius={62}
                 outerRadius={95}
                 paddingAngle={3}
               >
-                {data.map((entry, index) => (
-                  <Cell key={`${entry.name}-${index}`} fill={colors[index % colors.length]} />
+                {nonZeroData.map((entry, index) => (
+                  <Cell
+                    key={`${entry.name}-${index}`}
+                    fill={colorByName.get(entry?.name) || colors[index % colors.length]}
+                  />
                 ))}
               </Pie>
               <Tooltip
-                formatter={(value, name) => [`${toNumber(value).toLocaleString()}`, name]}
+                formatter={(value, name) => [`${formatNumber(value)}`, name]}
                 contentStyle={{
                   borderRadius: "8px",
                   border: "1px solid #e2e8f0",
@@ -153,324 +140,72 @@ function DonutCard({ title, subtitle, data, colors }) {
           </ResponsiveContainer>
         </div>
       )}
-      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
-        {data.map((item, index) => (
-          <div key={item.name} className="flex items-center gap-2 text-xs text-slate-600">
-            <span
-              className="h-2.5 w-2.5 rounded-full"
-              style={{ backgroundColor: colors[index % colors.length] }}
-            />
-            <span>
-              {item.name}: {toNumber(item.value).toLocaleString()}
-            </span>
-          </div>
-        ))}
-      </div>
+
+      {baseData.length ? (
+        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
+          {baseData.map((item, index) => (
+            <div key={item.name} className="flex items-center gap-2 text-xs text-slate-600">
+              <span
+                className="h-2.5 w-2.5 rounded-full"
+                style={{
+                  backgroundColor: colorByName.get(item?.name) || colors[index % colors.length],
+                }}
+              />
+              <span>
+                {item.name}: {formatNumber(item.value)}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
 
+function SectionTitle({ title, subtitle }) {
+  return (
+    <div>
+      <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
+      {subtitle ? <p className="text-sm text-slate-600">{subtitle}</p> : null}
+    </div>
+  );
+}
 function ManagerDashboardPage() {
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState("");
-  const [dashboardData, setDashboardData] = useState({
-    projects: [],
-    projectRows: [],
-    warnings: [],
-    queueItems: [],
-    queueUnavailableReason: "",
-    metrics: {
-      totalProjects: 0,
-      activeProjects: 0,
-      draftProjects: 0,
-      archivedProjects: 0,
-      totalDatasets: 0,
-      attachedDatasets: 0,
-      availableDatasets: 0,
-      annotatorCount: 0,
-      reviewerCount: 0,
-      totalTasks: 0,
-      totalDataItems: 0,
-      totalAnnotatedItems: 0,
-      taskProgressRate: 0,
-      totalAnnotations: 0,
-      pendingReview: 0,
-      approved: 0,
-      rejected: 0,
-      needFix: 0,
-      reviewCompletionRate: 0,
-    },
-    taskStatusChart: [],
-    reviewStatusChart: [],
-    topErrors: [],
-  });
+  const dispatch = useDispatch();
+  const [trendPeriod, setTrendPeriod] = useState("DAY");
+  const [trendRange, setTrendRange] = useState(30);
 
-  const loadDashboard = useCallback(async (silent = false) => {
-    const client = apiClient();
-    const warnings = [];
+  const { projects, loading: projectsLoading, error: projectsError } = useSelector(
+    (state) => state.project,
+  );
+  const { loading, refreshing, error, lastUpdatedAt, data: dashboardData } = useSelector(
+    (state) => state.managerDashboard,
+  );
 
-    if (silent) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setError("");
-
-    try {
-      const projectsResponse = await client.get("/projects");
-      const projects = safeList(extractData(projectsResponse));
-
-      const [datasetsResult, usersResult] = await Promise.all([
-        safeRequest(async () => safeList(extractData(await client.get("/datasets"))), []),
-        safeRequest(async () => safeList(extractData(await client.get("/manager/users"))), []),
-      ]);
-
-      if (datasetsResult.error) {
-        warnings.push(`Dataset data unavailable: ${getErrorMessage(datasetsResult.error, "Unknown error")}`);
-      }
-      if (usersResult.error) {
-        warnings.push(`User data unavailable: ${getErrorMessage(usersResult.error, "Unknown error")}`);
-      }
-
-      const datasets = datasetsResult.data;
-      const users = usersResult.data;
-
-      const projectBundles = await Promise.all(
-        projects.map(async (project) => {
-          const [tasksResult, reviewStatsResult, errorStatsResult] = await Promise.all([
-            safeRequest(() => fetchAllTasksByProject(client, project.id), []),
-            safeRequest(
-              async () =>
-                extractData(await client.get(`/reviews/projects/${project.id}/stats`)) ||
-                EMPTY_REVIEW_STATS,
-              EMPTY_REVIEW_STATS,
-            ),
-            safeRequest(() => fetchProjectErrorStats(client, project.id), []),
-          ]);
-
-          if (tasksResult.error) {
-            warnings.push(
-              `Tasks unavailable for "${project.name}": ${getErrorMessage(
-                tasksResult.error,
-                "Unknown error",
-              )}`,
-            );
-          }
-          if (reviewStatsResult.error) {
-            warnings.push(
-              `Review stats unavailable for "${project.name}": ${getErrorMessage(
-                reviewStatsResult.error,
-                "Unknown error",
-              )}`,
-            );
-          }
-          if (errorStatsResult.error) {
-            warnings.push(
-              `Error stats unavailable for "${project.name}": ${getErrorMessage(
-                errorStatsResult.error,
-                "Unknown error",
-              )}`,
-            );
-          }
-
-          return {
-            project,
-            tasks: safeList(tasksResult.data),
-            reviewStats: reviewStatsResult.data || EMPTY_REVIEW_STATS,
-            errorStats: safeList(errorStatsResult.data),
-          };
-        }),
-      );
-
-      const queueResult = await safeRequest(async () => {
-        const response = await client.get("/reviews/pending/all", {
-          params: {
-            page: 0,
-            size: 8,
-            sortBy: "annotatedAt",
-            sortDir: "DESC",
-          },
-        });
-        const payload = extractData(response) || {};
-        return safeList(payload.content);
-      }, []);
-
-      const queueItems = queueResult.data;
-      const queueUnavailableReason = queueResult.error
-        ? getErrorMessage(queueResult.error, "Unable to load pending queue")
-        : "";
-
-      const totalProjects = projects.length;
-      const activeProjects = projects.filter((item) => item.status === "ACTIVE").length;
-      const draftProjects = projects.filter((item) => item.status === "DRAFT").length;
-      const archivedProjects = projects.filter((item) => item.status === "ARCHIVED").length;
-      const totalDatasets = datasets.length;
-      const attachedDatasets = datasets.filter((item) => safeList(item.projectIds).length > 0).length;
-      const availableDatasets = totalDatasets - attachedDatasets;
-      const annotatorCount = users.filter((item) => item.roleName === "ANNOTATOR").length;
-      const reviewerCount = users.filter((item) => item.roleName === "REVIEWER").length;
-
-      const taskStatusCounts = TASK_STATUSES.reduce((result, status) => {
-        result[status] = 0;
-        return result;
-      }, {});
-      const reviewTotals = { ...EMPTY_REVIEW_STATS };
-      const errorMap = new Map();
-
-      let totalTasks = 0;
-      let totalDataItems = 0;
-      let totalAnnotatedItems = 0;
-
-      const projectRows = projectBundles.map(({ project, tasks, reviewStats, errorStats }) => {
-        const taskCount = tasks.length;
-        const projectTotalDataItems = tasks.reduce(
-          (sum, task) => sum + toNumber(task.totalDataItems),
-          0,
-        );
-        const projectAnnotatedItems = tasks.reduce(
-          (sum, task) => sum + toNumber(task.annotatedItems),
-          0,
-        );
-        const taskProgressRate =
-          projectTotalDataItems > 0
-            ? (projectAnnotatedItems / projectTotalDataItems) * 100
-            : taskCount > 0
-              ? tasks.reduce((sum, task) => sum + toNumber(task.progress), 0) / taskCount
-              : 0;
-
-        totalTasks += taskCount;
-        totalDataItems += projectTotalDataItems;
-        totalAnnotatedItems += projectAnnotatedItems;
-
-        tasks.forEach((task) => {
-          const status = task?.status;
-          if (status && Object.prototype.hasOwnProperty.call(taskStatusCounts, status)) {
-            taskStatusCounts[status] += 1;
-          }
-        });
-
-        reviewTotals.totalAnnotations += toNumber(reviewStats.totalAnnotations);
-        reviewTotals.pendingReview += toNumber(reviewStats.pendingReview);
-        reviewTotals.approved += toNumber(reviewStats.approved);
-        reviewTotals.rejected += toNumber(reviewStats.rejected);
-        reviewTotals.needFix += toNumber(reviewStats.needFix);
-
-        safeList(errorStats).forEach((entry) => {
-          const key = entry.errorTypeId ?? entry.errorTypeName ?? "unknown";
-          const current = errorMap.get(key) || {
-            errorTypeId: entry.errorTypeId,
-            errorTypeName: entry.errorTypeName || "Unknown",
-            severity: entry.severity || "N/A",
-            count: 0,
-          };
-          current.count += toNumber(entry.count);
-          errorMap.set(key, current);
-        });
-
-        const topProjectError = [...safeList(errorStats)].sort(
-          (a, b) => toNumber(b.count) - toNumber(a.count),
-        )[0];
-
-        return {
-          projectId: project.id,
-          projectName: project.name || `Project #${project.id}`,
-          status: project.status || "UNKNOWN",
-          startDate: project.startDate,
-          endDate: project.endDate,
-          taskCount,
-          totalDataItems: projectTotalDataItems,
-          annotatedItems: projectAnnotatedItems,
-          taskProgressRate,
-          reviewStats: {
-            totalAnnotations: toNumber(reviewStats.totalAnnotations),
-            pendingReview: toNumber(reviewStats.pendingReview),
-            approved: toNumber(reviewStats.approved),
-            rejected: toNumber(reviewStats.rejected),
-            needFix: toNumber(reviewStats.needFix),
-            reviewCompletionRate: toNumber(reviewStats.reviewCompletionRate),
-          },
-          topError:
-            topProjectError && toNumber(topProjectError.count) > 0
-              ? `${topProjectError.errorTypeName} (${toNumber(topProjectError.count)})`
-              : "-",
-        };
-      });
-
-      const taskProgressRate =
-        totalDataItems > 0
-          ? (totalAnnotatedItems / totalDataItems) * 100
-          : totalTasks > 0
-            ? projectRows.reduce((sum, row) => sum + toNumber(row.taskProgressRate), 0) /
-              totalProjects
-            : 0;
-
-      const reviewCompletionRate =
-        reviewTotals.totalAnnotations > 0
-          ? ((reviewTotals.approved + reviewTotals.rejected) / reviewTotals.totalAnnotations) * 100
-          : 0;
-
-      const taskStatusChart = TASK_STATUSES.map((status) => ({
-        name: TASK_STATUS_LABELS[status],
-        value: taskStatusCounts[status],
-      }));
-
-      const reviewStatusChart = [
-        { name: "Approved", value: reviewTotals.approved },
-        { name: "Rejected", value: reviewTotals.rejected },
-        { name: "Need fix", value: reviewTotals.needFix },
-        { name: "Pending review", value: reviewTotals.pendingReview },
-      ];
-
-      const allErrors = [...errorMap.values()].sort((a, b) => b.count - a.count);
-      const totalErrorCount = allErrors.reduce((sum, entry) => sum + entry.count, 0);
-      const topErrors = allErrors.slice(0, 8).map((entry) => ({
-        ...entry,
-        percentage: totalErrorCount > 0 ? (entry.count / totalErrorCount) * 100 : 0,
-      }));
-
-      setDashboardData({
-        projects,
-        projectRows,
-        warnings,
-        queueItems,
-        queueUnavailableReason,
-        metrics: {
-          totalProjects,
-          activeProjects,
-          draftProjects,
-          archivedProjects,
-          totalDatasets,
-          attachedDatasets,
-          availableDatasets,
-          annotatorCount,
-          reviewerCount,
-          totalTasks,
-          totalDataItems,
-          totalAnnotatedItems,
-          taskProgressRate,
-          totalAnnotations: reviewTotals.totalAnnotations,
-          pendingReview: reviewTotals.pendingReview,
-          approved: reviewTotals.approved,
-          rejected: reviewTotals.rejected,
-          needFix: reviewTotals.needFix,
-          reviewCompletionRate,
-        },
-        taskStatusChart,
-        reviewStatusChart,
-        topErrors,
-      });
-    } catch (loadError) {
-      setError(getErrorMessage(loadError, "Unable to load manager dashboard."));
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+  const projectList = useMemo(() => safeList(projects), [projects]);
+  const allProjectIds = useMemo(
+    () =>
+      projectList
+        .map((project) => Number(project?.id))
+        .filter((projectId) => Number.isFinite(projectId)),
+    [projectList],
+  );
+  const allProjectIdsKey = useMemo(() => allProjectIds.join(","), [allProjectIds]);
 
   useEffect(() => {
-    loadDashboard(false);
-  }, [loadDashboard]);
+    dispatch(fetchProjectsRequest());
+  }, [dispatch]);
+
+  useEffect(() => {
+    if (!allProjectIds.length) return;
+    dispatch(
+      fetchManagerDashboardRequest({
+        projectIds: allProjectIds,
+        trendPeriod,
+        trendRange,
+      }),
+    );
+  }, [dispatch, allProjectIdsKey, trendPeriod, trendRange]);
 
   useRealtimeRefresh({
     topics: [
@@ -478,51 +213,371 @@ function ManagerDashboardPage() {
       "/topic/annotator-tasks/refresh",
       "/topic/review-tasks/refresh",
     ],
+    enabled: allProjectIds.length > 0,
     debounceMs: 900,
     onRefresh: () => {
-      loadDashboard(true);
+      if (!allProjectIds.length) return;
+      dispatch(
+        fetchManagerDashboardRequest({
+          projectIds: allProjectIds,
+          trendPeriod,
+          trendRange,
+          silent: true,
+        }),
+      );
     },
   });
+
+  const handleRefresh = () => {
+    if (!allProjectIds.length) return;
+    dispatch(
+      fetchManagerDashboardRequest({
+        projectIds: allProjectIds,
+        trendPeriod,
+        trendRange,
+        silent: true,
+      }),
+    );
+  };
+
+  const summaryQuality = dashboardData?.summary?.qualityOverview || null;
+  const summaryTeamProductivity = dashboardData?.summary?.teamProductivity || null;
+  const summarySla = dashboardData?.summary?.slaCompliance || null;
+
+  const qualityOverview = dashboardData?.qualityOverview || summaryQuality || {};
+  const teamProductivity = dashboardData?.teamProductivity || summaryTeamProductivity || {};
+  const slaCompliance = dashboardData?.slaCompliance || summarySla || {};
 
   const summaryCards = useMemo(
     () => [
       {
-        title: "Total projects",
-        value: dashboardData.metrics.totalProjects.toLocaleString(),
-        subtitle: `${dashboardData.metrics.activeProjects} active`,
-      },
-      {
-        title: "Datasets",
-        value: dashboardData.metrics.totalDatasets.toLocaleString(),
-        subtitle: `${dashboardData.metrics.attachedDatasets} attached / ${dashboardData.metrics.availableDatasets} available`,
-      },
-      {
-        title: "Members",
-        value: (
-          dashboardData.metrics.annotatorCount + dashboardData.metrics.reviewerCount
-        ).toLocaleString(),
-        subtitle: `${dashboardData.metrics.annotatorCount} annotators, ${dashboardData.metrics.reviewerCount} reviewers`,
-      },
-      {
         title: "Annotation tasks",
-        value: dashboardData.metrics.totalTasks.toLocaleString(),
-        subtitle: `${dashboardData.metrics.totalAnnotatedItems.toLocaleString()} / ${dashboardData.metrics.totalDataItems.toLocaleString()} items`,
+        value: formatNumber(teamProductivity?.totalTasks),
+        subtitle: `${formatNumber(teamProductivity?.completedTasks)} / ${formatNumber(
+          teamProductivity?.totalTasks,
+        )} items`,
       },
       {
-        title: "Task progress",
-        value: formatPercent(dashboardData.metrics.taskProgressRate),
-        subtitle: "Based on annotated items",
+        title: "Completed tasks",
+        value: formatNumber(teamProductivity?.completedTasks),
+        subtitle: `out of ${formatNumber(teamProductivity?.totalTasks)} total`,
       },
       {
-        title: "Review completion",
-        value: formatPercent(dashboardData.metrics.reviewCompletionRate),
-        subtitle: `${dashboardData.metrics.approved.toLocaleString()} approved, ${dashboardData.metrics.rejected.toLocaleString()} rejected`,
+        title: "Total annotations",
+        value: formatNumber(teamProductivity?.totalAnnotations),
+        subtitle: "Across all annotation tasks",
+      },
+      {
+        title: "Avg time/annotation",
+        value: formatSeconds(teamProductivity?.avgTimePerAnnotationSeconds),
+        subtitle: `${formatNumber(teamProductivity?.totalTimeSpentSeconds)}s total`,
+      },
+      {
+        title: "Task completion",
+        value: formatPercent(teamProductivity?.taskCompletionRate),
+        subtitle: "Based on task completion",
+      },
+      {
+        title: "Total reviewed",
+        value: formatNumber(qualityOverview?.totalReviewed),
+        subtitle: `${formatNumber(
+          getPendingReviewCount(
+            teamProductivity?.totalAnnotations,
+            qualityOverview?.approvedCount,
+            qualityOverview?.rejectedCount,
+          ),
+        )} pending review`,
+      },
+      {
+        title: "Approved",
+        value: formatNumber(qualityOverview?.approvedCount),
+        subtitle: `Approval rate ${formatPercent(qualityOverview?.approvalRate)}`,
+      },
+      {
+        title: "SLA on-time",
+        value: formatNumber(slaCompliance?.onTimeTasks),
+        subtitle: `On-time rate ${formatPercent(slaCompliance?.onTimeRate)}`,
       },
     ],
-    [dashboardData.metrics],
+    [qualityOverview, slaCompliance, teamProductivity],
   );
 
-  if (loading) {
+  const pendingReviewCount = useMemo(
+    () =>
+      getPendingReviewCount(
+        teamProductivity?.totalAnnotations,
+        qualityOverview?.approvedCount,
+        qualityOverview?.rejectedCount,
+      ),
+    [
+      qualityOverview?.approvedCount,
+      qualityOverview?.rejectedCount,
+      teamProductivity?.totalAnnotations,
+    ],
+  );
+
+  const reviewStatusChart = useMemo(
+    () => [
+      { name: "Approved", value: toNumber(qualityOverview?.approvedCount) },
+      { name: "Need fix", value: toNumber(qualityOverview?.rejectedCount) },
+      { name: "Pending review", value: pendingReviewCount },
+    ],
+    [pendingReviewCount, qualityOverview?.approvedCount, qualityOverview?.rejectedCount],
+  );
+  const breakdownByProjectId = useMemo(() => {
+    const map = new Map();
+    safeList(dashboardData?.projectBreakdown).forEach((row) => {
+      const id = Number(row?.projectId);
+      if (!Number.isFinite(id)) return;
+      map.set(id, row);
+    });
+    return map;
+  }, [dashboardData?.projectBreakdown]);
+
+  const projectRows = useMemo(
+    () =>
+      projectList.map((project) => {
+        const projectId = Number(project?.id);
+        const breakdown = breakdownByProjectId.get(projectId) || {};
+        const projectQuality = breakdown?.qualityOverview || {};
+        const projectTeam = breakdown?.teamProductivity || {};
+
+        return {
+          projectId,
+          projectName: project?.name || `Project #${projectId}`,
+          taskCount: toNumber(projectTeam?.totalTasks),
+          completedTasks: toNumber(projectTeam?.completedTasks),
+          taskProgressRate: toNumber(projectTeam?.taskCompletionRate),
+          reviewStats: {
+            approved: toNumber(projectQuality?.approvedCount),
+            rejected: toNumber(projectQuality?.rejectedCount),
+            pending: getPendingReviewCount(
+              projectTeam?.totalAnnotations,
+              projectQuality?.approvedCount,
+              projectQuality?.rejectedCount,
+            ),
+          },
+        };
+      }),
+    [breakdownByProjectId, projectList],
+  );
+
+  const projectProgressRows = useMemo(
+    () =>
+      safeList(projectRows)
+        .filter(
+          (row) =>
+            toNumber(row?.taskCount) > 0 ||
+            toNumber(row?.completedTasks) > 0 ||
+            toNumber(row?.taskProgressRate) > 0,
+        )
+        .sort((a, b) => toNumber(b?.taskCount) - toNumber(a?.taskCount)),
+    [projectRows],
+  );
+
+  const projectProgressChartRows = useMemo(
+    () =>
+      safeList(projectProgressRows)
+        .slice(0, 10)
+        .map((row) => ({
+          label: toShortLabel(row?.projectName, 24),
+          fullName: row?.projectName || "-",
+          totalTasks: toNumber(row?.taskCount),
+          completedTasks: toNumber(row?.completedTasks),
+        })),
+    [projectProgressRows],
+  );
+
+  const projectReviewChartRows = useMemo(
+    () =>
+      safeList(projectRows)
+        .filter(
+          (row) =>
+            toNumber(row?.reviewStats?.approved) > 0 ||
+            toNumber(row?.reviewStats?.rejected) > 0 ||
+            toNumber(row?.reviewStats?.pending) > 0,
+        )
+        .sort(
+          (a, b) =>
+            toNumber(b?.reviewStats?.approved) +
+            toNumber(b?.reviewStats?.rejected) +
+            toNumber(b?.reviewStats?.pending) -
+            (toNumber(a?.reviewStats?.approved) +
+              toNumber(a?.reviewStats?.rejected) +
+              toNumber(a?.reviewStats?.pending)),
+        )
+        .slice(0, 10)
+        .map((row) => ({
+          label: toShortLabel(row?.projectName, 24),
+          fullName: row?.projectName || "-",
+          approved: toNumber(row?.reviewStats?.approved),
+          rejected: toNumber(row?.reviewStats?.rejected),
+          pending: toNumber(row?.reviewStats?.pending),
+        })),
+    [projectRows],
+  );
+
+  const annotatorQualityRows = useMemo(
+    () =>
+      safeList(dashboardData?.annotatorQuality).filter(
+        (row) =>
+          toNumber(row?.totalReviewed) > 0 ||
+          toNumber(row?.approvedCount) > 0 ||
+          toNumber(row?.rejectedCount) > 0,
+      ),
+    [dashboardData?.annotatorQuality],
+  );
+
+  const annotatorQualityChartRows = useMemo(
+    () =>
+      safeList(annotatorQualityRows)
+        .sort((a, b) => toNumber(b?.totalReviewed) - toNumber(a?.totalReviewed))
+        .slice(0, 10)
+        .map((row) => ({
+          label: toShortLabel(formatUserName(row, "Annotator"), 22),
+          approved: toNumber(row?.approvedCount),
+          rejected: toNumber(row?.rejectedCount),
+        })),
+    [annotatorQualityRows],
+  );
+
+  const annotatorProductivityRows = useMemo(
+    () =>
+      safeList(dashboardData?.annotatorProductivity).filter(
+        (row) =>
+          toNumber(row?.totalTasks) > 0 ||
+          toNumber(row?.completedTasks) > 0 ||
+          toNumber(row?.totalAnnotations) > 0 ||
+          toNumber(row?.totalTimeSpentSeconds) > 0,
+      ),
+    [dashboardData?.annotatorProductivity],
+  );
+
+  const annotatorProductivityChartRows = useMemo(
+    () =>
+      safeList(annotatorProductivityRows)
+        .sort((a, b) => toNumber(b?.totalAnnotations) - toNumber(a?.totalAnnotations))
+        .slice(0, 10)
+        .map((row) => ({
+          label: toShortLabel(formatUserName(row, "Annotator"), 22),
+          annotations: toNumber(row?.totalAnnotations),
+          completedTasks: toNumber(row?.completedTasks),
+        })),
+    [annotatorProductivityRows],
+  );
+
+  const annotatorSlaRows = useMemo(
+    () =>
+      safeList(slaCompliance?.annotatorSla).filter(
+        (row) =>
+          toNumber(row?.totalTasks) > 0 ||
+          toNumber(row?.onTimeTasks) > 0 ||
+          toNumber(row?.lateTasks) > 0,
+      ),
+    [slaCompliance?.annotatorSla],
+  );
+
+  const annotatorSlaChartRows = useMemo(
+    () =>
+      safeList(annotatorSlaRows)
+        .sort((a, b) => toNumber(b?.totalTasks) - toNumber(a?.totalTasks))
+        .slice(0, 10)
+        .map((row) => ({
+          label: toShortLabel(formatUserName(row, "Annotator"), 22),
+          onTime: toNumber(row?.onTimeTasks),
+          late: toNumber(row?.lateTasks),
+        })),
+    [annotatorSlaRows],
+  );
+
+  const reviewerSlaRows = useMemo(
+    () =>
+      safeList(slaCompliance?.reviewerSla).filter(
+        (row) =>
+          toNumber(row?.totalTasks) > 0 ||
+          toNumber(row?.onTimeTasks) > 0 ||
+          toNumber(row?.lateTasks) > 0,
+      ),
+    [slaCompliance?.reviewerSla],
+  );
+
+  const reviewerSlaChartRows = useMemo(
+    () =>
+      safeList(reviewerSlaRows)
+        .sort((a, b) => toNumber(b?.totalTasks) - toNumber(a?.totalTasks))
+        .slice(0, 10)
+        .map((row) => ({
+          label: toShortLabel(formatUserName(row, "Reviewer"), 22),
+          onTime: toNumber(row?.onTimeTasks),
+          late: toNumber(row?.lateTasks),
+        })),
+    [reviewerSlaRows],
+  );
+
+  const qualityTrendRows = useMemo(
+    () =>
+      safeList(dashboardData?.trends?.quality)
+        .map((row) => ({
+          periodLabel: row?.periodLabel || "-",
+          approvedCount: toNumber(row?.approvedCount),
+          rejectedCount: toNumber(row?.rejectedCount),
+          approvalRate: toNumber(row?.approvalRate),
+          totalReviewed: toNumber(row?.totalReviewed),
+        }))
+        .filter((row) => row.totalReviewed > 0 || row.approvedCount > 0 || row.rejectedCount > 0),
+    [dashboardData?.trends?.quality],
+  );
+
+  const productivityTrendRows = useMemo(
+    () =>
+      safeList(dashboardData?.trends?.productivity)
+        .map((row) => ({
+          periodLabel: row?.periodLabel || "-",
+          totalAnnotations: toNumber(row?.totalAnnotations),
+          totalTimeSpentSeconds: toNumber(row?.totalTimeSpentSeconds),
+          avgTimePerAnnotationSeconds: toNumber(row?.avgTimePerAnnotationSeconds),
+        }))
+        .filter((row) => row.totalAnnotations > 0 || row.totalTimeSpentSeconds > 0),
+    [dashboardData?.trends?.productivity],
+  );
+
+  const slaTrendRows = useMemo(
+    () =>
+      safeList(dashboardData?.trends?.sla)
+        .map((row) => ({
+          periodLabel: row?.periodLabel || "-",
+          onTimeTasks: toNumber(row?.onTimeTasks),
+          lateTasks: toNumber(row?.lateTasks),
+          onTimeRate: toNumber(row?.onTimeRate),
+          totalTasks: toNumber(row?.totalTasks),
+        }))
+        .filter((row) => row.totalTasks > 0 || row.onTimeTasks > 0 || row.lateTasks > 0),
+    [dashboardData?.trends?.sla],
+  );
+
+  const hasDashboardData = useMemo(() => {
+    return Boolean(
+      dashboardData?.summary ||
+        dashboardData?.qualityOverview ||
+        dashboardData?.teamProductivity ||
+        dashboardData?.slaCompliance ||
+        safeList(dashboardData?.projectBreakdown).length ||
+        safeList(dashboardData?.annotatorQuality).length ||
+        safeList(dashboardData?.annotatorProductivity).length ||
+        safeList(dashboardData?.trends?.quality).length ||
+        safeList(dashboardData?.trends?.productivity).length ||
+        safeList(dashboardData?.trends?.sla).length,
+    );
+  }, [dashboardData]);
+
+  const shouldShowSkeleton = useMemo(() => {
+    if (projectsLoading) return true;
+    if (!projectList.length) return false;
+    if (error) return false;
+    return !hasDashboardData;
+  }, [projectsLoading, projectList.length, error, hasDashboardData]);
+
+  if (shouldShowSkeleton) {
     return <ManagerDashboardLoadingSkeleton />;
   }
 
@@ -532,19 +587,51 @@ function ManagerDashboardPage() {
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Dashboard</p>
           <h1 className="text-3xl font-semibold text-slate-900">Manager Overview</h1>
-          <p className="text-sm text-slate-600">
-            Real-time summary for project progress, review quality, and team workload.
-          </p>
+          <p className="text-sm text-slate-600">Real-time summary for all accessible projects.</p>
+          <p className="mt-1 text-xs text-slate-500">Last updated: {formatDateTime(lastUpdatedAt)}</p>
         </div>
-        <button
-          type="button"
-          onClick={() => loadDashboard(true)}
-          disabled={refreshing}
-          className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-50"
-        >
-          {refreshing ? "Refreshing..." : "Refresh data"}
-        </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={trendPeriod}
+            onChange={(event) => setTrendPeriod(String(event.target.value || "DAY").toUpperCase())}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700"
+          >
+            {TREND_PERIOD_OPTIONS.map((period) => (
+              <option key={period} value={period}>
+                {period}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={trendRange}
+            onChange={(event) => setTrendRange(toNumber(event.target.value) || 30)}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700"
+          >
+            {TREND_RANGE_OPTIONS.map((range) => (
+              <option key={range} value={range}>
+                {range} periods
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing || !allProjectIds.length}
+            className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-50"
+          >
+            {refreshing ? "Refreshing..." : "Refresh data"}
+          </button>
+        </div>
       </div>
+
+      {projectsError ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Unable to refresh project list: {projectsError}
+        </div>
+      ) : null}
 
       {error ? (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
@@ -552,201 +639,357 @@ function ManagerDashboardPage() {
         </div>
       ) : null}
 
-      {!!dashboardData.warnings.length && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          <p className="font-semibold">Some sections are partially unavailable:</p>
-          <ul className="mt-2 list-disc pl-5">
-            {dashboardData.warnings.slice(0, 4).map((warning, index) => (
-              <li key={`${warning}-${index}`}>{warning}</li>
+      {!projectList.length && !projectsLoading ? (
+        <div className="rounded-xl border border-slate-200 bg-white px-5 py-6 text-sm text-slate-600">
+          No project is currently available for dashboard data.
+          <div className="mt-3">
+            <Link
+              to="/manager/projects"
+              className="inline-flex rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+            >
+              Open project management
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {summaryCards.map((card) => (
+              <MetricCard
+                key={card.title}
+                title={card.title}
+                value={card.value}
+                subtitle={card.subtitle}
+              />
             ))}
-          </ul>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {summaryCards.map((card) => (
-          <MetricCard
-            key={card.title}
-            title={card.title}
-            value={card.value}
-            subtitle={card.subtitle}
-          />
-        ))}
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <DonutCard
-          title="Task status distribution"
-          subtitle="All tasks from your accessible projects."
-          data={dashboardData.taskStatusChart}
-          colors={["#3b82f6", "#0ea5e9", "#f59e0b", "#22c55e", "#ef4444", "#94a3b8"]}
-        />
-        <DonutCard
-          title="Review decisions"
-          subtitle="Latest review state by annotation."
-          data={dashboardData.reviewStatusChart}
-          colors={["#16a34a", "#dc2626", "#f97316", "#6366f1"]}
-        />
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <div className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">Quality Snapshot</h2>
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            <MetricCard
-              title="Total annotations"
-              value={dashboardData.metrics.totalAnnotations.toLocaleString()}
-            />
-            <MetricCard
-              title="Pending review"
-              value={dashboardData.metrics.pendingReview.toLocaleString()}
-            />
-            <MetricCard
-              title="Approved"
-              value={dashboardData.metrics.approved.toLocaleString()}
-            />
-            <MetricCard
-              title="Need fix"
-              value={dashboardData.metrics.needFix.toLocaleString()}
-            />
           </div>
-        </div>
 
-        <div className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
-          <h2 className="text-lg font-semibold text-slate-900">Top Error Types</h2>
-          {!dashboardData.topErrors.length ? (
-            <div className="mt-4 rounded-lg border border-dashed border-slate-200 py-10 text-center text-sm text-slate-500">
-              No error data available
-            </div>
-          ) : (
-            <div className="mt-4 space-y-3">
-              {dashboardData.topErrors.map((entry, index) => (
-                <div key={`${entry.errorTypeName}-${index}`}>
-                  <div className="flex items-center justify-between text-sm">
-                    <p className="font-medium text-slate-800">{entry.errorTypeName}</p>
-                    <p className="text-slate-600">
-                      {entry.count.toLocaleString()} ({formatPercent(entry.percentage)})
-                    </p>
-                  </div>
-                  <div className="mt-1 h-2 rounded-full bg-slate-100">
-                    <div
-                      className="h-2 rounded-full bg-rose-500"
-                      style={{ width: `${Math.min(100, entry.percentage)}%` }}
-                    />
-                  </div>
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <div className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
+              <h2 className="text-lg font-semibold text-slate-900">Project task progress</h2>
+              <p className="mt-1 text-sm text-slate-600">Completion by project.</p>
+
+              {!projectProgressChartRows.length ? (
+                <EmptyChart message="No task data available" />
+              ) : (
+                <div className="mt-3 h-80">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={projectProgressChartRows}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis
+                        dataKey="label"
+                        interval={0}
+                        height={52}
+                        tickMargin={8}
+                        tick={{ fontSize: 11 }}
+                      />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <Tooltip formatter={trendTooltipFormatter} />
+                      <Legend />
+                      <Bar dataKey="totalTasks" name="Total tasks" fill="#60a5fa" />
+                      <Bar dataKey="completedTasks" name="Completed tasks" fill="#22c55e" />
+                    </BarChart>
+                  </ResponsiveContainer>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-slate-100 bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-          <h2 className="text-lg font-semibold text-slate-900">Project Health</h2>
-          <p className="text-xs text-slate-500">{dashboardData.projectRows.length} project(s)</p>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-100 text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
-              <tr>
-                <th className="px-4 py-3 text-left">Project</th>
-                <th className="px-4 py-3 text-left">Status</th>
-                <th className="px-4 py-3 text-left">Tasks</th>
-                <th className="px-4 py-3 text-left">Progress</th>
-                <th className="px-4 py-3 text-left">Review</th>
-                <th className="px-4 py-3 text-left">Top error</th>
-                <th className="px-4 py-3 text-left">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {!dashboardData.projectRows.length && (
-                <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
-                    No projects found.
-                  </td>
-                </tr>
               )}
-              {dashboardData.projectRows.map((row) => (
-                <tr key={row.projectId} className="hover:bg-slate-50/70">
-                  <td className="px-4 py-3">
-                    <p className="font-semibold text-slate-900">{row.projectName}</p>
-                    <p className="text-xs text-slate-500">
-                      {formatDateTime(row.startDate)} - {formatDateTime(row.endDate)}
-                    </p>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${
-                        PROJECT_STATUS_STYLES[row.status] || "bg-slate-50 text-slate-700 border-slate-200"
-                      }`}
-                    >
-                      {row.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-slate-700">{row.taskCount.toLocaleString()}</td>
-                  <td className="px-4 py-3">
-                    <p className="font-semibold text-slate-800">{formatPercent(row.taskProgressRate)}</p>
-                    <p className="text-xs text-slate-500">
-                      {row.annotatedItems.toLocaleString()} / {row.totalDataItems.toLocaleString()} items
-                    </p>
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-600">
-                    <p>Approved: {row.reviewStats.approved.toLocaleString()}</p>
-                    <p>Rejected: {row.reviewStats.rejected.toLocaleString()}</p>
-                    <p>Pending: {row.reviewStats.pendingReview.toLocaleString()}</p>
-                  </td>
-                  <td className="px-4 py-3 text-slate-700">{row.topError}</td>
-                  <td className="px-4 py-3">
-                    <Link
-                      to={`/manager/projects/${row.projectId}`}
-                      className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
-                    >
-                      Details
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">Pending Review Queue</h2>
-        {dashboardData.queueUnavailableReason ? (
-          <p className="mt-3 text-sm text-slate-600">
-            Queue is unavailable: {dashboardData.queueUnavailableReason}
-          </p>
-        ) : !dashboardData.queueItems.length ? (
-          <p className="mt-3 text-sm text-slate-500">No pending annotations.</p>
-        ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-sm">
-              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
-                <tr>
-                  <th className="px-4 py-3 text-left">Project</th>
-                  <th className="px-4 py-3 text-left">Annotator</th>
-                  <th className="px-4 py-3 text-left">File</th>
-                  <th className="px-4 py-3 text-left">Submitted at</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {dashboardData.queueItems.map((item) => (
-                  <tr key={item.annotationId} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3 font-semibold text-slate-900">{item.projectName}</td>
-                    <td className="px-4 py-3 text-slate-700">{item.annotatorName}</td>
-                    <td className="max-w-[260px] truncate px-4 py-3 text-slate-700">
-                      {item.dataItemFileName || "-"}
-                    </td>
-                    <td className="px-4 py-3 text-slate-600">{formatDateTime(item.annotatedAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            </div>
+            <DonutCard
+              title="Review decisions"
+              subtitle="Latest review state by annotation."
+              data={reviewStatusChart}
+              colors={["#16a34a", "#f97316", "#6366f1"]}
+            />
           </div>
-        )}
-      </div>
+
+          <div className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
+            <h2 className="text-lg font-semibold text-slate-900">Quality Snapshot</h2>
+            <div className="mt-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+              <MetricCard title="Total annotations" value={formatNumber(teamProductivity?.totalAnnotations)} />
+              <MetricCard title="Pending review" value={formatNumber(pendingReviewCount)} />
+              <MetricCard title="Approved" value={formatNumber(qualityOverview?.approvedCount)} />
+              <MetricCard title="Need fix" value={formatNumber(qualityOverview?.rejectedCount)} />
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-100 bg-white shadow-sm">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <h2 className="text-lg font-semibold text-slate-900">Project Health</h2>
+              <p className="text-xs text-slate-500">{projectRows.length} project(s)</p>
+            </div>
+
+            {!projectReviewChartRows.length ? (
+              <div className="px-5 pb-5">
+                <EmptyChart message="No project review data available" />
+              </div>
+            ) : (
+              <div className="h-96 px-4 pb-4">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={projectReviewChartRows}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                    <XAxis
+                      dataKey="label"
+                      interval={0}
+                      height={52}
+                      tickMargin={8}
+                      tick={{ fontSize: 11 }}
+                    />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <Tooltip formatter={trendTooltipFormatter} />
+                    <Legend />
+                    <Bar dataKey="approved" name="Approved" stackId="review" fill="#16a34a" />
+                    <Bar dataKey="rejected" name="Need fix" stackId="review" fill="#f97316" />
+                    <Bar dataKey="pending" name="Pending review" stackId="review" fill="#6366f1" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <div className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
+              <SectionTitle title="Annotator Quality" subtitle="Approval/rejection performance by annotator." />
+
+              {!annotatorQualityChartRows.length ? (
+                <EmptyChart message="No reviewed data available" />
+              ) : (
+                <div className="mt-3 h-80">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={annotatorQualityChartRows}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis
+                        dataKey="label"
+                        interval={0}
+                        height={52}
+                        tickMargin={8}
+                        tick={{ fontSize: 11 }}
+                      />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <Tooltip formatter={trendTooltipFormatter} />
+                      <Legend />
+                      <Bar dataKey="approved" name="Approved" stackId="quality" fill="#16a34a" />
+                      <Bar dataKey="rejected" name="Need fix" stackId="quality" fill="#f97316" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
+              <SectionTitle title="Annotator Productivity" subtitle="Output and speed by annotator." />
+
+              {!annotatorProductivityChartRows.length ? (
+                <EmptyChart message="No productivity data available" />
+              ) : (
+                <div className="mt-3 h-80">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={annotatorProductivityChartRows}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                      <XAxis
+                        dataKey="label"
+                        interval={0}
+                        height={52}
+                        tickMargin={8}
+                        tick={{ fontSize: 11 }}
+                      />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                      <Tooltip formatter={trendTooltipFormatter} />
+                      <Legend />
+                      <Bar dataKey="annotations" name="Annotations" fill="#2563eb" />
+                      <Bar dataKey="completedTasks" name="Completed tasks" fill="#22c55e" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
+            <SectionTitle title="SLA Compliance" subtitle="On-time and late breakdown for annotator/reviewer tasks." />
+
+            <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+              <MetricCard title="Total tasks" value={formatNumber(slaCompliance?.totalTasks)} />
+              <MetricCard title="On-time" value={formatNumber(slaCompliance?.onTimeTasks)} />
+              <MetricCard title="Late" value={formatNumber(slaCompliance?.lateTasks)} />
+              <MetricCard title="On-time rate" value={formatPercent(slaCompliance?.onTimeRate)} />
+              <MetricCard title="Late rate" value={formatPercent(slaCompliance?.lateRate)} />
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-2">
+              <div className="rounded-lg border border-slate-100 p-4">
+                <h3 className="font-semibold text-slate-900">Annotator SLA</h3>
+                {!annotatorSlaChartRows.length ? (
+                  <EmptyChart message="No annotator SLA data available" />
+                ) : (
+                  <div className="mt-3 h-72">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={annotatorSlaChartRows}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis
+                          dataKey="label"
+                          interval={0}
+                          height={52}
+                          tickMargin={8}
+                          tick={{ fontSize: 11 }}
+                        />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                        <Tooltip formatter={trendTooltipFormatter} />
+                        <Legend />
+                        <Bar dataKey="onTime" name="On-time" stackId="sla" fill="#22c55e" />
+                        <Bar dataKey="late" name="Late" stackId="sla" fill="#ef4444" />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-slate-100 p-4">
+                <h3 className="font-semibold text-slate-900">Reviewer SLA</h3>
+                {!reviewerSlaChartRows.length ? (
+                  <EmptyChart message="No reviewer SLA data available" />
+                ) : (
+                  <div className="mt-3 h-72">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={reviewerSlaChartRows}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis
+                          dataKey="label"
+                          interval={0}
+                          height={52}
+                          tickMargin={8}
+                          tick={{ fontSize: 11 }}
+                        />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                        <Tooltip formatter={trendTooltipFormatter} />
+                        <Legend />
+                        <Bar dataKey="onTime" name="On-time" stackId="sla" fill="#22c55e" />
+                        <Bar dataKey="late" name="Late" stackId="sla" fill="#ef4444" />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm">
+            <SectionTitle title="Trend Analysis" subtitle={`Period: ${trendPeriod} | Range: ${trendRange}`} />
+
+            <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
+              <div className="rounded-lg border border-slate-100 p-4">
+                <h3 className="font-semibold text-slate-900">Quality trend</h3>
+                {!hasPositiveValues(qualityTrendRows, ["totalReviewed", "approvedCount", "rejectedCount"]) ? (
+                  <EmptyChart />
+                ) : (
+                  <div className="mt-3 h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={qualityTrendRows}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis dataKey="periodLabel" tick={{ fontSize: 11 }} />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                        <Tooltip formatter={trendTooltipFormatter} />
+                        <Legend />
+                        <Bar dataKey="approvedCount" name="Approved" fill="#16a34a" />
+                        <Bar dataKey="rejectedCount" name="Need fix" fill="#f97316" />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-slate-100 p-4">
+                <h3 className="font-semibold text-slate-900">Productivity trend</h3>
+                {!hasPositiveValues(productivityTrendRows, ["totalAnnotations", "totalTimeSpentSeconds"]) ? (
+                  <EmptyChart />
+                ) : (
+                  <div className="mt-3 h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={productivityTrendRows}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis dataKey="periodLabel" tick={{ fontSize: 11 }} />
+                        <YAxis yAxisId="left" allowDecimals={false} tick={{ fontSize: 11 }} />
+                        <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11 }} />
+                        <Tooltip formatter={trendTooltipFormatter} />
+                        <Legend />
+                        <Line
+                          yAxisId="left"
+                          type="monotone"
+                          dataKey="totalAnnotations"
+                          name="Annotations"
+                          stroke="#2563eb"
+                          strokeWidth={2}
+                          dot={false}
+                        />
+                        <Line
+                          yAxisId="right"
+                          type="monotone"
+                          dataKey="avgTimePerAnnotationSeconds"
+                          name="Avg time/annotation"
+                          stroke="#f59e0b"
+                          strokeWidth={2}
+                          dot={false}
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-lg border border-slate-100 p-4">
+                <h3 className="font-semibold text-slate-900">SLA trend</h3>
+                {!hasPositiveValues(slaTrendRows, ["totalTasks", "onTimeTasks", "lateTasks"]) ? (
+                  <EmptyChart />
+                ) : (
+                  <div className="mt-3 h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={slaTrendRows}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                        <XAxis dataKey="periodLabel" tick={{ fontSize: 11 }} />
+                        <YAxis yAxisId="left" allowDecimals={false} tick={{ fontSize: 11 }} />
+                        <YAxis
+                          yAxisId="right"
+                          orientation="right"
+                          domain={[0, 100]}
+                          tickFormatter={(value) => `${toNumber(value)}%`}
+                          tick={{ fontSize: 11 }}
+                        />
+                        <Tooltip formatter={trendTooltipFormatter} />
+                        <Legend />
+                        <Line
+                          yAxisId="left"
+                          type="monotone"
+                          dataKey="onTimeTasks"
+                          name="On-time tasks"
+                          stroke="#22c55e"
+                          strokeWidth={2}
+                          dot={false}
+                        />
+                        <Line
+                          yAxisId="left"
+                          type="monotone"
+                          dataKey="lateTasks"
+                          name="Late tasks"
+                          stroke="#ef4444"
+                          strokeWidth={2}
+                          dot={false}
+                        />
+                        <Line
+                          yAxisId="right"
+                          type="monotone"
+                          dataKey="onTimeRate"
+                          name="On-time rate"
+                          stroke="#6366f1"
+                          strokeWidth={2}
+                          dot={false}
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

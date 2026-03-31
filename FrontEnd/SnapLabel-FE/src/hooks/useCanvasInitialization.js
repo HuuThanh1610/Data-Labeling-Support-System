@@ -1,5 +1,6 @@
-﻿import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { fabric } from "fabric";
+import { getContainImageTransform } from "../helper/annotationGeometryHelper";
 
 export const useCanvasInitialization = (
   canvasRef,
@@ -45,14 +46,14 @@ export const useCanvasInitialization = (
         const imgWidth = img.width;
         const imgHeight = img.height;
 
-        const uniformScale = Math.min(
-          canvasWidth / imgWidth,
-          canvasHeight / imgHeight,
-        );
-        const renderedWidth = imgWidth * uniformScale;
-        const renderedHeight = imgHeight * uniformScale;
-        const offsetX = (canvasWidth - renderedWidth) / 2;
-        const offsetY = (canvasHeight - renderedHeight) / 2;
+        // Use one shared formula for "contain + center" to avoid drift across screens.
+        const { scale: uniformScale, offsetX, offsetY } =
+          getContainImageTransform({
+            containerWidth: canvasWidth,
+            containerHeight: canvasHeight,
+            imageWidth: imgWidth,
+            imageHeight: imgHeight,
+          });
 
         fabricCanvas.setDimensions({
           width: canvasWidth,

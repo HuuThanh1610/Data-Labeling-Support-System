@@ -24,6 +24,14 @@ import {
 } from "../util/unifiedAnnotation/persistenceUtils";
 import { loadFromStorage } from "../util/unifiedAnnotation/storageUtils";
 
+/*
+Day la state engine chinh cho trang UnifiedAnnotation.
+Flow:
+1) Goi API can thiet (project/detail/files hoac my-annotations).
+2) Hydrate state canvas tu API + snapshot local.
+3) Dong bo snapshot local lien tuc khi user chinh sua.
+4) Tra ve shape state + ham cap nhat cho UI/canvas.
+*/
 export const useUnifiedAnnotationCanvasState = ({
   dispatch,
   taskId,
@@ -62,6 +70,7 @@ export const useUnifiedAnnotationCanvasState = ({
   const [activeBoxLabelId, setActiveBoxLabelId] = useState(null);
   const [activePolygonLabelId, setActivePolygonLabelId] = useState(null);
 
+  // So item da duoc annotate, dung cho header va snapshot progress.
   const annotatedCount = countAnnotatedItems({
     annotations,
     dataItems,
@@ -74,6 +83,7 @@ export const useUnifiedAnnotationCanvasState = ({
       ? 0
       : Math.round((annotatedCount / dataItems.length) * 100);
 
+  // Luu progress lien tuc de refresh trang khong mat ti le hoan thanh.
   useEffect(() => {
     if (readOnly) return;
     persistTaskProgressSnapshot({
@@ -89,6 +99,7 @@ export const useUnifiedAnnotationCanvasState = ({
   const updateBoundingBoxes = (newBoxes) => {
     if (readOnly) return;
     setBoundingBoxesLocal(newBoxes);
+    // Luu snapshot boxes theo task trong localStorage.
     persistShapeCollection({
       readOnly,
       storageKey: STORAGE_KEYS.boxes,
@@ -99,6 +110,7 @@ export const useUnifiedAnnotationCanvasState = ({
   const updatePolygons = (newPolygons) => {
     if (readOnly) return;
     setPolygonsLocal(newPolygons);
+    // Luu snapshot polygons theo task trong localStorage.
     persistShapeCollection({
       readOnly,
       storageKey: STORAGE_KEYS.polygons,
@@ -106,6 +118,7 @@ export const useUnifiedAnnotationCanvasState = ({
     });
   };
 
+  // Fetch ban dau: project detail va annotation read-only (neu co).
   useEffect(() => {
     if (projectId) {
       dispatch(
@@ -131,6 +144,7 @@ export const useUnifiedAnnotationCanvasState = ({
     };
   }, [dispatch, projectId, readOnly, taskId]);
 
+  // Chi mode editable thuong moi can fetch files dataset, va chi fetch 1 lan/1 datasetId.
   useEffect(() => {
     if (readOnly) return;
     if (isReworkMode) return;
@@ -154,6 +168,8 @@ export const useUnifiedAnnotationCanvasState = ({
     requestedDatasetFilesIdRef,
   ]);
 
+  // Cong vao hydrate 1 lan.
+  // Cho den khi du data API roi moi dung item/schema state chuan cho trang.
   useEffect(() => {
     if (dataItems.length > 0) return;
     if (!projectId) return;
@@ -195,6 +211,7 @@ export const useUnifiedAnnotationCanvasState = ({
         const schemasWithLabels = buildSchemasWithLabels(projectDetail);
 
         if (readOnly && projectId) {
+          // Read-only: dung 100% du lieu API, khong de local editable ghi de.
           const { hydratedItems, hydratedBoxes, hydratedPolygons } =
             hydrateReadOnlyData({
               items,
@@ -216,6 +233,7 @@ export const useUnifiedAnnotationCanvasState = ({
         }
 
         if (!readOnly && isReworkMode) {
+          // Rework: lay nen tu annotation reject cua API, sau do de local WIP ghi de neu co.
           const {
             hydratedItems: apiHydratedItems,
             hydratedBoxes: apiHydratedBoxes,
@@ -261,6 +279,7 @@ export const useUnifiedAnnotationCanvasState = ({
           return;
         }
 
+        // Editable thuong: hydrate tu file list, sau do tron snapshot local neu co.
         const savedBoxes = loadFromStorage(STORAGE_KEYS.boxes, []);
         const savedPolygons = loadFromStorage(STORAGE_KEYS.polygons, []);
         const savedAnnotations = loadFromStorage(STORAGE_KEYS.annotations, []);
@@ -316,6 +335,7 @@ export const useUnifiedAnnotationCanvasState = ({
     onHydrated,
   ]);
 
+  // Luu snapshot annotations tong quat (neu feature co su dung mang nay).
   useEffect(() => {
     if (readOnly) return;
     if (!hasInitialized) return;
@@ -326,6 +346,7 @@ export const useUnifiedAnnotationCanvasState = ({
     });
   }, [annotations]); // eslint-disable-line
 
+  // Luu annotationType + selectedLabels theo tung item, suy ra tu shape hien tai.
   useEffect(() => {
     if (readOnly) return;
     if (!hasInitialized) return;
@@ -338,6 +359,10 @@ export const useUnifiedAnnotationCanvasState = ({
     });
   }, [boundingBoxes, polygons, dataItems]); // eslint-disable-line
 
+  // Dong bo UI state khi doi item:
+  // - reset selected shape ids
+  // - suy ra annotationType neu item chua co
+  // - nap selectedLabels cho classification
   useEffect(() => {
     if (readOnly) return;
     if (dataItems.length === 0) return;
