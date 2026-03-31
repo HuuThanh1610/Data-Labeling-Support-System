@@ -80,4 +80,6 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
         // Tìm reviews theo reviewer, project và status (cần cho getApprovedReviews)
         List<Review> findByReviewerIdAndAnnotation_AnnotatorTask_ProjectIdAndStatus(
                         Long reviewerId, Long projectId, ReviewStatus status);
+
+        List<Review> findByAnnotationAnnotatorTaskProjectId(Long projectId);
 }

@@ -23,6 +23,8 @@ public interface AnnotationRepository extends JpaRepository<Annotation, Long> {
 
   long countByAnnotatorTaskId(Long annotatorTaskId);
 
+  List<Annotation> findByAnnotatorTaskProjectId(Long projectId);
+
   // Đếm số annotation theo dataset
   @Query("SELECT COUNT(a) FROM Annotation a WHERE a.dataItem.dataset.id = :datasetId")
   long countByDatasetId(@Param("datasetId") Long datasetId);
