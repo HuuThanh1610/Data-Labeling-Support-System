@@ -25,14 +25,6 @@ public interface AnnotationRepository extends JpaRepository<Annotation, Long> {
 
   List<Annotation> findByAnnotatorTaskProjectId(Long projectId);
 
-  // Đếm số annotation theo dataset
-  @Query("SELECT COUNT(a) FROM Annotation a WHERE a.dataItem.dataset.id = :datasetId")
-  long countByDatasetId(@Param("datasetId") Long datasetId);
-
-  // Đếm số annotation theo annotator và dataset
-  @Query("SELECT COUNT(a) FROM Annotation a WHERE a.annotator.id = :annotatorId AND a.dataItem.dataset.id = :datasetId")
-  long countByAnnotatorIdAndDatasetId(@Param("annotatorId") Long annotatorId, @Param("datasetId") Long datasetId);
-
   /**
    * Lấy annotations pending review cho reviewer trong project
    * - Annotations từ AnnotatorTask mà reviewer có ReviewTask
@@ -70,18 +62,6 @@ public interface AnnotationRepository extends JpaRepository<Annotation, Long> {
   List<Annotation> findPendingAnnotationsForReviewerInProject(
       @Param("reviewerId") Long reviewerId, 
       @Param("projectId") Long projectId);
-
-  @Query("""
-      SELECT a
-      FROM Annotation a
-      JOIN a.annotatorTask t
-      WHERE (
-            t.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus.SUBMITTED
-         OR t.status = com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus.RELABEL_SUBMITTED
-      )
-        AND t.project.isDeleted = false
-      """)
-  List<Annotation> findBySubmittedTaskStatus();
 
   @Query("""
       SELECT a

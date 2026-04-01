@@ -10,12 +10,10 @@ import org.springframework.transaction.annotation.Transactional;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.PageResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.review.ErrorTypeResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.review.PendingAnnotationResponse;
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.review.ResubmittedAnnotationResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.review.ReviewRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.review.ReviewResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.review.ReviewStatsResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Annotation;
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTask;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ErrorType;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Project;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectMember;
@@ -72,24 +70,6 @@ public class ReviewService {
         return annotations.stream()
                 .map(this::mapToPendingAnnotationResponse)
                 .collect(Collectors.toList());
-    }
-
-    /**
-     * Get list of annotations waiting for review in a project (paginated version)
-     */
-    @Transactional(readOnly = true)
-    public PageResponse<PendingAnnotationResponse> getPendingAnnotations(Long projectId, Long userId,
-            Pageable pageable) {
-        // Get all pending annotations first
-        List<PendingAnnotationResponse> allPending = getPendingAnnotations(projectId, userId);
-
-        // Manual pagination
-        int start = (int) pageable.getOffset();
-        int end = Math.min(start + pageable.getPageSize(), allPending.size());
-
-        List<PendingAnnotationResponse> pageContent = allPending.subList(start, end);
-
-        return PageResponse.of(pageContent, pageable.getPageNumber(), pageable.getPageSize(), allPending.size());
     }
 
     /**
@@ -221,80 +201,6 @@ public class ReviewService {
         }
 
         return mapToReviewResponse(review);
-    }
-
-    /**
-     * Get review history for an annotation
-     */
-    @Transactional(readOnly = true)
-    public List<ReviewResponse> getReviewHistory(Long annotationId, Long userId) {
-        // Get annotation
-        Annotation annotation = annotationRepository.findById(annotationId)
-                .orElseThrow(() -> new IllegalArgumentException("Annotation not found: " + annotationId));
-
-        // Verify user has access to this project
-        Long projectId = annotation.getAnnotatorTask().getProject().getId();
-        verifyProjectAccess(projectId, userId);
-
-        // Get all reviews for this annotation
-        List<Review> reviews = reviewRepository.findByAnnotationId(annotationId);
-
-        return reviews.stream()
-                .map(this::mapToReviewResponse)
-                .collect(Collectors.toList());
-    }
-
-    /**
-     * Get review history for an annotation (paginated version)
-     */
-    @Transactional(readOnly = true)
-    public PageResponse<ReviewResponse> getReviewHistory(Long annotationId, Long userId, Pageable pageable) {
-        // Get all review history first
-        List<ReviewResponse> allHistory = getReviewHistory(annotationId, userId);
-
-        // Manual pagination
-        int start = (int) pageable.getOffset();
-        int end = Math.min(start + pageable.getPageSize(), allHistory.size());
-
-        List<ReviewResponse> pageContent = allHistory.subList(start, end);
-
-        return PageResponse.of(pageContent, pageable.getPageNumber(), pageable.getPageSize(), allHistory.size());
-    }
-
-    /**
-     * Get all reviews submitted by the current user
-     */
-    @Transactional(readOnly = true)
-    public List<ReviewResponse> getMyReviews(Long projectId, Long userId) {
-        // Verify user is a member of the project
-        verifyProjectAccess(projectId, userId);
-
-        // Get all reviews by this user for this project
-        List<Review> reviews = reviewRepository.findByReviewerId(userId)
-                .stream()
-                .filter(r -> r.getAnnotation().getAnnotatorTask().getProject().getId().equals(projectId))
-                .collect(Collectors.toList());
-
-        return reviews.stream()
-                .map(this::mapToReviewResponse)
-                .collect(Collectors.toList());
-    }
-
-    /**
-     * Get all reviews submitted by the current user (paginated version)
-     */
-    @Transactional(readOnly = true)
-    public PageResponse<ReviewResponse> getMyReviews(Long projectId, Long userId, Pageable pageable) {
-        // Get all reviews first
-        List<ReviewResponse> allReviews = getMyReviews(projectId, userId);
-
-        // Manual pagination
-        int start = (int) pageable.getOffset();
-        int end = Math.min(start + pageable.getPageSize(), allReviews.size());
-
-        List<ReviewResponse> pageContent = allReviews.subList(start, end);
-
-        return PageResponse.of(pageContent, pageable.getPageNumber(), pageable.getPageSize(), allReviews.size());
     }
 
     /**
@@ -464,96 +370,5 @@ public class ReviewService {
 
             reviewErrorRepository.save(reviewError);
         }
-    }
-
-    /**
-     * Get annotations that were rejected/need fix by current reviewer and may have
-     * been resubmitted
-     */
-    @Transactional(readOnly = true)
-    public List<ResubmittedAnnotationResponse> getResubmittedAnnotations(Long reviewerId) {
-        List<Review> rejectedReviews = reviewRepository.findRejectedOrNeedFixByReviewerId(reviewerId);
-
-        return rejectedReviews.stream()
-                .map(this::mapToResubmittedAnnotationResponse)
-                .collect(Collectors.toList());
-    }
-
-    /**
-     * Get annotations that were rejected/need fix by current reviewer in a specific
-     * project
-     */
-    @Transactional(readOnly = true)
-    public List<ResubmittedAnnotationResponse> getResubmittedAnnotationsByProject(Long reviewerId, Long projectId) {
-        // Verify user is a reviewer in the project
-        verifyProjectMember(projectId, reviewerId, ProjectRole.REVIEWER);
-
-        List<Review> rejectedReviews = reviewRepository.findRejectedOrNeedFixByReviewerIdAndProjectId(reviewerId,
-                projectId);
-
-        return rejectedReviews.stream()
-                .map(this::mapToResubmittedAnnotationResponse)
-                .collect(Collectors.toList());
-    }
-
-    private ResubmittedAnnotationResponse mapToResubmittedAnnotationResponse(Review previousReview) {
-        Annotation annotation = previousReview.getAnnotation();
-        AnnotatorTask task = annotation.getAnnotatorTask();
-        Project project = task.getProject();
-
-        // Get all reviews for this annotation to check if there's a newer review
-        List<Review> allReviews = reviewRepository.findByAnnotationId(annotation.getId());
-
-        // Sort by reviewedAt to find the latest review
-        allReviews.sort((r1, r2) -> r2.getReviewedAt().compareTo(r1.getReviewedAt()));
-
-        Review latestReview = allReviews.isEmpty() ? null : allReviews.get(0);
-        boolean hasNewReview = latestReview != null && !latestReview.getId().equals(previousReview.getId());
-
-        return ResubmittedAnnotationResponse.builder()
-                .annotationId(annotation.getId())
-                .dataItemId(annotation.getDataItem().getId())
-                .dataItemFileName(annotation.getDataItem().getFileName())
-                .dataItemFileUrl(annotation.getDataItem().getFileUrl())
-                .resultData(annotation.getResultData())
-                .timeSpentSeconds(annotation.getTimeSpentSeconds())
-                .annotatorId(annotation.getAnnotator().getId())
-                .annotatorName(annotation.getAnnotator().getFullName())
-                .annotatedAt(annotation.getCreatedAt())
-                .taskId(task.getId())
-                .taskStatus(task.getStatus().toString())
-                .projectId(project.getId())
-                .projectName(project.getName())
-                .previousReviewId(previousReview.getId())
-                .previousReviewStatus(previousReview.getStatus().toString())
-                .previousReviewComment(previousReview.getComment())
-                .previousReviewedAt(previousReview.getReviewedAt())
-                .hasNewReview(hasNewReview)
-                .latestReviewStatus(latestReview != null ? latestReview.getStatus().toString() : null)
-                .build();
-    }
-
-    /**
-     * Get approved reviews by current reviewer in a project with pagination
-     * Filters reviews with APPROVED status
-     */
-    @Transactional(readOnly = true)
-    public PageResponse<ReviewResponse> getApprovedReviews(Long projectId, Long userId, Pageable pageable) {
-        // Verify user is a reviewer in the project
-        verifyProjectMember(projectId, userId, ProjectRole.REVIEWER);
-
-        // Get all reviews by this reviewer in the project with APPROVED status
-        List<Review> allReviews = reviewRepository.findByReviewerIdAndAnnotation_AnnotatorTask_ProjectIdAndStatus(
-                userId, projectId, ReviewStatus.APPROVED);
-
-        // Manual pagination
-        int start = (int) pageable.getOffset();
-        int end = Math.min((start + pageable.getPageSize()), allReviews.size());
-
-        List<ReviewResponse> pageContent = allReviews.subList(start, end).stream()
-                .map(this::mapToReviewResponse)
-                .collect(Collectors.toList());
-
-        return PageResponse.of(pageContent, pageable.getPageNumber(), pageable.getPageSize(), allReviews.size());
     }
 }

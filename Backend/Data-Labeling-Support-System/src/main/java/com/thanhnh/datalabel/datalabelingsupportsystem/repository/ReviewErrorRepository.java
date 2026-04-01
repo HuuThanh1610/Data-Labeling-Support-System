@@ -16,9 +16,6 @@ public interface ReviewErrorRepository extends JpaRepository<ReviewError, Review
         @Query("SELECT re FROM ReviewError re WHERE re.review.annotation.annotatorTask.project.id = :projectId")
         List<ReviewError> findByProjectId(@Param("projectId") Long projectId);
 
-        @Query("SELECT re FROM ReviewError re WHERE re.review.annotation.annotator.id = :annotatorId")
-        List<ReviewError> findByAnnotatorId(@Param("annotatorId") Long annotatorId);
-
         @Query("SELECT re.errorType.id as errorTypeId, re.errorType.name as errorTypeName, " +
                         "re.errorType.severity as severity, COUNT(re) as count " +
                         "FROM ReviewError re " +

@@ -1,16 +1,11 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.service;
 
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dashboard.AnnotatorProductivityResponse;
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dashboard.AnnotatorQualityResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dashboard.DashboardSummaryResponse;
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dashboard.ProductivityTrendPointResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dashboard.QualityOverviewResponse;
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dashboard.QualityTrendPointResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dashboard.SlaComplianceResponse;
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dashboard.SlaTrendPointResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dashboard.SlaUserComplianceResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dashboard.TeamProductivityResponse;
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.dashboard.TrendPeriod;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Annotation;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTask;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus;
@@ -32,11 +27,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -75,212 +67,9 @@ public class ManagerDashboardService {
     }
 
     @Transactional(readOnly = true)
-    public List<AnnotatorQualityResponse> getAnnotatorQuality(Long projectId, Long userId) {
-        verifyDashboardAccess(projectId, userId);
-
-        List<Annotation> annotations = annotationRepository.findByAnnotatorTaskProjectId(projectId);
-        if (annotations.isEmpty()) {
-            return new ArrayList<>();
-        }
-
-        Map<Long, Review> latestReviewsByAnnotationId = getLatestReviewsByAnnotationId(projectId);
-
-        Map<Long, List<Annotation>> annotationsByAnnotator = annotations.stream()
-                .collect(Collectors.groupingBy(a -> a.getAnnotator().getId()));
-
-        List<AnnotatorQualityResponse> result = new ArrayList<>();
-
-        for (Map.Entry<Long, List<Annotation>> entry : annotationsByAnnotator.entrySet()) {
-            List<Annotation> annotatorAnnotations = entry.getValue();
-
-            long approvedCount = 0L;
-            long rejectedCount = 0L;
-
-            for (Annotation annotation : annotatorAnnotations) {
-                Review latestReview = latestReviewsByAnnotationId.get(annotation.getId());
-                if (latestReview == null) {
-                    continue;
-                }
-                if (latestReview.getStatus() == ReviewStatus.APPROVED) {
-                    approvedCount++;
-                } else if (latestReview.getStatus() == ReviewStatus.REJECTED) {
-                    rejectedCount++;
-                }
-            }
-
-            long totalReviewed = approvedCount + rejectedCount;
-            User annotator = annotatorAnnotations.get(0).getAnnotator();
-
-            result.add(AnnotatorQualityResponse.builder()
-                    .annotatorId(annotator.getId())
-                    .annotatorName(annotator.getFullName())
-                    .annotatorEmail(annotator.getEmail())
-                    .totalReviewed(totalReviewed)
-                    .approvedCount(approvedCount)
-                    .rejectedCount(rejectedCount)
-                    .approvalRate(percentage(approvedCount, totalReviewed))
-                    .rejectionRate(percentage(rejectedCount, totalReviewed))
-                    .build());
-        }
-
-        return result.stream()
-                .sorted(Comparator
-                        .comparingLong(AnnotatorQualityResponse::getTotalReviewed)
-                        .reversed()
-                        .thenComparing(AnnotatorQualityResponse::getAnnotatorName, Comparator.nullsLast(String::compareToIgnoreCase)))
-                .collect(Collectors.toList());
-    }
-
-    @Transactional(readOnly = true)
-    public List<AnnotatorProductivityResponse> getAnnotatorProductivity(Long projectId, Long userId) {
-        verifyDashboardAccess(projectId, userId);
-        return getAnnotatorProductivityInternal(projectId);
-    }
-
-    @Transactional(readOnly = true)
     public TeamProductivityResponse getTeamProductivity(Long projectId, Long userId) {
         verifyDashboardAccess(projectId, userId);
         return getTeamProductivityInternal(projectId);
-    }
-
-    @Transactional(readOnly = true)
-    public SlaComplianceResponse getSlaCompliance(Long projectId, Long userId) {
-        verifyDashboardAccess(projectId, userId);
-        return getSlaComplianceInternal(projectId);
-    }
-
-    @Transactional(readOnly = true)
-    public List<QualityTrendPointResponse> getQualityTrend(Long projectId, Long userId, TrendPeriod period, int range) {
-        verifyDashboardAccess(projectId, userId);
-
-        int safeRange = normalizeRange(range);
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime start = calculateStartDate(now, period, safeRange);
-
-        List<Review> reviews = reviewRepository.findByAnnotationAnnotatorTaskProjectId(projectId)
-                .stream()
-                .filter(r -> r.getReviewedAt() != null)
-                .filter(r -> !r.getReviewedAt().isBefore(start))
-                .collect(Collectors.toList());
-
-        Map<LocalDate, List<Review>> grouped = reviews.stream()
-                .collect(Collectors.groupingBy(r -> bucketDate(r.getReviewedAt().toLocalDate(), period)));
-
-        List<LocalDate> buckets = generateBuckets(start.toLocalDate(), now.toLocalDate(), period);
-        List<QualityTrendPointResponse> result = new ArrayList<>();
-
-        for (LocalDate bucket : buckets) {
-            List<Review> bucketReviews = grouped.getOrDefault(bucket, new ArrayList<>());
-            long approvedCount = bucketReviews.stream().filter(r -> r.getStatus() == ReviewStatus.APPROVED).count();
-            long rejectedCount = bucketReviews.stream().filter(r -> r.getStatus() == ReviewStatus.REJECTED).count();
-            long totalReviewed = approvedCount + rejectedCount;
-
-            result.add(QualityTrendPointResponse.builder()
-                    .periodLabel(formatPeriod(bucket, period))
-                    .totalReviewed(totalReviewed)
-                    .approvedCount(approvedCount)
-                    .rejectedCount(rejectedCount)
-                    .approvalRate(percentage(approvedCount, totalReviewed))
-                    .build());
-        }
-
-        return result;
-    }
-
-    @Transactional(readOnly = true)
-    public List<ProductivityTrendPointResponse> getProductivityTrend(
-            Long projectId,
-            Long userId,
-            TrendPeriod period,
-            int range) {
-        verifyDashboardAccess(projectId, userId);
-
-        int safeRange = normalizeRange(range);
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime start = calculateStartDate(now, period, safeRange);
-
-        List<Annotation> annotations = annotationRepository.findByAnnotatorTaskProjectId(projectId)
-                .stream()
-                .filter(a -> a.getCreatedAt() != null)
-                .filter(a -> !a.getCreatedAt().isBefore(start))
-                .collect(Collectors.toList());
-
-        Map<LocalDate, List<Annotation>> grouped = annotations.stream()
-                .collect(Collectors.groupingBy(a -> bucketDate(a.getCreatedAt().toLocalDate(), period)));
-
-        List<LocalDate> buckets = generateBuckets(start.toLocalDate(), now.toLocalDate(), period);
-        List<ProductivityTrendPointResponse> result = new ArrayList<>();
-
-        for (LocalDate bucket : buckets) {
-            List<Annotation> bucketAnnotations = grouped.getOrDefault(bucket, new ArrayList<>());
-            long totalAnnotations = bucketAnnotations.size();
-            long totalTimeSpent = bucketAnnotations.stream()
-                    .map(Annotation::getTimeSpentSeconds)
-                    .filter(v -> v != null && v > 0)
-                    .mapToLong(Integer::longValue)
-                    .sum();
-
-            result.add(ProductivityTrendPointResponse.builder()
-                    .periodLabel(formatPeriod(bucket, period))
-                    .totalAnnotations(totalAnnotations)
-                    .totalTimeSpentSeconds(totalTimeSpent)
-                    .avgTimePerAnnotationSeconds(totalAnnotations == 0 ? 0D : ((double) totalTimeSpent / totalAnnotations))
-                    .build());
-        }
-
-        return result;
-    }
-
-    @Transactional(readOnly = true)
-    public List<SlaTrendPointResponse> getSlaTrend(Long projectId, Long userId, TrendPeriod period, int range) {
-        verifyDashboardAccess(projectId, userId);
-
-        int safeRange = normalizeRange(range);
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime start = calculateStartDate(now, period, safeRange);
-        LocalDate startDate = start.toLocalDate();
-        LocalDate endDate = now.toLocalDate();
-
-        List<AnnotatorTask> annotatorTasks = annotatorTaskRepository.findByProjectId(projectId);
-
-        List<ReviewTask> reviewTasks = reviewTaskRepository.findByProjectId(projectId);
-
-        Map<LocalDate, List<AnnotatorTask>> annotatorGrouped = annotatorTasks.stream()
-            .filter(task -> isSlaEvaluable(task.getDueDate(), task.getCompletedAt(), now))
-            .filter(task -> isSlaDateInRange(resolveSlaDate(task.getDueDate(), task.getCompletedAt()), startDate, endDate))
-            .collect(Collectors.groupingBy(t -> bucketDate(resolveSlaDate(t.getDueDate(), t.getCompletedAt()), period)));
-
-        Map<LocalDate, List<ReviewTask>> reviewerGrouped = reviewTasks.stream()
-            .filter(task -> isSlaEvaluable(task.getDueDate(), task.getCompletedAt(), now))
-            .filter(task -> isSlaDateInRange(resolveSlaDate(task.getDueDate(), task.getCompletedAt()), startDate, endDate))
-            .collect(Collectors.groupingBy(t -> bucketDate(resolveSlaDate(t.getDueDate(), t.getCompletedAt()), period)));
-
-        List<LocalDate> buckets = generateBuckets(start.toLocalDate(), now.toLocalDate(), period);
-        List<SlaTrendPointResponse> result = new ArrayList<>();
-
-        for (LocalDate bucket : buckets) {
-            List<AnnotatorTask> bucketAnnotatorTasks = annotatorGrouped.getOrDefault(bucket, new ArrayList<>());
-            List<ReviewTask> bucketReviewTasks = reviewerGrouped.getOrDefault(bucket, new ArrayList<>());
-
-            long totalTasks = bucketAnnotatorTasks.size() + bucketReviewTasks.size();
-            long onTimeTasks = bucketAnnotatorTasks.stream()
-                .filter(task -> isOnTime(task.getDueDate(), task.getCompletedAt(), now))
-                .count()
-                + bucketReviewTasks.stream()
-                    .filter(task -> isOnTime(task.getDueDate(), task.getCompletedAt(), now))
-                    .count();
-            long lateTasks = totalTasks - onTimeTasks;
-
-            result.add(SlaTrendPointResponse.builder()
-                    .periodLabel(formatPeriod(bucket, period))
-                    .totalTasks(totalTasks)
-                    .onTimeTasks(onTimeTasks)
-                    .lateTasks(lateTasks)
-                    .onTimeRate(percentage(onTimeTasks, totalTasks))
-                    .build());
-        }
-
-        return result;
     }
 
     private QualityOverviewResponse getQualityOverviewInternal(Long projectId) {
@@ -586,15 +375,6 @@ public class ManagerDashboardService {
         return !compared.isAfter(dueDate);
     }
 
-    private LocalDate resolveSlaDate(LocalDateTime dueDate, LocalDateTime completedAt) {
-        LocalDateTime referenceDate = completedAt != null ? completedAt : dueDate;
-        return referenceDate != null ? referenceDate.toLocalDate() : null;
-    }
-
-    private boolean isSlaDateInRange(LocalDate date, LocalDate startDate, LocalDate endDate) {
-        return date != null && !date.isBefore(startDate) && !date.isAfter(endDate);
-    }
-
     private double calculateAnnotationsPerDay(List<Annotation> annotations) {
         if (annotations == null || annotations.isEmpty()) {
             return 0D;
@@ -625,78 +405,4 @@ public class ManagerDashboardService {
         return ((double) numerator * 100D) / denominator;
     }
 
-    private int normalizeRange(int range) {
-        if (range <= 0) {
-            return 30;
-        }
-        return Math.min(range, 365);
-    }
-
-    private LocalDateTime calculateStartDate(LocalDateTime now, TrendPeriod period, int range) {
-        switch (period) {
-            case DAY:
-                return now.minusDays(range - 1L);
-            case WEEK:
-                return now.minusWeeks(range - 1L)
-                        .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-            case MONTH:
-                return now.minusMonths(range - 1L)
-                        .withDayOfMonth(1);
-            default:
-                return now.minusDays(29);
-        }
-    }
-
-    private LocalDate bucketDate(LocalDate date, TrendPeriod period) {
-        switch (period) {
-            case DAY:
-                return date;
-            case WEEK:
-                return date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-            case MONTH:
-                return date.withDayOfMonth(1);
-            default:
-                return date;
-        }
-    }
-
-    private List<LocalDate> generateBuckets(LocalDate start, LocalDate end, TrendPeriod period) {
-        LocalDate normalizedStart = bucketDate(start, period);
-        LocalDate normalizedEnd = bucketDate(end, period);
-
-        List<LocalDate> buckets = new ArrayList<>();
-        LocalDate current = normalizedStart;
-
-        while (!current.isAfter(normalizedEnd)) {
-            buckets.add(current);
-            switch (period) {
-                case DAY:
-                    current = current.plusDays(1);
-                    break;
-                case WEEK:
-                    current = current.plusWeeks(1);
-                    break;
-                case MONTH:
-                    current = current.plusMonths(1);
-                    break;
-                default:
-                    current = current.plusDays(1);
-            }
-        }
-
-        return buckets;
-    }
-
-    private String formatPeriod(LocalDate date, TrendPeriod period) {
-        switch (period) {
-            case DAY:
-                return date.format(DateTimeFormatter.ISO_LOCAL_DATE);
-            case WEEK:
-                return date.format(DateTimeFormatter.ISO_LOCAL_DATE);
-            case MONTH:
-                return date.format(DateTimeFormatter.ofPattern("yyyy-MM"));
-            default:
-                return date.format(DateTimeFormatter.ISO_LOCAL_DATE);
-        }
-    }
 }

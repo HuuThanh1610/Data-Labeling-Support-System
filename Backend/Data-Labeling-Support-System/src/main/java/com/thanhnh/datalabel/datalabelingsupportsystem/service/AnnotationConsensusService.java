@@ -73,59 +73,6 @@ public class AnnotationConsensusService {
     }
 
     @Transactional(readOnly = true)
-    public ConsensusResponse getConsensusById(Long id) {
-        AnnotationConsensus consensus = consensusRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Consensus not found with id: " + id));
-        return mapToResponse(consensus);
-    }
-
-    @Transactional(readOnly = true)
-    public List<ConsensusResponse> getAllConsensus() {
-        return consensusRepository.findAll().stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
-    }
-
-    @Transactional(readOnly = true)
-    public Page<ConsensusResponse> getAllConsensus(Pageable pageable) {
-        return consensusRepository.findAll(pageable)
-                .map(this::mapToResponse);
-    }
-
-    @Transactional(readOnly = true)
-    public List<ConsensusResponse> getConsensusByTask(Long taskId) {
-        return consensusRepository.findByAnnotatorTaskId(taskId).stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
-    }
-
-    @Transactional(readOnly = true)
-    public Page<ConsensusResponse> getConsensusByTask(Long taskId, Pageable pageable) {
-        return consensusRepository.findByAnnotatorTaskId(taskId, pageable)
-                .map(this::mapToResponse);
-    }
-
-    @Transactional(readOnly = true)
-    public List<ConsensusResponse> getConsensusByDataItem(Long dataItemId) {
-        return consensusRepository.findByDataItemId(dataItemId).stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
-    }
-
-    @Transactional(readOnly = true)
-    public Page<ConsensusResponse> getConsensusByDataItem(Long dataItemId, Pageable pageable) {
-        return consensusRepository.findByDataItemId(dataItemId, pageable)
-                .map(this::mapToResponse);
-    }
-
-    @Transactional(readOnly = true)
-    public List<ConsensusResponse> getConsensusByAcceptance(Boolean isAccepted) {
-        return consensusRepository.findByIsAccepted(isAccepted).stream()
-                .map(this::mapToResponse)
-                .collect(Collectors.toList());
-    }
-
-    @Transactional(readOnly = true)
     public Page<ConsensusResponse> getConsensusByAcceptance(Boolean isAccepted, Pageable pageable) {
         return consensusRepository.findByIsAccepted(isAccepted, pageable)
                 .map(this::mapToResponse);
@@ -163,16 +110,6 @@ public class AnnotationConsensusService {
 
         consensusRepository.delete(consensus);
         log.info("Deleted consensus {}", id);
-    }
-
-    @Transactional(readOnly = true)
-    public long countByTask(Long taskId) {
-        return consensusRepository.countByAnnotatorTaskId(taskId);
-    }
-
-    @Transactional(readOnly = true)
-    public long countByTaskAndAcceptance(Long taskId, Boolean isAccepted) {
-        return consensusRepository.countByAnnotatorTaskIdAndIsAccepted(taskId, isAccepted);
     }
 
     private void validateConsensusWriteGate(Project project) {
