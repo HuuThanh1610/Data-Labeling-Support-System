@@ -1,6 +1,7 @@
 import React from "react";
 import AnnotationPageHeader from "./AnnotationPageHeader";
 
+// Hiển thị màn hình loading toàn trang trong lúc đang tải dữ liệu annotate.
 export const UnifiedAnnotationLoadingState = () => (
   <div className="flex items-center justify-center h-screen">
     <div className="text-center">
@@ -10,6 +11,7 @@ export const UnifiedAnnotationLoadingState = () => (
   </div>
 );
 
+// Hiển thị thông báo lỗi khi không thể tải dữ liệu annotation.
 export const UnifiedAnnotationErrorState = ({ apiError }) => (
   <div className="flex items-center justify-center h-screen">
     <div className="text-center">
@@ -19,6 +21,7 @@ export const UnifiedAnnotationErrorState = ({ apiError }) => (
   </div>
 );
 
+// Hiển thị trạng thái read-only nhưng không có annotation nào để xem.
 export const UnifiedAnnotationReadOnlyEmptyState = ({ taskId, backTarget }) => (
   <div className="h-screen bg-gray-50 flex flex-col">
     <AnnotationPageHeader
@@ -48,6 +51,7 @@ export const UnifiedAnnotationReadOnlyEmptyState = ({ taskId, backTarget }) => (
   </div>
 );
 
+// Hiển thị trạng thái không tìm thấy data item hiện tại để annotate.
 export const UnifiedAnnotationNoCurrentItemState = ({
   taskId,
   readOnly,

@@ -5,6 +5,7 @@ import AnnotationSidebar from "./AnnotationSidebar/AnnotationSidebar";
 import ImageContainer from "./ImageContainer/ImageContainer";
 import ImageNavBar from "./ImageNavBar";
 
+// Dàn layout chính của trang annotate: header, vùng ảnh, action bar và sidebar thao tác.
 const UnifiedAnnotationWorkspace = ({
   taskId,
   annotatedCount,
@@ -34,9 +35,7 @@ const UnifiedAnnotationWorkspace = ({
   handleClearSelection,
   handleSubmitAnnotation,
   submitting,
-  isTypeLocked,
   selectedLabels,
-  handleAnnotationTypeChange,
   handleLabelSelect,
   handleBoundingBoxDelete,
   handlePolygonDelete,
@@ -98,7 +97,6 @@ const UnifiedAnnotationWorkspace = ({
 
       <AnnotationSidebar
         annotationType={annotationType}
-        isTypeLocked={isTypeLocked}
         schemaAnnotationType={labelSchema[0]?.type || ""}
         labelSchema={labelSchema}
         selectedLabels={selectedLabels}
@@ -107,7 +105,6 @@ const UnifiedAnnotationWorkspace = ({
         polygons={polygons}
         selectedBoxId={selectedBoxId}
         selectedPolygonId={selectedPolygonId}
-        onTypeChange={handleAnnotationTypeChange}
         onLabelSelect={handleLabelSelect}
         onBoxSelect={setSelectedBoxIdLocal}
         onPolygonSelect={setSelectedPolygonIdLocal}

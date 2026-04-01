@@ -1077,10 +1077,6 @@ function ProjectFinalizationPanel({
     submittingFinalization,
   ]);
 
-  const handleRefreshOverview = useCallback(() => {
-    loadFinalizationData();
-  }, [loadFinalizationData]);
-
   const goToPreviousPage = useCallback(() => {
     if (normalizedCurrentPage <= 0) return;
     setCurrentPage((previous) => Math.max(previous - 1, 0));
@@ -1138,16 +1134,6 @@ function ProjectFinalizationPanel({
             <h3 className="text-lg font-semibold text-slate-900">Finalization</h3>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
-              onClick={handleRefreshOverview}
-              disabled={
-                loadingOverview ||
-                submittingFinalization
-              }
-              className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:border-slate-300 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Refresh
-            </button>
             {!isProjectCompleted && (
               <button
                 onClick={handleCompleteProject}
@@ -1158,7 +1144,7 @@ function ProjectFinalizationPanel({
                 }
                 className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {submittingFinalization ? "Submitting..." : "Hoan thanh project"}
+                {submittingFinalization ? "Submitting..." : "Complete project"}
               </button>
             )}
           </div>

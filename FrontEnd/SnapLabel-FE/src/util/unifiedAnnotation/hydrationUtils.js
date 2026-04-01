@@ -4,6 +4,15 @@ import {
   isPolygonResultData,
 } from "./annotationResultUtils";
 
+/*
+Flow hydrate:
+1) Chuan hoa du lieu dau vao ve cung 1 dang item (buildUnifiedItems).
+2) Chuan hoa schema + labels de UI canvas/sidebar dung chung (buildSchemasWithLabels).
+3) Parse resultData tu API thanh item metadata + mang hinh hoc (hydrateReadOnlyData).
+4) Tron snapshot local de khoi phuc ban dang dang do (hydrateEditableItems).
+*/
+
+// Loc annotation theo dung dataset hien tai trong mode read-only.
 export const scopeMyAnnotationsByDataset = ({
   readOnly,
   resolvedDatasetId,
@@ -18,6 +27,7 @@ export const scopeMyAnnotationsByDataset = ({
     : myAnnotations;
 };
 
+// Chuan hoa moi nguon du lieu (readOnly/rework/editable) ve cung 1 item shape.
 export const buildUnifiedItems = ({
   readOnly,
   scopedMyAnnotations,
@@ -28,6 +38,7 @@ export const buildUnifiedItems = ({
   const resolveAnnotationId = (annot) => annot?.id ?? annot?.annotationId ?? null;
 
   if (readOnly) {
+    // Read-only: item den tu annotation da nop.
     return scopedMyAnnotations.map((annot) => ({
       id: annot.dataItemId,
       imageUrl: annot.dataItemFileUrl,
@@ -40,6 +51,7 @@ export const buildUnifiedItems = ({
   }
 
   if (isReworkMode) {
+    // Rework: item den tu annotation bi reject can lam lai.
     return (reworkAnnotations || []).map((annot) => ({
       id: annot.dataItemId,
       imageUrl: annot.dataItemFileUrl,
@@ -51,6 +63,7 @@ export const buildUnifiedItems = ({
     }));
   }
 
+  // Editable binh thuong: item den tu danh sach file cua dataset.
   return fileItems.map((file) => ({
     id: file.id,
     imageUrl: file.fileUrl,
@@ -62,6 +75,7 @@ export const buildUnifiedItems = ({
   }));
 };
 
+// Chuan hoa schema + labels tu projectDetail de sidebar/canvas su dung.
 export const buildSchemasWithLabels = (projectDetail) =>
   (projectDetail.schemas || []).map((schema) => ({
     id: schema.id,
@@ -74,6 +88,8 @@ export const buildSchemasWithLabels = (projectDetail) =>
     })),
   }));
 
+// Helper: chuyen payload classification cu ve selectedLabels dang UI dang dung.
+// Chuyen du lieu classification cu ve selectedLabels [{schemaId, labelId}].
 const hydrateClassificationLabels = (resultData, allLabels) => {
   if (Array.isArray(resultData.labels)) {
     return resultData.labels
@@ -99,6 +115,7 @@ const hydrateClassificationLabels = (resultData, allLabels) => {
   return [];
 };
 
+// Hydrate data api -> state hien thi cho read-only/rework (items + boxes + polygons).
 export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }) => {
   const allLabels = schemasWithLabels.flatMap((schema) =>
     schema.labels.map((label) => ({ ...label, schemaId: schema.id })),
@@ -114,6 +131,7 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
     ]),
   );
 
+  // Map category parse duoc -> selectedLabels theo schema trong project.
   const resolveToSelectedLabel = (category) => {
     const found = allLabels.find(
       (label) =>
@@ -128,6 +146,7 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
     };
   };
 
+  // Buoc A: suy ra annotationType + selectedLabels cho tung item.
   const hydratedItems = items.map((item) => {
     const annot = apiAnnotations.find((entry) => entry.dataItemId === item.id);
     if (!annot) return item;
@@ -135,6 +154,7 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
     const resultData = annot.resultData || {};
     const parsedCoco = parseCocoResultData(resultData, { externalLabelById });
     if (parsedCoco) {
+      // Duong parse chinh: COCO/compact format.
       if (parsedCoco.annotationType === "classification") {
         return {
           ...item,
@@ -151,6 +171,7 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
       };
     }
 
+    // Fallback format cu neu parse COCO khong ra.
     const type = resultData.type;
     const isBoundingData = isBoundingBoxResultData(resultData);
     const isPolygonData = isPolygonResultData(resultData);
@@ -189,6 +210,7 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
   const hydratedBoxes = [];
   const hydratedPolygons = [];
 
+  // Buoc B: tach mang geometry (boxes/polygons) de canvas render truc tiep.
   apiAnnotations.forEach((annot) => {
     const item = items.find((entry) => entry.id === annot.dataItemId);
     if (!item) return;
@@ -197,6 +219,7 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
     const parsedCoco = parseCocoResultData(resultData, { externalLabelById });
 
     if (parsedCoco?.annotationType === "polygon") {
+      // Polygon theo COCO.
       parsedCoco.polygons.forEach((polygon, index) => {
         const found = allLabels.find(
           (label) =>
@@ -221,6 +244,7 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
     }
 
     if (parsedCoco?.annotationType === "bounding_box") {
+      // Bounding box theo COCO.
       parsedCoco.boundingBoxes.forEach((box, index) => {
         const found = allLabels.find(
           (label) =>
@@ -248,6 +272,7 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
     }
 
     if (isPolygonResultData(resultData)) {
+      // Fallback polygon format cu.
       const polygonSource = Array.isArray(resultData.polygons)
         ? resultData.polygons
         : [resultData];
@@ -291,6 +316,7 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
 
     if (!isBoundingBoxResultData(resultData)) return;
 
+    // Fallback box format cu.
     const mapBox = (box, index) => {
       const found = allLabels.find(
         (label) => label.id === box.labelId || label.name === box.label,
@@ -322,6 +348,10 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
   };
 };
 
+// Rule merge trong mode editable:
+// - Giu identity item theo danh sach API.
+// - Uu tien snapshot local (annotationType/selectedLabels) de khoi phuc dang lam do.
+// Mode editable: merge item goc voi local snapshot da save truoc do.
 export const hydrateEditableItems = ({
   items,
   savedBoxes,
@@ -336,6 +366,7 @@ export const hydrateEditableItems = ({
     );
     return {
       ...item,
+      // Uu tien type da save; neu chua co thi suy luan tu shape hien co.
       annotationType:
         saved?.annotationType ||
         (hasSavedPolygons ? "polygon" : hasSavedBoxes ? "bounding_box" : ""),

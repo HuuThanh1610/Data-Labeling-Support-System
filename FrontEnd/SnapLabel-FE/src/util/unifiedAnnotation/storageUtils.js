@@ -3,6 +3,7 @@ import {
   buildTaskStartedAtStorageKey,
 } from "../../constant/unifiedAnnotation/storageKeys";
 
+// Đọc JSON từ localStorage theo key, lỗi thì trả về fallback.
 export const loadFromStorage = (key, fallback = null) => {
   try {
     const raw = localStorage.getItem(key);
@@ -12,6 +13,7 @@ export const loadFromStorage = (key, fallback = null) => {
   }
 };
 
+// Ghi dữ liệu vào localStorage dưới dạng JSON string.
 export const saveToStorage = (key, value) => {
   try {
     localStorage.setItem(key, JSON.stringify(value));
@@ -20,6 +22,7 @@ export const saveToStorage = (key, value) => {
   }
 };
 
+// Xóa một key khỏi localStorage.
 export const removeFromStorage = (key) => {
   try {
     localStorage.removeItem(key);
@@ -28,6 +31,7 @@ export const removeFromStorage = (key) => {
   }
 };
 
+// Nếu dữ liệu rỗng thì xóa key, ngược lại thì lưu dữ liệu vào localStorage.
 export const saveOrRemoveFromStorage = (
   key,
   value,
@@ -40,6 +44,7 @@ export const saveOrRemoveFromStorage = (
   saveToStorage(key, value);
 };
 
+// Xóa toàn bộ dữ liệu annotation tạm của một task trong localStorage.
 export const clearTaskAnnotationStorage = (storageKeys, progressStorageKey) => {
   if (!storageKeys) return;
   removeFromStorage(storageKeys.boxes);
@@ -51,6 +56,7 @@ export const clearTaskAnnotationStorage = (storageKeys, progressStorageKey) => {
   }
 };
 
+// Đọc metadata của task từ sessionStorage để khôi phục context khi reload trang.
 export const loadTaskMetaFromSession = (taskId) => {
   try {
     const raw = sessionStorage.getItem(buildTaskMetaSessionKey(taskId));
@@ -60,6 +66,7 @@ export const loadTaskMetaFromSession = (taskId) => {
   }
 };
 
+// Lưu metadata của task vào sessionStorage.
 export const saveTaskMetaToSession = (taskId, value) => {
   try {
     sessionStorage.setItem(buildTaskMetaSessionKey(taskId), JSON.stringify(value));
@@ -68,6 +75,7 @@ export const saveTaskMetaToSession = (taskId, value) => {
   }
 };
 
+// Đọc timestamp bắt đầu task từ localStorage và kiểm tra tính hợp lệ.
 export const loadTaskStartedAt = (taskId) => {
   try {
     const raw = localStorage.getItem(buildTaskStartedAtStorageKey(taskId));
@@ -79,6 +87,7 @@ export const loadTaskStartedAt = (taskId) => {
   }
 };
 
+// Lưu timestamp bắt đầu task để tính thời gian annotate.
 export const saveTaskStartedAt = (taskId, value) => {
   try {
     localStorage.setItem(buildTaskStartedAtStorageKey(taskId), String(value));
@@ -87,6 +96,7 @@ export const saveTaskStartedAt = (taskId, value) => {
   }
 };
 
+// Xóa timestamp bắt đầu task đã lưu trước đó.
 export const clearTaskStartedAt = (taskId) => {
   removeFromStorage(buildTaskStartedAtStorageKey(taskId));
 };

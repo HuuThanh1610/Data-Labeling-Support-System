@@ -3,9 +3,15 @@ import { useCanvasInitialization } from "../../../../../../../hooks/useCanvasIni
 import { useCanvasDrawing } from "../../../../../../../hooks/useCanvasDrawing";
 import { useBoundingBoxSync } from "../../../../../../../hooks/useBoundingBoxSync";
 import { BOX_COLORS } from "../../../../../../../helper/boundingBoxHelper";
-import DrawingControls from "./components/DrawingControls";
-
-const clampValue = (value, min, max) => Math.min(max, Math.max(min, value));
+import {
+  BOX_LABEL_TOP_OFFSET,
+  canvasRectToImageRect,
+  clampPointToBounds,
+  clampRectToImageBounds,
+  getImageBoundsFromRef,
+  isPointInsideBounds,
+} from "../../../../../../../helper/annotationGeometryHelper";
+import DrawingControls from "../DrawingControls";
 
 /**
  * BoundingBoxCanvas - Refactored canvas component
@@ -53,33 +59,16 @@ const BoundingBoxCanvas = ({
     (left, top, width, height) => {
       if (!imageRef) return;
 
-      const {
-        width: imgWidth,
-        height: imgHeight,
-        scaleX: sX,
-        scaleY: sY,
-        scale,
-        offsetX = 0,
-        offsetY = 0,
-      } = imageRef;
-      const scaleX = sX ?? scale;
-      const scaleY = sY ?? scale;
-
-      const pixelCoords = {
-        x: (left - offsetX) / scaleX,
-        y: (top - offsetY) / scaleY,
-        width: width / scaleX,
-        height: height / scaleY,
-      };
-
-      const boundedX = clampValue(pixelCoords.x, 0, imgWidth - 1);
-      const boundedY = clampValue(pixelCoords.y, 0, imgHeight - 1);
-      const boundedCoords = {
-        x: boundedX,
-        y: boundedY,
-        width: clampValue(pixelCoords.width, 1, imgWidth - boundedX),
-        height: clampValue(pixelCoords.height, 1, imgHeight - boundedY),
-      };
+      // Drawing happens in canvas space, but API/storage uses image-pixel space.
+      const pixelCoords = canvasRectToImageRect(
+        { left, top, width, height },
+        imageRef,
+      );
+      // Prevent negative/outside coordinates before saving.
+      const boundedCoords = clampRectToImageBounds(pixelCoords, imageRef, {
+        minWidth: 1,
+        minHeight: 1,
+      });
       const currentItemBoxes = (boundingBoxes || []).filter(
         (b) => b.itemId === currentItemId,
       );
@@ -140,18 +129,6 @@ const BoundingBoxCanvas = ({
     (activeObject) => {
       if (!activeObject?.boundingBoxId || !imageRef) return;
 
-      const {
-        width: imgWidth,
-        height: imgHeight,
-        scaleX: sX,
-        scaleY: sY,
-        scale,
-        offsetX = 0,
-        offsetY = 0,
-      } = imageRef;
-      const scaleX = sX ?? scale ?? 1;
-      const scaleY = sY ?? scale ?? 1;
-
       const canvasLeft = Number(activeObject.left ?? 0);
       const canvasTop = Number(activeObject.top ?? 0);
       const canvasWidth =
@@ -159,21 +136,20 @@ const BoundingBoxCanvas = ({
       const canvasHeight =
         Number(activeObject.height ?? 0) * Number(activeObject.scaleY ?? 1);
 
-      const pixelCoords = {
-        x: (canvasLeft - offsetX) / scaleX,
-        y: (canvasTop - offsetY) / scaleY,
-        width: canvasWidth / scaleX,
-        height: canvasHeight / scaleY,
-      };
-
-      const boundedX = clampValue(pixelCoords.x, 0, imgWidth - 1);
-      const boundedY = clampValue(pixelCoords.y, 0, imgHeight - 1);
-      const boundedCoords = {
-        x: boundedX,
-        y: boundedY,
-        width: clampValue(pixelCoords.width, 1, imgWidth - boundedX),
-        height: clampValue(pixelCoords.height, 1, imgHeight - boundedY),
-      };
+      // Same conversion path for move/resize so coordinates stay consistent.
+      const pixelCoords = canvasRectToImageRect(
+        {
+          left: canvasLeft,
+          top: canvasTop,
+          width: canvasWidth,
+          height: canvasHeight,
+        },
+        imageRef,
+      );
+      const boundedCoords = clampRectToImageBounds(pixelCoords, imageRef, {
+        minWidth: 1,
+        minHeight: 1,
+      });
 
       onBoxesChange(
         (boundingBoxes || []).map((box) =>
@@ -207,20 +183,7 @@ const BoundingBoxCanvas = ({
   );
 
   const getImageBounds = useCallback(() => {
-    if (!imageRef) return null;
-    const scaleX = imageRef.scaleX ?? imageRef.scale ?? 1;
-    const scaleY = imageRef.scaleY ?? imageRef.scale ?? 1;
-    const offsetX = imageRef.offsetX ?? 0;
-    const offsetY = imageRef.offsetY ?? 0;
-    const width = (imageRef.width ?? 0) * scaleX;
-    const height = (imageRef.height ?? 0) * scaleY;
-
-    return {
-      left: offsetX,
-      top: offsetY,
-      right: offsetX + width,
-      bottom: offsetY + height,
-    };
+    return getImageBoundsFromRef(imageRef);
   }, [imageRef]);
 
   const isPointerInsideImageBounds = useCallback(
@@ -228,12 +191,7 @@ const BoundingBoxCanvas = ({
       const bounds = getImageBounds();
       if (!bounds || !pointer) return false;
 
-      return (
-        pointer.x >= bounds.left &&
-        pointer.x <= bounds.right &&
-        pointer.y >= bounds.top &&
-        pointer.y <= bounds.bottom
-      );
+      return isPointInsideBounds(pointer, bounds);
     },
     [getImageBounds],
   );
@@ -243,10 +201,7 @@ const BoundingBoxCanvas = ({
       const bounds = getImageBounds();
       if (!bounds || !pointer) return pointer;
 
-      return {
-        x: clampValue(pointer.x, bounds.left, bounds.right),
-        y: clampValue(pointer.y, bounds.top, bounds.bottom),
-      };
+      return clampPointToBounds(pointer, bounds);
     },
     [getImageBounds],
   );
@@ -308,7 +263,7 @@ const BoundingBoxCanvas = ({
 
       linkedText.set({
         left: activeObject.left ?? linkedText.left,
-        top: (activeObject.top ?? linkedText.top) - 20,
+        top: (activeObject.top ?? linkedText.top) - BOX_LABEL_TOP_OFFSET,
       });
       fabricCanvas.requestRenderAll();
     };

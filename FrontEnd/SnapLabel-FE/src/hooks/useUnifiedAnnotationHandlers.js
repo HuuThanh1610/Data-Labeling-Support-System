@@ -22,12 +22,16 @@ import {
 } from "../util/unifiedAnnotation/storageUtils";
 
 const DEFAULT_AUTO_SHAPE_NAME_PATTERN = /^(box|polygon)\s+\d+$/i;
+// Chuẩn hóa tên label từ input hoặc dữ liệu shape.
 const normalizeLabelName = (value) => String(value || "").trim();
+// Chuẩn hóa key label để so khớp không phân biệt hoa thường.
 const normalizeLabelKey = (value) => normalizeLabelName(value).toLowerCase();
+// Kiểm tra hai mảng có khác tham chiếu/phần tử để quyết định có cần cập nhật state hay không.
 const hasIdentityDiff = (prev = [], next = []) =>
   prev.length !== next.length ||
   prev.some((item, index) => item !== next[index]);
 
+// Hook gom các thao tác người dùng trên màn Unified Annotation.
 export const useUnifiedAnnotationHandlers = ({
   dispatch,
   navigate,
@@ -61,6 +65,7 @@ export const useUnifiedAnnotationHandlers = ({
   STORAGE_KEYS,
   PROGRESS_STORAGE_KEY,
 }) => {
+  // Đổi loại annotation của item hiện tại và reset các lựa chọn liên quan.
   const handleAnnotationTypeChange = (type) => {
     if (readOnly) return;
     setAnnotationType(type);
@@ -75,6 +80,7 @@ export const useUnifiedAnnotationHandlers = ({
     }
   };
 
+  // Chọn/bỏ chọn label cho item hiện tại (classification chỉ cho phép 1 label).
   const handleLabelSelect = (schemaId, labelId) => {
     if (readOnly) return;
     const schema = labelSchema.find((s) => s.id === schemaId);
@@ -100,6 +106,7 @@ export const useUnifiedAnnotationHandlers = ({
     }
   };
 
+  // Xóa một bounding box theo id.
   const handleBoundingBoxDelete = (boxId) => {
     if (readOnly) return;
     updateBoundingBoxes(
@@ -107,6 +114,7 @@ export const useUnifiedAnnotationHandlers = ({
     );
   };
 
+  // Xóa một polygon theo id.
   const handlePolygonDelete = (polygonId) => {
     if (readOnly) return;
     updatePolygons(
@@ -114,6 +122,7 @@ export const useUnifiedAnnotationHandlers = ({
     );
   };
 
+  // Gán label cho box được chọn hoặc box mới nhất của item hiện tại.
   const handleBoxLabelAssign = (boxId, labelId) => {
     if (readOnly) return;
     const allLabels = labelSchema.flatMap((schema) => schema.labels);
@@ -138,6 +147,7 @@ export const useUnifiedAnnotationHandlers = ({
     );
   };
 
+  // Gán label cho polygon được chọn hoặc polygon mới nhất của item hiện tại.
   const handlePolygonLabelAssign = (polygonId, labelId) => {
     if (readOnly) return;
     const allLabels = labelSchema.flatMap((schema) => schema.labels);
@@ -162,6 +172,7 @@ export const useUnifiedAnnotationHandlers = ({
     );
   };
 
+  // Xóa toàn bộ label đang chọn của item hiện tại.
   const handleClearSelection = () => {
     if (readOnly) return;
     setSelectedLabels([]);
@@ -172,6 +183,7 @@ export const useUnifiedAnnotationHandlers = ({
     }
   };
 
+  // Lưu annotationType + selectedLabels hiện tại vào data item trước khi chuyển item.
   const saveCurrentItemState = () => {
     if (readOnly) return;
     if (currentItem) {
@@ -182,16 +194,19 @@ export const useUnifiedAnnotationHandlers = ({
     }
   };
 
+  // Chuyển về item trước đó và giữ lại trạng thái item hiện tại.
   const handlePreviousItem = () => {
     saveCurrentItemState();
     shiftCanvasItemIndex(setCurrentItemIndex, -1, (dataItems || []).length);
   };
 
+  // Chuyển sang item kế tiếp và giữ lại trạng thái item hiện tại.
   const handleNextItem = () => {
     saveCurrentItemState();
     shiftCanvasItemIndex(setCurrentItemIndex, 1, (dataItems || []).length);
   };
 
+  // Đảm bảo các shape có labelId hợp lệ trước khi submit (tạo label mới nếu cần).
   const ensureShapeLabelsReadyForSubmit = async (resolvedProjectId) => {
     const labelByNameKey = new Map();
     const fallbackSchemaId = labelSchema?.[0]?.id ?? null;
@@ -309,6 +324,7 @@ export const useUnifiedAnnotationHandlers = ({
     };
   };
 
+  // Submit toàn bộ annotation của task: validate -> save từng item -> submit task -> điều hướng về danh sách.
   const handleSubmitAnnotation = async () => {
     if (readOnly || submitting) return;
 

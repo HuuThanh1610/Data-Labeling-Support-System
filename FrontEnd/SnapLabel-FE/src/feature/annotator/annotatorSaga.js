@@ -36,6 +36,7 @@ import {
   submitAnnotatorTask as submitAnnotatorTaskApi,
 } from "./annotatorAPI";
 
+// Gộp nhiều danh sách task và loại bỏ trùng theo id.
 const mergeTasksById = (...taskGroups) => {
   const taskMap = new Map();
 
@@ -49,6 +50,7 @@ const mergeTasksById = (...taskGroups) => {
   return Array.from(taskMap.values());
 };
 
+// Xử lý tải danh sách task theo scope hiển thị của màn annotator.
 function* fetchTasksSaga(action) {
   try {
     const scope = String(action.payload?.scope || "all")
@@ -88,6 +90,7 @@ function* fetchTasksSaga(action) {
   }
 }
 
+// Tải danh sách annotation bị reject của một task để hiển thị chế độ relabel.
 function* fetchRejectedAnnotationsSaga(action) {
   const { taskId, onSuccess, onFailure } = action.payload || {};
 
@@ -123,6 +126,7 @@ function* fetchRejectedAnnotationsSaga(action) {
   }
 }
 
+// Tải toàn bộ annotation của tôi theo task/project bằng cách gom dữ liệu qua nhiều trang.
 function* fetchMyAnnotationsSaga(action) {
   try {
     const {
@@ -197,6 +201,7 @@ function* fetchMyAnnotationsSaga(action) {
   }
 }
 
+// Lấy chi tiết task theo taskId để bổ sung context cho trang annotate.
 function* fetchTaskDetailSaga(action) {
   const { taskId } = action.payload || {};
   if (!taskId) {
@@ -219,6 +224,7 @@ function* fetchTaskDetailSaga(action) {
   }
 }
 
+// Gọi API bắt đầu task và cập nhật state + callback kết quả.
 function* startTaskSaga(action) {
   const {
     taskId,
@@ -268,6 +274,7 @@ function* startTaskSaga(action) {
   }
 }
 
+// Gọi API submit task và cập nhật state sau khi nộp.
 function* submitTaskSaga(action) {
   const {
     taskId,
@@ -318,6 +325,7 @@ function* submitTaskSaga(action) {
   }
 }
 
+// Lưu annotation: nếu đã có annotationId thì update, chưa có thì tạo mới.
 function* saveAnnotationSaga(action) {
   const {
     projectId,
@@ -389,6 +397,7 @@ function* saveAnnotationSaga(action) {
   }
 }
 
+// Đăng ký watcher để ánh xạ action Redux sang saga xử lý tương ứng.
 export function* watchAnnotator() {
   yield takeLatest(fetchTasksRequest.type, fetchTasksSaga);
   yield takeLatest(

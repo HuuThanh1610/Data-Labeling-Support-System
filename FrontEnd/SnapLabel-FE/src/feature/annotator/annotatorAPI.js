@@ -9,17 +9,20 @@ const TASK_SCOPE_ENDPOINTS = {
   overdue: "/my-tasks/overdue",
 };
 
+// Chuẩn hóa scope và ánh xạ sang endpoint tương ứng cho API task.
 const resolveTaskScopeEndpoint = (scope = "all") => {
   const normalizedScope = String(scope || "all").trim().toLowerCase();
   return TASK_SCOPE_ENDPOINTS[normalizedScope] || TASK_SCOPE_ENDPOINTS.all;
 };
 
+// Lấy danh sách task của annotator theo phạm vi (all/todo/completed/overdue).
 export const fetchMyTasks = async (scope = "all") => {
   const endpoint = resolveTaskScopeEndpoint(scope);
   const response = await apiClient().get(`${ANNOTATOR_TASKS_BASE}${endpoint}`);
   return response.data?.data || [];
 };
 
+// Lấy danh sách task theo status backend trả về.
 export const fetchMyTasksByStatus = async (status) => {
   const response = await apiClient().get(`${ANNOTATOR_TASKS_BASE}/my-tasks`, {
     params: { status },
@@ -27,11 +30,13 @@ export const fetchMyTasksByStatus = async (status) => {
   return response.data?.data || [];
 };
 
+// Lấy chi tiết một task theo ID.
 export const fetchTaskById = async (taskId) => {
   const response = await apiClient().get(`${ANNOTATOR_TASKS_BASE}/${taskId}`);
   return response.data?.data || null;
 };
 
+// Chuyển task sang trạng thái đang làm (IN_PROGRESS).
 export const startAnnotatorTask = async (taskId) => {
   const response = await apiClient().put(
     `${ANNOTATOR_TASKS_BASE}/${taskId}/start`,
@@ -40,6 +45,7 @@ export const startAnnotatorTask = async (taskId) => {
   return response.data?.data || null;
 };
 
+// Gửi nộp task hiện tại để reviewer xử lý tiếp.
 export const submitAnnotatorTask = async (taskId) => {
   const response = await apiClient().put(
     `${ANNOTATOR_TASKS_BASE}/${taskId}/submit`,
@@ -48,6 +54,7 @@ export const submitAnnotatorTask = async (taskId) => {
   return response.data?.data || null;
 };
 
+// Tạo annotation mới trong project cho một data item.
 export const saveAnnotationToProject = async (
   projectId,
   dataItemId,
@@ -74,6 +81,7 @@ export const saveAnnotationToProject = async (
   return response.data?.data || null;
 };
 
+// Cập nhật annotation đã tồn tại trong project.
 export const updateAnnotationInProject = async (
   projectId,
   annotationId,
@@ -101,6 +109,7 @@ export const updateAnnotationInProject = async (
   return response.data?.data || null;
 };
 
+// Lấy danh sách annotation bị reject theo task để annotator sửa lại.
 export const fetchRejectedAnnotationsForTask = async (taskId) => {
   const response = await apiClient().get(
     `${ANNOTATOR_TASKS_BASE}/${taskId}/rejected-annotations`,
@@ -108,6 +117,7 @@ export const fetchRejectedAnnotationsForTask = async (taskId) => {
   return response.data?.data || [];
 };
 
+// Tạo nhanh label mới ngay trong lúc annotate.
 export const createLabelWhileAnnotating = async (
   projectId,
   taskId,
@@ -123,6 +133,7 @@ export const createLabelWhileAnnotating = async (
   return response.data?.data || null;
 };
 
+// Lấy tất cả annotation của tôi theo project (có phân trang).
 export const fetchMyAnnotationsByProject = async (
   projectId,
   page = 0,
@@ -139,6 +150,7 @@ export const fetchMyAnnotationsByProject = async (
   return response.data?.data || [];
 };
 
+// Lấy tất cả annotation của tôi theo task (có phân trang).
 export const fetchMyAnnotationsByTask = async (
   taskId,
   page = 0,

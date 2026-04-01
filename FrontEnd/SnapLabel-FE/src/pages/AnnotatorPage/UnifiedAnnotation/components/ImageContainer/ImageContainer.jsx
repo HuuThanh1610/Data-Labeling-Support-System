@@ -4,6 +4,10 @@ import BoundingBoxCanvas from "./components/BoundingBoxCanvas/BoundingBoxCanvasR
 import PolygonCanvas from "./components/PolygonCanvas/PolygonCanvas";
 import BBoxOverlay from "../../../../ReviewerPage/ReviewDetail/components/ReviewImagePanel/components/BBoxOverlay";
 
+// Viewer cho chế độ read-only:
+// - Hiển thị ảnh gốc.
+// - Hỗ trợ zoom/pan/reset để người dùng xem chi tiết.
+// - Vẽ overlay box/polygon + label có sẵn (không cho chỉnh sửa).
 function ReadOnlyImageViewer({
   item,
   imgRef,
@@ -20,6 +24,7 @@ function ReadOnlyImageViewer({
     naturalHeight: 0,
   });
 
+  // Lấy kích thước ảnh render + kích thước ảnh gốc để overlay map tọa độ đúng.
   const handleImageLoad = (event) => {
     const target = event.target;
     setViewerSize({
@@ -143,7 +148,7 @@ function ImageContainer({
 
   return (
     <div className="flex-1 relative bg-slate-50 overflow-hidden">
-      {/* Img luôn render, ẩn khi bounding_box để giữ kích thước layout */}
+      {/* Img luôn render, ẩn khi bounding_box hoặc polygon. No hien khi classfication*/}
       <img
         ref={imgRef}
         src={item.imageUrl}

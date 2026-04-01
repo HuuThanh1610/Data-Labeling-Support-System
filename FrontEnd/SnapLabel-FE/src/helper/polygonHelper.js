@@ -3,12 +3,14 @@ import {
   getBoxColor,
   hexToRgba,
 } from "./boundingBoxHelper";
+import {
+  clampValue,
+  getImageTransformFromRef,
+  POLYGON_CANVAS_LABEL_TOP_OFFSET,
+  POLYGON_LABEL_BOTTOM_OFFSET,
+} from "./annotationGeometryHelper";
 
-const POLYGON_LABEL_TOP_OFFSET = 19;
-const POLYGON_LABEL_BOTTOM_OFFSET = 5;
-
-export const clampPolygonValue = (value, min, max) =>
-  Math.min(max, Math.max(min, value));
+export const clampPolygonValue = clampValue;
 
 export const getPolygonDistance = (pointA, pointB) =>
   Math.hypot(
@@ -29,17 +31,15 @@ export const resolvePolygonLabelPosition = (
     (currentTop, point) => (point.y < currentTop.y ? point : currentTop),
     canvasPoints[0],
   );
-  const scaleX = imageRef.scaleX ?? imageRef.scale ?? 1;
-  const offsetX = imageRef.offsetX ?? 0;
-  const offsetY = imageRef.offsetY ?? 0;
-  const renderedWidth = (imageRef.width ?? 0) * scaleX;
+  const { offsetX, offsetY, renderedWidth } = getImageTransformFromRef(imageRef);
   const estimatedLabelWidth = Math.max(48, String(labelText || "").length * 7 + 10);
   const maxLabelX = Math.max(offsetX, offsetX + renderedWidth - estimatedLabelWidth);
+  // Keep label near top-most vertex while preventing overflow outside rendered image.
   const x = clampPolygonValue(topMostPoint.x, offsetX, maxLabelX);
   const y =
-    topMostPoint.y - POLYGON_LABEL_TOP_OFFSET < offsetY
+    topMostPoint.y - POLYGON_CANVAS_LABEL_TOP_OFFSET < offsetY
       ? topMostPoint.y + POLYGON_LABEL_BOTTOM_OFFSET
-      : topMostPoint.y - POLYGON_LABEL_TOP_OFFSET;
+      : topMostPoint.y - POLYGON_CANVAS_LABEL_TOP_OFFSET;
 
   return { x, y };
 };

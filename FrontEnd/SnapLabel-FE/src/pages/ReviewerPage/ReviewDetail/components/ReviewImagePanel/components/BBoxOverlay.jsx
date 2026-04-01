@@ -1,4 +1,13 @@
 import React from "react";
+import {
+  BOX_LABEL_BOTTOM_OFFSET,
+  BOX_LABEL_TOP_OFFSET,
+  POLYGON_LABEL_BOTTOM_OFFSET,
+  POLYGON_LABEL_TOP_OFFSET,
+  getContainImageTransform,
+  imagePointToCanvasPoint,
+  imageRectToCanvasRect,
+} from "../../../../../../helper/annotationGeometryHelper";
 
 const FALLBACK_COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899"];
 
@@ -29,21 +38,29 @@ function BBoxOverlay({ boxes = [], polygons = [], imgSize, zoomScale = 1 }) {
   const fontSize = 11 / safeZoomScale;
   const labelHeight = 18 / safeZoomScale;
   const labelPaddingX = 5 / safeZoomScale;
-  const boxLabelTopOffset = 20 / safeZoomScale;
-  const polygonLabelTopOffset = 20 / safeZoomScale;
-  const labelBottomOffset = 4 / safeZoomScale;
-  const polygonLabelBottomOffset = 5 / safeZoomScale;
+  const boxLabelTopOffset = BOX_LABEL_TOP_OFFSET / safeZoomScale;
+  const polygonLabelTopOffset = POLYGON_LABEL_TOP_OFFSET / safeZoomScale;
+  const labelBottomOffset = BOX_LABEL_BOTTOM_OFFSET / safeZoomScale;
+  const polygonLabelBottomOffset = POLYGON_LABEL_BOTTOM_OFFSET / safeZoomScale;
   const labelTextOffsetY = 13 / safeZoomScale;
 
-  // Match object-contain: image is centered with uniform scale.
-  const scale = Math.min(
-    imgSize.width / naturalWidth,
-    imgSize.height / naturalHeight,
-  );
-  const renderedWidth = naturalWidth * scale;
-  const renderedHeight = naturalHeight * scale;
-  const offsetX = (imgSize.width - renderedWidth) / 2;
-  const offsetY = (imgSize.height - renderedHeight) / 2;
+  // Reuse the same "contain + center" math as annotator canvas.
+  const { scale, renderedWidth, offsetX, offsetY } =
+    getContainImageTransform({
+      containerWidth: imgSize.width,
+      containerHeight: imgSize.height,
+      imageWidth: naturalWidth,
+      imageHeight: naturalHeight,
+    });
+  const overlayImageRef = {
+    width: naturalWidth,
+    height: naturalHeight,
+    scaleX: scale,
+    scaleY: scale,
+    scale,
+    offsetX,
+    offsetY,
+  };
 
   return (
     <svg
@@ -53,10 +70,10 @@ function BBoxOverlay({ boxes = [], polygons = [], imgSize, zoomScale = 1 }) {
     >
       {boxes.map((box, i) => {
         const color = box.color || FALLBACK_COLORS[i % FALLBACK_COLORS.length];
-        const x = offsetX + Number(box.x || 0) * scale;
-        const y = offsetY + Number(box.y || 0) * scale;
-        const width = Number(box.width || 0) * scale;
-        const height = Number(box.height || 0) * scale;
+        const { left: x, top: y, width, height } = imageRectToCanvasRect(
+          box,
+          overlayImageRef,
+        );
         const label = box.label || box.name || `Box ${i + 1}`;
         const labelWidth = Math.max(
           36 / safeZoomScale,
@@ -104,10 +121,9 @@ function BBoxOverlay({ boxes = [], polygons = [], imgSize, zoomScale = 1 }) {
         const points = rawPoints.map(toPoint).filter(Boolean);
         if (points.length < 3) return null;
 
-        const renderedPoints = points.map((point) => ({
-          x: offsetX + point.x * scale,
-          y: offsetY + point.y * scale,
-        }));
+        const renderedPoints = points.map((point) =>
+          imagePointToCanvasPoint(point, overlayImageRef),
+        );
         const pathData = renderedPoints
           .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`)
           .join(" ");
