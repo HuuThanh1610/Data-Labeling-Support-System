@@ -220,7 +220,7 @@ function ManagerDashboardPage() {
         value: formatNumber(teamProductivity?.totalTasks),
         subtitle: `${formatNumber(teamProductivity?.completedTasks)} / ${formatNumber(
           teamProductivity?.totalTasks,
-        )} items`,
+        )} tasks`,
       },
       {
         title: "Total annotations",
