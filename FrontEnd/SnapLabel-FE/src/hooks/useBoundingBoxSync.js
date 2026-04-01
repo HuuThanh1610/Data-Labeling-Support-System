@@ -4,6 +4,10 @@ import {
   hexToRgba,
   getBoxColor,
 } from "../helper/boundingBoxHelper";
+import {
+  BOX_LABEL_TOP_OFFSET,
+  imageRectToCanvasRect,
+} from "../helper/annotationGeometryHelper";
 
 export const useBoundingBoxSync = (
   fabricCanvas,
@@ -53,16 +57,11 @@ export const useBoundingBoxSync = (
             String(selectedBoxId) === String(box.id);
           const allowBoxInteraction = isSelectedForResize;
 
-          const scaleX = imageRef.scaleX ?? imageRef.scale ?? 1;
-          const scaleY = imageRef.scaleY ?? imageRef.scale ?? 1;
-          const offsetX = imageRef.offsetX ?? 0;
-          const offsetY = imageRef.offsetY ?? 0;
-
-          // Convert native image pixels -> canvas pixels.
-          const left = offsetX + box.x * scaleX;
-          const top = offsetY + box.y * scaleY;
-          const width = box.width * scaleX;
-          const height = box.height * scaleY;
+          // Render path is inverse of save path: image pixels -> canvas coordinates.
+          const { left, top, width, height } = imageRectToCanvasRect(
+            box,
+            imageRef,
+          );
 
           const rect = new fabric.Rect({
             left,
@@ -108,7 +107,7 @@ export const useBoundingBoxSync = (
             `Box ${getCurrentItemBoxes().findIndex((b) => b.id === box.id) + 1}`;
           const text = new fabric.Text(boxName, {
             left,
-            top: top - 20,
+            top: top - BOX_LABEL_TOP_OFFSET,
             fontSize: 12,
             fill: "#FFFFFF",
             backgroundColor: boxColor,

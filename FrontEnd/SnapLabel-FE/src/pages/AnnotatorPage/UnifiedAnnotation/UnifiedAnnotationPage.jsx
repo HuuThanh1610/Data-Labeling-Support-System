@@ -10,7 +10,6 @@ import {
   buildTaskProgressStorageKey,
   buildTaskStorageKeys,
 } from "../../../constant/unifiedAnnotation/storageKeys";
-import { toIdKey } from "../../../util/unifiedAnnotation/annotationResultUtils";
 import {
   loadTaskMetaFromSession,
   loadTaskStartedAt,
@@ -28,6 +27,7 @@ import { useUnifiedAnnotationHandlers } from "../../../hooks/useUnifiedAnnotatio
 import { useUnifiedAnnotationCanvasState } from "../../../hooks/useUnifiedAnnotationCanvasState";
 import { hydrateCanvasState } from "../../../helper/canvasStateHelper";
 
+// Container chính của màn Unified Annotation: lấy dữ liệu, đồng bộ state và render UI tương ứng.
 const UnifiedAnnotationPage = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -145,6 +145,7 @@ const UnifiedAnnotationPage = () => {
     ? currentItem?.selectedLabels || []
     : canvasSelectedLabels;
 
+  // Nhận dữ liệu hydrate từ hook canvas và reset các state tạm theo task hiện tại.
   const handleCanvasHydrated = useCallback(
     ({ items = [], schemas = [], currentItemIndex = 0 } = {}) => {
       hydrateCanvasState({
@@ -164,6 +165,7 @@ const UnifiedAnnotationPage = () => {
     [taskId],
   );
 
+  // Cập nhật index item hiện tại (hỗ trợ cả value trực tiếp và updater function).
   const handleCanvasCurrentItemIndexChange = useCallback((nextOrUpdater) => {
     setCanvasCurrentItemIndex(nextOrUpdater);
   }, []);
@@ -331,7 +333,6 @@ const UnifiedAnnotationPage = () => {
   const resolvedApiError = apiError || externalApiError;
 
   const {
-    handleAnnotationTypeChange,
     handleLabelSelect,
     handleBoundingBoxDelete,
     handlePolygonDelete,
@@ -375,6 +376,7 @@ const UnifiedAnnotationPage = () => {
     PROGRESS_STORAGE_KEY,
   });
 
+  // Đồng bộ kích thước ảnh thực tế để render khung annotate đúng tỉ lệ.
   const handleImageLoad = () => {
     if (!imgRef.current) return;
     setImgSize({
@@ -384,16 +386,6 @@ const UnifiedAnnotationPage = () => {
   };
 
   // --- Derived ---
-  const currentItemBoxes = currentItem
-    ? boundingBoxes.filter(
-        (box) => toIdKey(box.itemId) === toIdKey(currentItem.id),
-      )
-    : [];
-  const currentItemPolygons = currentItem
-    ? polygons.filter(
-        (polygon) => toIdKey(polygon.itemId) === toIdKey(currentItem.id),
-      )
-    : [];
   const activeBoxLabel =
     effectiveLabelSchema
       .flatMap((schema) => schema.labels || [])
@@ -403,10 +395,6 @@ const UnifiedAnnotationPage = () => {
       .flatMap((schema) => schema.labels || [])
       .find((label) => String(label.id) === String(activePolygonLabelId)) ||
     null;
-  const isTypeLocked =
-    currentItemBoxes.length > 0 ||
-    currentItemPolygons.length > 0 ||
-    effectiveSelectedLabels.length > 0;
   const totalCount = effectiveDataItems.length;
 
   const isInitialLoading = !hasInitialized && !resolvedApiError;
@@ -466,9 +454,7 @@ const UnifiedAnnotationPage = () => {
       handleClearSelection={handleClearSelection}
       handleSubmitAnnotation={handleSubmitAnnotation}
       submitting={submitting}
-      isTypeLocked={isTypeLocked}
       selectedLabels={effectiveSelectedLabels}
-      handleAnnotationTypeChange={handleAnnotationTypeChange}
       handleLabelSelect={handleLabelSelect}
       handleBoundingBoxDelete={handleBoundingBoxDelete}
       handlePolygonDelete={handlePolygonDelete}

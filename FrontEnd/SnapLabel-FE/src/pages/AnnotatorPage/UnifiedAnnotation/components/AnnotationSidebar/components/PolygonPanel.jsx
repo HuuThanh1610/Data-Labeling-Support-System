@@ -61,7 +61,7 @@ const PolygonPanel = ({
     if (readOnly) return;
     if ((currentName ?? "").trim() !== "") return;
 
-    toast.warning("Vui long nhap ten polygon.");
+    toast.warning("Please enter a polygon name.");
     const previousName = previousNamesRef.current[polygonId] ?? fallbackName;
     onPolygonsChange(
       (polygons || []).map((polygon) =>

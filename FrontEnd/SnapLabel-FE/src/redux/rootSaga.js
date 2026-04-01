@@ -5,6 +5,7 @@ import { watchProject } from "../feature/project/projectSaga";
 import { watchAnnotator } from "../feature/annotator/annotatorSaga";
 import { watchReviewer } from "../feature/reviewer/reviewerSaga";
 import { watchErrorType } from "../feature/errorType/errorTypeSaga";
+import { watchManagerDashboard } from "../feature/managerDashboard/managerDashboardSaga";
 
 // Root Saga
 export default function* rootSaga() {
@@ -15,5 +16,6 @@ export default function* rootSaga() {
     fork(watchAnnotator),
     fork(watchReviewer),
     fork(watchErrorType),
+    fork(watchManagerDashboard),
   ]);
 }

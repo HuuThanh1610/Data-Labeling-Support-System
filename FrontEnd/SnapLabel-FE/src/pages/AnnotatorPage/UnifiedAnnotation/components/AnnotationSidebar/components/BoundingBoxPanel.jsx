@@ -60,7 +60,7 @@ const BoundingBoxPanel = ({
     if (readOnly) return;
     if ((currentName ?? "").trim() !== "") return;
 
-    toast.warning("Vui long nhap ten box.");
+    toast.warning("Please enter a box name.");
     const previousName = previousNamesRef.current[boxId] ?? fallbackName;
     onBoxesChange(
       boundingBoxes.map((b) =>

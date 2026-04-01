@@ -3,13 +3,18 @@ import { fabric } from "fabric";
 import { useCanvasInitialization } from "../../../../../../../hooks/useCanvasInitialization";
 import { usePolygonSync } from "../../../../../../../hooks/usePolygonSync";
 import {
-  clampPolygonValue,
   getNextPolygonColor,
   getPolygonDistance,
   hexToRgba,
   resolvePolygonLabelPosition,
 } from "../../../../../../../helper/polygonHelper";
-import DrawingControls from "../BoundingBoxCanvas/components/DrawingControls";
+import {
+  canvasPointToImagePoint,
+  clampPointToBounds,
+  getImageBoundsFromRef,
+  isPointInsideBounds,
+} from "../../../../../../../helper/annotationGeometryHelper";
+import DrawingControls from "../DrawingControls";
 
 const PolygonCanvas = ({
   imageUrl,
@@ -46,6 +51,7 @@ const PolygonCanvas = ({
     containerHeight,
   );
 
+  // Lay polygon cua dung item hien tai.
   const getCurrentItemPolygons = useCallback(
     () =>
       (polygons || []).filter(
@@ -54,21 +60,9 @@ const PolygonCanvas = ({
     [polygons, currentItemId],
   );
 
+  // Bounds anh hien thi tren canvas (co tinh den zoom/pan).
   const getImageBounds = useCallback(() => {
-    if (!imageRef) return null;
-    const scaleX = imageRef.scaleX ?? imageRef.scale ?? 1;
-    const scaleY = imageRef.scaleY ?? imageRef.scale ?? 1;
-    const offsetX = imageRef.offsetX ?? 0;
-    const offsetY = imageRef.offsetY ?? 0;
-    const width = (imageRef.width ?? 0) * scaleX;
-    const height = (imageRef.height ?? 0) * scaleY;
-
-    return {
-      left: offsetX,
-      top: offsetY,
-      right: offsetX + width,
-      bottom: offsetY + height,
-    };
+    return getImageBoundsFromRef(imageRef);
   }, [imageRef]);
 
   const isPointerInsideImageBounds = useCallback(
@@ -76,12 +70,7 @@ const PolygonCanvas = ({
       const bounds = getImageBounds();
       if (!bounds || !pointer) return false;
 
-      return (
-        pointer.x >= bounds.left &&
-        pointer.x <= bounds.right &&
-        pointer.y >= bounds.top &&
-        pointer.y <= bounds.bottom
-      );
+      return isPointInsideBounds(pointer, bounds);
     },
     [getImageBounds],
   );
@@ -91,14 +80,12 @@ const PolygonCanvas = ({
       const bounds = getImageBounds();
       if (!bounds || !pointer) return pointer;
 
-      return {
-        x: clampPolygonValue(pointer.x, bounds.left, bounds.right),
-        y: clampPolygonValue(pointer.y, bounds.top, bounds.bottom),
-      };
+      return clampPointToBounds(pointer, bounds);
     },
     [getImageBounds],
   );
 
+  // Xoa cac object tam de tranh ve chong.
   const clearTemporaryDrawing = useCallback(() => {
     if (!fabricCanvas) return;
     fabricCanvas
@@ -110,6 +97,7 @@ const PolygonCanvas = ({
     fabricCanvas.requestRenderAll();
   }, [fabricCanvas]);
 
+  // Ve cac diem/duong preview trong luc dang cham polygon.
   const renderTemporaryDrawing = useCallback(
     (points, pointer) => {
       if (!fabricCanvas) return;
@@ -162,6 +150,7 @@ const PolygonCanvas = ({
     [clearTemporaryDrawing, fabricCanvas],
   );
 
+  // Reset session ve dang do (diem tam + pointer tam).
   const clearDrawingState = useCallback(() => {
     setDrawingPoints([]);
     drawingPointsRef.current = [];
@@ -172,23 +161,17 @@ const PolygonCanvas = ({
   const toImagePoint = useCallback(
     (canvasPoint) => {
       if (!imageRef) return { x: 0, y: 0 };
-      const scaleX = imageRef.scaleX ?? imageRef.scale ?? 1;
-      const scaleY = imageRef.scaleY ?? imageRef.scale ?? 1;
-      const offsetX = imageRef.offsetX ?? 0;
-      const offsetY = imageRef.offsetY ?? 0;
-      const maxX = Math.max(1, (imageRef.width ?? 1) - 1);
-      const maxY = Math.max(1, (imageRef.height ?? 1) - 1);
-
-      return {
-        x: clampPolygonValue((canvasPoint.x - offsetX) / scaleX, 0, maxX),
-        y: clampPolygonValue((canvasPoint.y - offsetY) / scaleY, 0, maxY),
-      };
+      // Luu diem theo toa do anh goc de du lieu khong bi lech boi zoom/pan.
+      return canvasPointToImagePoint(canvasPoint, imageRef, {
+        clampToImage: true,
+      });
     },
     [imageRef],
   );
 
   const finalizePolygon = useCallback(
     (canvasPoints) => {
+      // Polygon hop le can toi thieu 3 diem.
       if (!imageRef || !Array.isArray(canvasPoints) || canvasPoints.length < 3) {
         clearDrawingState();
         return;
@@ -199,6 +182,7 @@ const PolygonCanvas = ({
       const polygonColor = getNextPolygonColor(currentPolygons);
 
       const imagePoints = canvasPoints.map(toImagePoint);
+      // Tao polygon moi va day len state cha.
       const newPolygon = {
         id: Date.now() + Math.random(),
         itemId: currentItemId,
@@ -230,6 +214,7 @@ const PolygonCanvas = ({
     (polygonId) => {
       if (!fabricCanvas || polygonId === null || polygonId === undefined) return;
 
+      // Lay cac vertex handle theo thu tu pointIndex.
       const handles = fabricCanvas
         .getObjects()
         .filter(
@@ -241,6 +226,7 @@ const PolygonCanvas = ({
 
       if (handles.length < 3) return;
 
+      // Convert tam handle (canvas) -> toa do anh de save.
       const imagePoints = handles.map((handle) => {
         const radius = Number(handle.radius ?? 0);
         const x = Number(handle.left ?? 0) + radius;
@@ -273,6 +259,7 @@ const PolygonCanvas = ({
         .sort((a, b) => Number(a.pointIndex ?? 0) - Number(b.pointIndex ?? 0));
       if (handles.length < 3) return;
 
+      // Lay toa do moi cua handle de redraw polygon preview.
       const canvasPoints = handles.map((handle) => {
         const radius = Number(handle.radius ?? 0);
         return {
@@ -301,6 +288,7 @@ const PolygonCanvas = ({
         fabricCanvas.remove(currentPolygon);
       }
 
+      // Polygon nay chi de hien thi preview khi dang keo diem.
       const previewPolygon = new fabric.Polygon(canvasPoints, {
         fill: hexToRgba(color, 0.26),
         stroke: color,
@@ -343,10 +331,12 @@ const PolygonCanvas = ({
   );
 
   useEffect(() => {
+    // Dung ref de event handler luon co state drawing moi nhat.
     drawingPointsRef.current = drawingPoints;
   }, [drawingPoints]);
 
   useEffect(() => {
+    // Dung ref de event handler luon co danh sach polygon moi nhat.
     polygonsRef.current = polygons;
   }, [polygons]);
 
@@ -361,6 +351,7 @@ const PolygonCanvas = ({
       if (!canvasContainer) return;
       if (canvasContainer.contains(event.target)) return;
 
+      // Click ngoai canvas thi bo selected polygon.
       onPolygonSelect(null);
     };
 
@@ -371,6 +362,7 @@ const PolygonCanvas = ({
   }, [onPolygonSelect, readOnly, selectedPolygonId]);
 
   useEffect(() => {
+    // Moi khi diem/pointer thay doi thi redraw preview tam.
     renderTemporaryDrawing(drawingPoints, previewPointer);
   }, [drawingPoints, previewPointer, renderTemporaryDrawing]);
 
@@ -389,6 +381,7 @@ const PolygonCanvas = ({
     if (!fabricCanvas || !isReady) return;
 
     const handleMouseDown = (options) => {
+      // Moi click hop le tren anh se la 1 lan "cham" them vertex.
       if (!isDrawing || readOnly) return;
       if (isPanning || isSpacePressed || options.e.button === 1) return;
 
@@ -412,6 +405,7 @@ const PolygonCanvas = ({
       if (!isPointerInsideImageBounds(pointer)) return;
 
       const currentPoints = drawingPointsRef.current;
+      // Click gan diem dau (va da co >=3 diem) thi dong polygon.
       if (
         currentPoints.length >= 3 &&
         getPolygonDistance(pointer, currentPoints[0]) <= 12
@@ -421,6 +415,7 @@ const PolygonCanvas = ({
       }
 
       const nextPoints = [...currentPoints, pointer];
+      // Them diem moi vao polygon dang ve.
       setDrawingPoints(nextPoints);
       setPreviewPointer(null);
     };
@@ -435,6 +430,7 @@ const PolygonCanvas = ({
         return;
       }
 
+      // Da co it nhat 1 diem thi ve duong preview den con tro.
       if (drawingPointsRef.current.length > 0) {
         setPreviewPointer(pointer);
       }
@@ -454,6 +450,7 @@ const PolygonCanvas = ({
         ? clampPointerToImageBounds(fabricCanvas.getPointer(event.e))
         : fallbackCenter;
 
+      // Khoa handle trong anh va cap nhat polygon preview ngay lap tuc.
       target.set({
         left: pointer.x - radius,
         top: pointer.y - radius,
@@ -466,11 +463,13 @@ const PolygonCanvas = ({
       const target = event.target;
       if (!target?.isPolygonVertexHandle) return;
       if (readOnly) return;
+      // Ket thuc drag handle thi commit toa do moi vao state.
       updatePolygonFromHandles(target.polygonId);
     };
 
     const handleKeyDown = (event) => {
       const tagName = event.target?.tagName?.toUpperCase?.();
+      // Bo qua phim tat neu user dang go trong input/textarea/select/contenteditable.
       const isEditableTarget =
         tagName === "INPUT" ||
         tagName === "TEXTAREA" ||
@@ -479,18 +478,21 @@ const PolygonCanvas = ({
         event.target?.closest?.("[contenteditable='true']");
       if (isEditableTarget) return;
 
+      // Esc: huy session ve polygon dang do.
       if (event.key === "Escape") {
         event.preventDefault();
         clearDrawingState();
         return;
       }
 
+      // Enter: chot polygon voi danh sach diem hien tai.
       if (event.key === "Enter") {
         event.preventDefault();
         finalizePolygon(drawingPointsRef.current);
         return;
       }
 
+      // Backspace: xoa diem vua them gan nhat.
       if (event.key === "Backspace" && drawingPointsRef.current.length > 0) {
         event.preventDefault();
         const nextPoints = drawingPointsRef.current.slice(0, -1);
@@ -564,3 +566,4 @@ const PolygonCanvas = ({
 };
 
 export default PolygonCanvas;
+
