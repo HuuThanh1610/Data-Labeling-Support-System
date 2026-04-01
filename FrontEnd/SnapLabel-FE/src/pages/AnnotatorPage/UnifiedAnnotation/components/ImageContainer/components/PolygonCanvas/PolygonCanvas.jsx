@@ -51,7 +51,7 @@ const PolygonCanvas = ({
     containerHeight,
   );
 
-  // Lay polygon cua dung item hien tai.
+  // Lấy polygon của đúng item hiện tại.
   const getCurrentItemPolygons = useCallback(
     () =>
       (polygons || []).filter(
@@ -60,11 +60,12 @@ const PolygonCanvas = ({
     [polygons, currentItemId],
   );
 
-  // Bounds anh hien thi tren canvas (co tinh den zoom/pan).
+  // Bounds ảnh hiển thị trên canvas (có tính đến zoom/pan).
   const getImageBounds = useCallback(() => {
     return getImageBoundsFromRef(imageRef);
   }, [imageRef]);
 
+  // Kiểm tra con trỏ có nằm trong vùng ảnh đang hiển thị hay không.
   const isPointerInsideImageBounds = useCallback(
     (pointer) => {
       const bounds = getImageBounds();
@@ -75,6 +76,7 @@ const PolygonCanvas = ({
     [getImageBounds],
   );
 
+  // Nếu con trỏ vượt biên ảnh thì kẹp lại vào biên gần nhất.
   const clampPointerToImageBounds = useCallback(
     (pointer) => {
       const bounds = getImageBounds();
@@ -85,7 +87,7 @@ const PolygonCanvas = ({
     [getImageBounds],
   );
 
-  // Xoa cac object tam de tranh ve chong.
+  // Xóa các object tạm để tránh vẽ chồng.
   const clearTemporaryDrawing = useCallback(() => {
     if (!fabricCanvas) return;
     fabricCanvas
@@ -97,7 +99,7 @@ const PolygonCanvas = ({
     fabricCanvas.requestRenderAll();
   }, [fabricCanvas]);
 
-  // Ve cac diem/duong preview trong luc dang cham polygon.
+  // Vẽ các điểm/đường preview trong lúc đang chấm polygon.
   const renderTemporaryDrawing = useCallback(
     (points, pointer) => {
       if (!fabricCanvas) return;
@@ -150,7 +152,7 @@ const PolygonCanvas = ({
     [clearTemporaryDrawing, fabricCanvas],
   );
 
-  // Reset session ve dang do (diem tam + pointer tam).
+  // Reset session về trạng thái đang vẽ (điểm tạm + pointer tạm).
   const clearDrawingState = useCallback(() => {
     setDrawingPoints([]);
     drawingPointsRef.current = [];
@@ -158,10 +160,11 @@ const PolygonCanvas = ({
     clearTemporaryDrawing();
   }, [clearTemporaryDrawing]);
 
+  // Đổi 1 điểm trong hệ canvas sang hệ tọa độ ảnh gốc để lưu DB/API.
   const toImagePoint = useCallback(
     (canvasPoint) => {
       if (!imageRef) return { x: 0, y: 0 };
-      // Luu diem theo toa do anh goc de du lieu khong bi lech boi zoom/pan.
+      // Lưu điểm theo tọa độ ảnh gốc để dữ liệu không bị lệch bởi zoom/pan.
       return canvasPointToImagePoint(canvasPoint, imageRef, {
         clampToImage: true,
       });
@@ -169,9 +172,13 @@ const PolygonCanvas = ({
     [imageRef],
   );
 
+  // Chốt polygon mới từ danh sách điểm đang vẽ.
+  // Hàm này được gọi khi:
+  // - Nhấn Enter trong handleKeyDown.
+  // - Click gần điểm đầu tiên (đóng polygon bằng chuột).
   const finalizePolygon = useCallback(
     (canvasPoints) => {
-      // Polygon hop le can toi thieu 3 diem.
+      // Polygon hợp lệ cần tối thiểu 3 điểm.
       if (!imageRef || !Array.isArray(canvasPoints) || canvasPoints.length < 3) {
         clearDrawingState();
         return;
@@ -182,7 +189,7 @@ const PolygonCanvas = ({
       const polygonColor = getNextPolygonColor(currentPolygons);
 
       const imagePoints = canvasPoints.map(toImagePoint);
-      // Tao polygon moi va day len state cha.
+      // Tạo polygon mới và đẩy lên state cha.
       const newPolygon = {
         id: Date.now() + Math.random(),
         itemId: currentItemId,
@@ -210,11 +217,13 @@ const PolygonCanvas = ({
     ],
   );
 
+  // Commit tọa độ mới của polygon sau khi user thả chuột drag vertex handle.
+  // Trigger chính: handleObjectModified -> updatePolygonFromHandles.
   const updatePolygonFromHandles = useCallback(
     (polygonId) => {
       if (!fabricCanvas || polygonId === null || polygonId === undefined) return;
 
-      // Lay cac vertex handle theo thu tu pointIndex.
+      // Lấy các vertex handle theo thứ tự pointIndex.
       const handles = fabricCanvas
         .getObjects()
         .filter(
@@ -226,7 +235,7 @@ const PolygonCanvas = ({
 
       if (handles.length < 3) return;
 
-      // Convert tam handle (canvas) -> toa do anh de save.
+      // Convert tâm handle (canvas) -> tọa độ ảnh để lưu.
       const imagePoints = handles.map((handle) => {
         const radius = Number(handle.radius ?? 0);
         const x = Number(handle.left ?? 0) + radius;
@@ -245,6 +254,8 @@ const PolygonCanvas = ({
     [fabricCanvas, onPolygonsChange, toImagePoint],
   );
 
+  // Redraw polygon preview + label ngay trong lúc đang kéo vertex handle.
+  // Trigger chính: handleObjectMoving -> updatePolygonPreviewFromHandles.
   const updatePolygonPreviewFromHandles = useCallback(
     (polygonId) => {
       if (!fabricCanvas || polygonId === null || polygonId === undefined) return;
@@ -259,7 +270,7 @@ const PolygonCanvas = ({
         .sort((a, b) => Number(a.pointIndex ?? 0) - Number(b.pointIndex ?? 0));
       if (handles.length < 3) return;
 
-      // Lay toa do moi cua handle de redraw polygon preview.
+      // Lấy tọa độ mới của handle để redraw polygon preview.
       const canvasPoints = handles.map((handle) => {
         const radius = Number(handle.radius ?? 0);
         return {
@@ -288,7 +299,7 @@ const PolygonCanvas = ({
         fabricCanvas.remove(currentPolygon);
       }
 
-      // Polygon nay chi de hien thi preview khi dang keo diem.
+      // Polygon này chỉ để hiển thị preview khi đang kéo điểm.
       const previewPolygon = new fabric.Polygon(canvasPoints, {
         fill: hexToRgba(color, 0.26),
         stroke: color,
@@ -331,16 +342,17 @@ const PolygonCanvas = ({
   );
 
   useEffect(() => {
-    // Dung ref de event handler luon co state drawing moi nhat.
+    // Dùng ref để event handler luôn có state drawing mới nhất.
     drawingPointsRef.current = drawingPoints;
   }, [drawingPoints]);
 
   useEffect(() => {
-    // Dung ref de event handler luon co danh sach polygon moi nhat.
+    // Dùng ref để event handler luôn có danh sách polygon mới nhất.
     polygonsRef.current = polygons;
   }, [polygons]);
 
   useEffect(() => {
+    // Khi đang edit 1 polygon, click ra ngoài canvas sẽ bỏ chọn polygon đó.
     if (readOnly || selectedPolygonId === null || selectedPolygonId === undefined) {
       return undefined;
     }
@@ -351,7 +363,7 @@ const PolygonCanvas = ({
       if (!canvasContainer) return;
       if (canvasContainer.contains(event.target)) return;
 
-      // Click ngoai canvas thi bo selected polygon.
+      // Click ngoài canvas thì bỏ selected polygon.
       onPolygonSelect(null);
     };
 
@@ -362,7 +374,7 @@ const PolygonCanvas = ({
   }, [onPolygonSelect, readOnly, selectedPolygonId]);
 
   useEffect(() => {
-    // Moi khi diem/pointer thay doi thi redraw preview tam.
+    // Mỗi khi điểm/pointer thay đổi thì redraw preview tạm.
     renderTemporaryDrawing(drawingPoints, previewPointer);
   }, [drawingPoints, previewPointer, renderTemporaryDrawing]);
 
@@ -380,8 +392,9 @@ const PolygonCanvas = ({
   useEffect(() => {
     if (!fabricCanvas || !isReady) return;
 
+    // Chuột nhấn xuống: thêm điểm mới khi đang vẽ, hoặc đóng polygon nếu click gần điểm đầu.
     const handleMouseDown = (options) => {
-      // Moi click hop le tren anh se la 1 lan "cham" them vertex.
+      // Mỗi click hợp lệ trên ảnh sẽ là 1 lần "chấm" thêm vertex.
       if (!isDrawing || readOnly) return;
       if (isPanning || isSpacePressed || options.e.button === 1) return;
 
@@ -393,10 +406,10 @@ const PolygonCanvas = ({
         selectedPolygonId !== null &&
         String(selectedPolygonId) === targetPolygonId;
 
-      // If selected polygon vertex is clicked, keep native drag behavior.
+      // Nếu click đúng vertex của polygon đang chọn thì giữ hành vi drag mặc định.
       if (isActiveTarget) return;
 
-      // Keep polygon edit mode until user clicks outside the canvas.
+      // Giữ chế độ edit polygon cho tới khi user click ra ngoài canvas.
       if (selectedPolygonId !== null) {
         return;
       }
@@ -405,7 +418,7 @@ const PolygonCanvas = ({
       if (!isPointerInsideImageBounds(pointer)) return;
 
       const currentPoints = drawingPointsRef.current;
-      // Click gan diem dau (va da co >=3 diem) thi dong polygon.
+      // Click gần điểm đầu (và đã có >=3 điểm) thì đóng polygon.
       if (
         currentPoints.length >= 3 &&
         getPolygonDistance(pointer, currentPoints[0]) <= 12
@@ -415,11 +428,12 @@ const PolygonCanvas = ({
       }
 
       const nextPoints = [...currentPoints, pointer];
-      // Them diem moi vao polygon dang ve.
+      // Thêm điểm mới vào polygon đang vẽ.
       setDrawingPoints(nextPoints);
       setPreviewPointer(null);
     };
 
+    // Chuột di chuyển: cập nhật đường preview từ điểm cuối đến vị trí con trỏ.
     const handleMouseMove = (options) => {
       if (!isDrawing || readOnly) return;
       if (isPanning || isSpacePressed) return;
@@ -430,12 +444,13 @@ const PolygonCanvas = ({
         return;
       }
 
-      // Da co it nhat 1 diem thi ve duong preview den con tro.
+      // Đã có ít nhất 1 điểm thì vẽ đường preview đến con trỏ.
       if (drawingPointsRef.current.length > 0) {
         setPreviewPointer(pointer);
       }
     };
 
+    // Đang kéo vertex handle: cập nhật preview theo thời gian thực.
     const handleObjectMoving = (event) => {
       const target = event.target;
       if (!target?.isPolygonVertexHandle) return;
@@ -450,7 +465,7 @@ const PolygonCanvas = ({
         ? clampPointerToImageBounds(fabricCanvas.getPointer(event.e))
         : fallbackCenter;
 
-      // Khoa handle trong anh va cap nhat polygon preview ngay lap tuc.
+      // Khóa handle trong ảnh và cập nhật polygon preview ngay lập tức.
       target.set({
         left: pointer.x - radius,
         top: pointer.y - radius,
@@ -459,17 +474,22 @@ const PolygonCanvas = ({
       updatePolygonPreviewFromHandles(target.polygonId);
     };
 
+    // Thả vertex handle: chốt tọa độ mới vào state polygons.
     const handleObjectModified = (event) => {
       const target = event.target;
       if (!target?.isPolygonVertexHandle) return;
       if (readOnly) return;
-      // Ket thuc drag handle thi commit toa do moi vao state.
+      // Kết thúc drag handle thì commit tọa độ mới vào state.
       updatePolygonFromHandles(target.polygonId);
     };
 
+    // Phím tắt trong lúc vẽ polygon:
+    // - Esc: hủy session đang vẽ.
+    // - Enter: chốt polygon hiện tại.
+    // - Backspace: xóa điểm vừa thêm.
     const handleKeyDown = (event) => {
       const tagName = event.target?.tagName?.toUpperCase?.();
-      // Bo qua phim tat neu user dang go trong input/textarea/select/contenteditable.
+      // Bỏ qua phím tắt nếu user đang gõ trong input/textarea/select/contenteditable.
       const isEditableTarget =
         tagName === "INPUT" ||
         tagName === "TEXTAREA" ||
@@ -478,21 +498,21 @@ const PolygonCanvas = ({
         event.target?.closest?.("[contenteditable='true']");
       if (isEditableTarget) return;
 
-      // Esc: huy session ve polygon dang do.
+      // Esc: hủy session vẽ polygon đang dở.
       if (event.key === "Escape") {
         event.preventDefault();
         clearDrawingState();
         return;
       }
 
-      // Enter: chot polygon voi danh sach diem hien tai.
+      // Enter: chốt polygon với danh sách điểm hiện tại.
       if (event.key === "Enter") {
         event.preventDefault();
         finalizePolygon(drawingPointsRef.current);
         return;
       }
 
-      // Backspace: xoa diem vua them gan nhat.
+      // Backspace: xóa điểm vừa thêm gần nhất.
       if (event.key === "Backspace" && drawingPointsRef.current.length > 0) {
         event.preventDefault();
         const nextPoints = drawingPointsRef.current.slice(0, -1);

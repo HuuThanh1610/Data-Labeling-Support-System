@@ -3,7 +3,7 @@ import { useDispatch } from "react-redux";
 import { toast } from "react-toastify";
 import { parseCocoResultData } from "../../../../helper/cocoAnnotationHelper";
 import { baseURL } from "../../../../constant/common";
-import BBoxOverlay from "../../../ReviewerPage/ReviewDetail/components/ReviewImagePanel/components/BBoxOverlay";
+import BBoxOverlay from "../../../../components/annotation/BBoxOverlay";
 import {
   fetchProjectArchivedAcceptedConsensusRequest,
   fetchProjectFinalizationOverviewRequest,

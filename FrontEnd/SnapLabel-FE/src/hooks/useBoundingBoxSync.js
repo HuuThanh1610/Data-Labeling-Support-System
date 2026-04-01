@@ -9,6 +9,7 @@ import {
   imageRectToCanvasRect,
 } from "../helper/annotationGeometryHelper";
 
+// Hook đồng bộ danh sách bounding box vào Fabric canvas theo item hiện tại.
 export const useBoundingBoxSync = (
   fabricCanvas,
   imageRef,
@@ -18,11 +19,13 @@ export const useBoundingBoxSync = (
   readOnly = false,
   selectedBoxId = null,
 ) => {
+  // Lọc các box thuộc item đang mở để tránh vẽ lẫn dữ liệu item khác.
   const getCurrentItemBoxes = useCallback(() => {
     if (!boundingBoxes || !currentItemId) return [];
     return boundingBoxes.filter((box) => box.itemId === currentItemId);
   }, [boundingBoxes, currentItemId]);
 
+  // Đồng bộ toàn bộ box lên canvas: xóa lớp cũ -> vẽ box/label mới -> khôi phục trạng thái chọn.
   const syncBoundingBoxes = useCallback(() => {
     if (!fabricCanvas || !imageRef) return;
 
@@ -44,7 +47,7 @@ export const useBoundingBoxSync = (
         try {
           fabricCanvas.remove(obj);
         } catch {
-          // Ignore stale canvas object remove errors.
+          // Bỏ qua lỗi khi object đã stale hoặc đã bị remove trước đó.
         }
       });
 
@@ -57,7 +60,7 @@ export const useBoundingBoxSync = (
             String(selectedBoxId) === String(box.id);
           const allowBoxInteraction = isSelectedForResize;
 
-          // Render path is inverse of save path: image pixels -> canvas coordinates.
+          // Luồng render ngược với luồng lưu: từ pixel ảnh gốc sang tọa độ canvas.
           const { left, top, width, height } = imageRectToCanvasRect(
             box,
             imageRef,
@@ -90,7 +93,7 @@ export const useBoundingBoxSync = (
             allowBoxInteraction &&
             typeof rect.setControlsVisibility === "function"
           ) {
-            // Keep side handles so user can resize horizontally/vertically.
+            // Giữ các handle cạnh để user resize theo ngang/dọc.
             rect.setControlsVisibility({
               mt: true,
               mb: true,
@@ -119,7 +122,7 @@ export const useBoundingBoxSync = (
 
           fabricCanvas.add(text);
         } catch {
-          // Ignore invalid box render errors for corrupted entries.
+          // Bỏ qua box lỗi dữ liệu để không làm hỏng toàn bộ lần render.
         }
       });
 
@@ -142,7 +145,7 @@ export const useBoundingBoxSync = (
 
       fabricCanvas.renderAll();
     } catch {
-      // Ignore canvas sync errors and retry on next effect run.
+      // Bỏ qua lỗi sync tạm thời; effect kế tiếp sẽ thử đồng bộ lại.
     }
   }, [
     fabricCanvas,

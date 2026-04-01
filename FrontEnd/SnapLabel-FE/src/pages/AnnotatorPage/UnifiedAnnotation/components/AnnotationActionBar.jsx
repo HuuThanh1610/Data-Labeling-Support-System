@@ -1,8 +1,10 @@
 ﻿import React from "react";
 
 /**
- * Thanh hành động phía below: chỉ số ảnh, nút Clear selection, nút Submit.
- * Props: currentIndex, totalCount, annotationType, onClear, onSubmit
+ * Thanh hành động phía dưới:
+ * - Hiển thị vị trí ảnh hiện tại
+ * - Nút xóa label đã chọn (classification)
+ * - Nút submit toàn bộ annotation
  */
 function AnnotationActionBar({
   currentIndex,

@@ -117,7 +117,7 @@ const BoundingBoxPanel = ({
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center flex-1 gap-2">
-                  {/* Color picker trigger */}
+                  {/* Nút mở color picker để đổi màu box. */}
                   <div className="relative shrink-0">
                     <button
                       type="button"
@@ -145,7 +145,7 @@ const BoundingBoxPanel = ({
                     />
                   </div>
 
-                  {/* Editable box name */}
+                  {/* Ô nhập để đổi tên box. */}
                   <input
                     type="text"
                     value={box.name ?? `Box ${index + 1}`}

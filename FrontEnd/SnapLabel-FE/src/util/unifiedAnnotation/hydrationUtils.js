@@ -6,20 +6,22 @@ import {
 
 /*
 Flow hydrate:
-1) Chuan hoa du lieu dau vao ve cung 1 dang item (buildUnifiedItems).
-2) Chuan hoa schema + labels de UI canvas/sidebar dung chung (buildSchemasWithLabels).
-3) Parse resultData tu API thanh item metadata + mang hinh hoc (hydrateReadOnlyData).
-4) Tron snapshot local de khoi phuc ban dang dang do (hydrateEditableItems).
+1) Chuẩn hóa dữ liệu đầu vào về cùng 1 dạng item (buildUnifiedItems).
+2) Chuẩn hóa schema + labels để UI canvas/sidebar dùng chung (buildSchemasWithLabels).
+3) Parse resultData từ API thành item metadata + mảng hình học (hydrateReadOnlyData).
+4) Trộn snapshot local để khôi phục bản đang làm dở (hydrateEditableItems).
 */
 
-// Loc annotation theo dung dataset hien tai trong mode read-only.
+// Lọc annotation theo đúng dataset hiện tại trong mode read-only.
 export const scopeMyAnnotationsByDataset = ({
   readOnly,
   resolvedDatasetId,
   fileItems,
   myAnnotations,
 }) => {
-  const datasetItemIdSet = new Set((fileItems || []).map((file) => String(file.id)));
+  const datasetItemIdSet = new Set(
+    (fileItems || []).map((file) => String(file.id)),
+  );
   return readOnly && resolvedDatasetId
     ? myAnnotations.filter((annot) =>
         datasetItemIdSet.has(String(annot.dataItemId)),
@@ -27,7 +29,7 @@ export const scopeMyAnnotationsByDataset = ({
     : myAnnotations;
 };
 
-// Chuan hoa moi nguon du lieu (readOnly/rework/editable) ve cung 1 item shape.
+// Chuẩn hóa mọi nguồn dữ liệu (readOnly/rework/editable) về cùng 1 item shape.
 export const buildUnifiedItems = ({
   readOnly,
   scopedMyAnnotations,
@@ -35,10 +37,11 @@ export const buildUnifiedItems = ({
   isReworkMode = false,
   reworkAnnotations = [],
 }) => {
-  const resolveAnnotationId = (annot) => annot?.id ?? annot?.annotationId ?? null;
+  const resolveAnnotationId = (annot) =>
+    annot?.id ?? annot?.annotationId ?? null;
 
   if (readOnly) {
-    // Read-only: item den tu annotation da nop.
+    // Read-only: item đến từ annotation đã nộp.
     return scopedMyAnnotations.map((annot) => ({
       id: annot.dataItemId,
       imageUrl: annot.dataItemFileUrl,
@@ -51,7 +54,7 @@ export const buildUnifiedItems = ({
   }
 
   if (isReworkMode) {
-    // Rework: item den tu annotation bi reject can lam lai.
+    // Rework: item đến từ annotation bị reject cần làm lại.
     return (reworkAnnotations || []).map((annot) => ({
       id: annot.dataItemId,
       imageUrl: annot.dataItemFileUrl,
@@ -63,7 +66,7 @@ export const buildUnifiedItems = ({
     }));
   }
 
-  // Editable binh thuong: item den tu danh sach file cua dataset.
+  // Editable bình thường: item đến từ danh sách file của dataset.
   return fileItems.map((file) => ({
     id: file.id,
     imageUrl: file.fileUrl,
@@ -75,7 +78,7 @@ export const buildUnifiedItems = ({
   }));
 };
 
-// Chuan hoa schema + labels tu projectDetail de sidebar/canvas su dung.
+// Chuẩn hóa schema + labels từ projectDetail để sidebar/canvas sử dụng.
 export const buildSchemasWithLabels = (projectDetail) =>
   (projectDetail.schemas || []).map((schema) => ({
     id: schema.id,
@@ -88,19 +91,16 @@ export const buildSchemasWithLabels = (projectDetail) =>
     })),
   }));
 
-// Helper: chuyen payload classification cu ve selectedLabels dang UI dang dung.
-// Chuyen du lieu classification cu ve selectedLabels [{schemaId, labelId}].
+// Helper: chuyển payload classification cũ về selectedLabels mà UI đang dùng.
+// Chuyển dữ liệu classification cũ về selectedLabels [{schemaId, labelId}].
 const hydrateClassificationLabels = (resultData, allLabels) => {
   if (Array.isArray(resultData.labels)) {
     return resultData.labels
       .map((label) => {
         const found = allLabels.find(
-          (item) =>
-            item.id === label.labelId || item.name === label.labelName,
+          (item) => item.id === label.labelId || item.name === label.labelName,
         );
-        return found
-          ? { schemaId: found.schemaId, labelId: found.id }
-          : null;
+        return found ? { schemaId: found.schemaId, labelId: found.id } : null;
       })
       .filter(Boolean);
   }
@@ -115,8 +115,12 @@ const hydrateClassificationLabels = (resultData, allLabels) => {
   return [];
 };
 
-// Hydrate data api -> state hien thi cho read-only/rework (items + boxes + polygons).
-export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }) => {
+// Hydrate data API -> state hiển thị cho read-only/rework (items + boxes + polygons).
+export const hydrateReadOnlyData = ({
+  items,
+  apiAnnotations,
+  schemasWithLabels,
+}) => {
   const allLabels = schemasWithLabels.flatMap((schema) =>
     schema.labels.map((label) => ({ ...label, schemaId: schema.id })),
   );
@@ -131,7 +135,7 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
     ]),
   );
 
-  // Map category parse duoc -> selectedLabels theo schema trong project.
+  // Map category parse được -> selectedLabels theo schema trong project.
   const resolveToSelectedLabel = (category) => {
     const found = allLabels.find(
       (label) =>
@@ -146,7 +150,7 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
     };
   };
 
-  // Buoc A: suy ra annotationType + selectedLabels cho tung item.
+  // Bước A: suy ra annotationType + selectedLabels cho từng item.
   const hydratedItems = items.map((item) => {
     const annot = apiAnnotations.find((entry) => entry.dataItemId === item.id);
     if (!annot) return item;
@@ -154,7 +158,7 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
     const resultData = annot.resultData || {};
     const parsedCoco = parseCocoResultData(resultData, { externalLabelById });
     if (parsedCoco) {
-      // Duong parse chinh: COCO/compact format.
+      // Đường parse chính: COCO/compact format.
       if (parsedCoco.annotationType === "classification") {
         return {
           ...item,
@@ -171,7 +175,7 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
       };
     }
 
-    // Fallback format cu neu parse COCO khong ra.
+    // Fallback format cũ nếu parse COCO không ra.
     const type = resultData.type;
     const isBoundingData = isBoundingBoxResultData(resultData);
     const isPolygonData = isPolygonResultData(resultData);
@@ -210,7 +214,7 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
   const hydratedBoxes = [];
   const hydratedPolygons = [];
 
-  // Buoc B: tach mang geometry (boxes/polygons) de canvas render truc tiep.
+  // Bước B: tách mảng geometry (boxes/polygons) để canvas render trực tiếp.
   apiAnnotations.forEach((annot) => {
     const item = items.find((entry) => entry.id === annot.dataItemId);
     if (!item) return;
@@ -260,11 +264,7 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
           width: box.width ?? 0,
           height: box.height ?? 0,
           labelId: found?.id ?? box.labelId ?? null,
-          name:
-            found?.name ||
-            box.name ||
-            box.label ||
-            `Box ${index + 1}`,
+          name: found?.name || box.name || box.label || `Box ${index + 1}`,
           color: box.color || found?.color || "#ef4444",
         });
       });
@@ -272,7 +272,7 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
     }
 
     if (isPolygonResultData(resultData)) {
-      // Fallback polygon format cu.
+      // Fallback polygon format cũ.
       const polygonSource = Array.isArray(resultData.polygons)
         ? resultData.polygons
         : [resultData];
@@ -316,7 +316,7 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
 
     if (!isBoundingBoxResultData(resultData)) return;
 
-    // Fallback box format cu.
+    // Fallback box format cũ.
     const mapBox = (box, index) => {
       const found = allLabels.find(
         (label) => label.id === box.labelId || label.name === box.label,
@@ -335,7 +335,9 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
     };
 
     if (Array.isArray(resultData.boxes)) {
-      resultData.boxes.forEach((box, index) => hydratedBoxes.push(mapBox(box, index)));
+      resultData.boxes.forEach((box, index) =>
+        hydratedBoxes.push(mapBox(box, index)),
+      );
     } else {
       hydratedBoxes.push(mapBox(resultData, 0));
     }
@@ -349,9 +351,9 @@ export const hydrateReadOnlyData = ({ items, apiAnnotations, schemasWithLabels }
 };
 
 // Rule merge trong mode editable:
-// - Giu identity item theo danh sach API.
-// - Uu tien snapshot local (annotationType/selectedLabels) de khoi phuc dang lam do.
-// Mode editable: merge item goc voi local snapshot da save truoc do.
+// - Giữ identity item theo danh sách API.
+// - Ưu tiên snapshot local (annotationType/selectedLabels) để khôi phục bản đang làm dở.
+// Mode editable: merge item gốc với local snapshot đã save trước đó.
 export const hydrateEditableItems = ({
   items,
   savedBoxes,
@@ -366,7 +368,7 @@ export const hydrateEditableItems = ({
     );
     return {
       ...item,
-      // Uu tien type da save; neu chua co thi suy luan tu shape hien co.
+      // Ưu tiên type đã save; nếu chưa có thì suy luận từ shape hiện có.
       annotationType:
         saved?.annotationType ||
         (hasSavedPolygons ? "polygon" : hasSavedBoxes ? "bounding_box" : ""),

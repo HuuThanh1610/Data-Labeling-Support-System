@@ -4,6 +4,7 @@ import {
   saveToStorage,
 } from "./storageUtils";
 
+// Đếm số item đã có annotation hợp lệ để hiển thị tiến độ.
 export const countAnnotatedItems = ({
   annotations = [],
   dataItems = [],
@@ -17,6 +18,7 @@ export const countAnnotatedItems = ({
       .map((item) => item.id),
   ]).size;
 
+// Tạo snapshot nhẹ của từng item (annotationType + selectedLabels) để khôi phục phiên làm dở.
 export const buildLabeledItemsSnapshot = ({
   dataItems = [],
   boundingBoxes = [],
@@ -52,6 +54,7 @@ export const buildLabeledItemsSnapshot = ({
       selectedLabels,
     }));
 
+// Lưu một collection shape (box/polygon) vào localStorage nếu có dữ liệu.
 export const persistShapeCollection = ({
   readOnly = false,
   storageKey,
@@ -61,6 +64,7 @@ export const persistShapeCollection = ({
   saveOrRemoveFromStorage(storageKey, items);
 };
 
+// Lưu snapshot annotation tổng quát theo task.
 export const persistAnnotationsSnapshot = ({
   readOnly = false,
   storageKey,
@@ -70,6 +74,7 @@ export const persistAnnotationsSnapshot = ({
   saveOrRemoveFromStorage(storageKey, annotations);
 };
 
+// Lưu snapshot item đã gán nhãn để khi reload vẫn khôi phục đúng trạng thái UI.
 export const persistLabeledItemsSnapshot = ({
   readOnly = false,
   storageKey,
@@ -86,6 +91,7 @@ export const persistLabeledItemsSnapshot = ({
   saveOrRemoveFromStorage(storageKey, labeledItems);
 };
 
+// Lưu tiến độ task (completed/itemsCount) để header hiển thị đúng sau khi refresh.
 export const persistTaskProgressSnapshot = ({
   readOnly = false,
   progressStorageKey,

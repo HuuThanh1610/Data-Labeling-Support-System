@@ -39,7 +39,7 @@ const UnifiedAnnotationPage = () => {
     [taskId],
   );
 
-  // localStorage keys scoped per task
+  // Các key localStorage được tách theo từng task.
   const STORAGE_KEYS = buildTaskStorageKeys(taskId);
   const PROGRESS_STORAGE_KEY = buildTaskProgressStorageKey(taskId);
 
@@ -385,7 +385,7 @@ const UnifiedAnnotationPage = () => {
     });
   };
 
-  // --- Derived ---
+  // --- Giá trị suy ra ---
   const activeBoxLabel =
     effectiveLabelSchema
       .flatMap((schema) => schema.labels || [])
