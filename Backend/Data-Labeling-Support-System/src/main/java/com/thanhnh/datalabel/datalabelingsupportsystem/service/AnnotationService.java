@@ -2,12 +2,10 @@ package com.thanhnh.datalabel.datalabelingsupportsystem.service;
 
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,9 +13,6 @@ import org.springframework.util.StringUtils;
 
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.PageResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.AnnotationResponse;
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.AnnotationStatsResponse;
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.AnnotationToFixResponse;
-import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.DataItemResponse;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.NewLabelRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.annotation.SaveAnnotationRequest;
 import com.thanhnh.datalabel.datalabelingsupportsystem.dto.label.CreateLabelRequest;
@@ -27,10 +22,8 @@ import com.thanhnh.datalabel.datalabelingsupportsystem.model.Annotation;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTask;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.DataItem;
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.Dataset;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Label;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.LabelSchema;
-import com.thanhnh.datalabel.datalabelingsupportsystem.model.Project;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectMember;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.ProjectRole;
 import com.thanhnh.datalabel.datalabelingsupportsystem.model.Review;
@@ -65,94 +58,6 @@ public class AnnotationService {
     private final ReviewTaskRepository reviewTaskRepository;
     private final UserRepository userRepository;
     private final LabelRepository labelRepository;
-
-    /**
-     * Get list of data items to annotate for a specific project and dataset (with
-     * pagination)
-     */
-    @Transactional(readOnly = true)
-    public PageResponse<DataItemResponse> getDataItemsToAnnotate(Long projectId, Long datasetId, Long userId,
-            Pageable pageable) {
-        // Verify user is an annotator in the project
-        verifyProjectMember(projectId, userId, ProjectRole.ANNOTATOR);
-
-        // Verify dataset belongs to project
-        Dataset dataset = datasetRepository.findById(datasetId)
-                .orElseThrow(() -> new IllegalArgumentException("Dataset not found: " + datasetId));
-
-        if (dataset.getProjects().stream().noneMatch(p -> p.getId().equals(projectId))) {
-            throw new IllegalArgumentException("Dataset does not belong to this project");
-        }
-
-        // Get data items with pagination
-        Page<DataItem> dataItemsPage = dataItemRepository.findByDatasetIdAndIsDeletedFalse(datasetId, pageable);
-
-        // Map to response with annotation status
-        List<DataItemResponse> responses = dataItemsPage.getContent().stream()
-                .map(dataItem -> {
-                    Optional<Annotation> existingAnnotation = annotationRepository
-                            .findByDataItemId(dataItem.getId())
-                            .stream()
-                            .filter(a -> a.getAnnotator().getId().equals(userId))
-                            .findFirst();
-
-                    return DataItemResponse.builder()
-                            .id(dataItem.getId())
-                            .datasetId(dataItem.getDataset().getId())
-                            .fileName(dataItem.getFileName())
-                            .fileUrl(dataItem.getFileUrl())
-                            .metadata(dataItem.getMetadata())
-                            .hasAnnotation(existingAnnotation.isPresent())
-                            .existingAnnotationId(existingAnnotation.map(Annotation::getId).orElse(null))
-                            .build();
-                })
-                .collect(Collectors.toList());
-
-        Page<DataItemResponse> responsePage = new PageImpl<>(responses, pageable, dataItemsPage.getTotalElements());
-        return PageResponse.of(responsePage);
-    }
-
-    /**
-     * Get list of data items to annotate for a specific project and dataset
-     * (without pagination - legacy)
-     */
-    @Transactional(readOnly = true)
-    public List<DataItemResponse> getDataItemsToAnnotate(Long projectId, Long datasetId, Long userId) {
-        // Verify user is an annotator in the project
-        verifyProjectMember(projectId, userId, ProjectRole.ANNOTATOR);
-
-        // Verify dataset belongs to project
-        Dataset dataset = datasetRepository.findById(datasetId)
-                .orElseThrow(() -> new IllegalArgumentException("Dataset not found: " + datasetId));
-
-        if (dataset.getProjects().stream().noneMatch(p -> p.getId().equals(projectId))) {
-            throw new IllegalArgumentException("Dataset does not belong to this project");
-        }
-
-        // Get all data items for this dataset
-        List<DataItem> dataItems = dataItemRepository.findByDatasetIdAndIsDeletedFalse(datasetId);
-
-        // Map to response with annotation status
-        return dataItems.stream()
-                .map(dataItem -> {
-                    Optional<Annotation> existingAnnotation = annotationRepository
-                            .findByDataItemId(dataItem.getId())
-                            .stream()
-                            .filter(a -> a.getAnnotator().getId().equals(userId))
-                            .findFirst();
-
-                    return DataItemResponse.builder()
-                            .id(dataItem.getId())
-                            .datasetId(dataItem.getDataset().getId())
-                            .fileName(dataItem.getFileName())
-                            .fileUrl(dataItem.getFileUrl())
-                            .metadata(dataItem.getMetadata())
-                            .hasAnnotation(existingAnnotation.isPresent())
-                            .existingAnnotationId(existingAnnotation.map(Annotation::getId).orElse(null))
-                            .build();
-                })
-                .collect(Collectors.toList());
-    }
 
     /**
      * Save a new annotation for a data item
@@ -440,86 +345,6 @@ public class AnnotationService {
     }
 
     /**
-     * Get all annotations for a project by current user (without pagination)
-     */
-    @Transactional(readOnly = true)
-    public List<AnnotationResponse> getMyAnnotations(Long projectId, Long userId) {
-        // Verify user is a member of the project
-        verifyProjectAccess(projectId, userId);
-
-        // Get all annotations by this user for this project
-        List<Annotation> annotations = annotationRepository.findByAnnotatorId(userId)
-                .stream()
-                .filter(a -> a.getAnnotatorTask().getProject().getId().equals(projectId))
-                .collect(Collectors.toList());
-
-        return annotations.stream()
-                .map(this::mapToAnnotationResponse)
-                .collect(Collectors.toList());
-    }
-
-    /**
-     * Get annotation statistics for a project
-     */
-    @Transactional(readOnly = true)
-    public AnnotationStatsResponse getAnnotationStats(Long projectId, Long userId) {
-        // Verify user has access to this project
-        verifyProjectAccess(projectId, userId);
-
-        Project project = projectRepository.findById(projectId)
-                .orElseThrow(() -> new IllegalArgumentException("Project not found: " + projectId));
-
-        // Get all data items in project datasets
-        List<DataItem> allDataItems = project.getDatasets().stream()
-                .flatMap(dataset -> dataItemRepository.findByDatasetIdAndIsDeletedFalse(dataset.getId()).stream())
-                .collect(Collectors.toList());
-
-        long totalItems = allDataItems.size();
-
-        // Get annotations
-        List<Annotation> annotations = allDataItems.stream()
-                .flatMap(dataItem -> annotationRepository.findByDataItemId(dataItem.getId()).stream())
-                .filter(a -> a.getAnnotator().getId().equals(userId))
-                .collect(Collectors.toList());
-
-        long annotatedItems = annotations.size();
-
-        // Count by review status
-        long approvedItems = 0;
-        long rejectedItems = 0;
-        long pendingItems = 0; // Annotations chưa được review
-
-        for (Annotation annotation : annotations) {
-            List<Review> reviews = reviewRepository.findByAnnotationId(annotation.getId());
-            if (reviews.isEmpty()) {
-                pendingItems++; // Chưa có review nào
-            } else {
-                Review latestReview = reviews.get(reviews.size() - 1);
-                switch (latestReview.getStatus()) {
-                    case APPROVED:
-                        approvedItems++;
-                        break;
-                    case REJECTED:
-                        rejectedItems++;
-                        break;
-                }
-            }
-        }
-
-        double completionPercentage = totalItems > 0 ? (double) annotatedItems / totalItems * 100 : 0;
-
-        return AnnotationStatsResponse.builder()
-                .totalItems(totalItems)
-                .annotatedItems(annotatedItems)
-                .pendingItems(pendingItems)
-                .approvedItems(approvedItems)
-                .rejectedItems(rejectedItems)
-                .needFixItems(0) // Không còn NEED_FIX status
-                .completionPercentage(Math.round(completionPercentage * 100.0) / 100.0)
-                .build();
-    }
-
-    /**
      * Delete annotation (soft delete - only if not reviewed)
      */
     @Transactional
@@ -662,61 +487,6 @@ public class AnnotationService {
     }
 
     /**
-     * Get all annotations that need to be fixed (REJECTED) for current user
-     * annotator
-     */
-    @Transactional(readOnly = true)
-    public List<AnnotationToFixResponse> getAnnotationsToFix(Long annotatorId) {
-        List<Review> reviews = reviewRepository.findRejectedOrNeedFixByAnnotatorId(annotatorId);
-
-        return reviews.stream()
-                .map(this::mapToAnnotationToFixResponse)
-                .collect(Collectors.toList());
-    }
-
-    /**
-     * Get annotations that need to be fixed (REJECTED) for a specific
-     * project
-     */
-    @Transactional(readOnly = true)
-    public List<AnnotationToFixResponse> getAnnotationsToFixByProject(Long annotatorId, Long projectId) {
-        // Verify user is a member of the project
-        verifyProjectAccess(projectId, annotatorId);
-
-        List<Review> reviews = reviewRepository.findRejectedOrNeedFixByAnnotatorIdAndProjectId(annotatorId, projectId);
-
-        return reviews.stream()
-                .map(this::mapToAnnotationToFixResponse)
-                .collect(Collectors.toList());
-    }
-
-    private AnnotationToFixResponse mapToAnnotationToFixResponse(Review review) {
-        Annotation annotation = review.getAnnotation();
-        AnnotatorTask task = annotation.getAnnotatorTask();
-        Project project = task.getProject();
-
-        return AnnotationToFixResponse.builder()
-                .annotationId(annotation.getId())
-                .dataItemId(annotation.getDataItem().getId())
-                .dataItemFileName(annotation.getDataItem().getFileName())
-                .dataItemFileUrl(annotation.getDataItem().getFileUrl())
-                .resultData(annotation.getResultData())
-                .timeSpentSeconds(annotation.getTimeSpentSeconds())
-                .annotatedAt(annotation.getCreatedAt())
-                .taskId(task.getId())
-                .taskStatus(task.getStatus().toString())
-                .projectId(project.getId())
-                .projectName(project.getName())
-                .reviewId(review.getId())
-                .reviewStatus(review.getStatus().toString())
-                .reviewComment(review.getComment())
-                .reviewerId(review.getReviewer().getId())
-                .reviewerName(review.getReviewer().getFullName())
-                .reviewedAt(review.getReviewedAt())
-                .build();
-    }
-
-    /**
      * Get approved annotations for current user in a project
      */
     @Transactional(readOnly = true)
@@ -738,51 +508,6 @@ public class AnnotationService {
             approvedAnnotationsPage.getNumber(),
             approvedAnnotationsPage.getSize(),
             approvedAnnotationsPage.getTotalElements());
-    }
-
-    /**
-     * Get data items for a specific task
-     */
-    @Transactional(readOnly = true)
-    public PageResponse<DataItemResponse> getDataItemsForTask(Long taskId, Long userId, Pageable pageable) {
-        // Get and verify task
-        AnnotatorTask task = annotatorTaskRepository.findById(taskId)
-                .orElseThrow(() -> new IllegalArgumentException("Task not found: " + taskId));
-
-        // Verify task belongs to user
-        if (!task.getAnnotator().getId().equals(userId)) {
-            throw new IllegalArgumentException("This task does not belong to you");
-        }
-
-        // Get data items from task's dataset
-        Long datasetId = task.getDataset().getId();
-        Page<DataItem> dataItemsPage = dataItemRepository.findByDatasetIdAndIsDeletedFalse(datasetId, pageable);
-        Map<Long, Annotation> annotationByDataItemId = annotationRepository.findByAnnotatorTaskId(taskId)
-                .stream()
-                .collect(Collectors.toMap(
-                        annotation -> annotation.getDataItem().getId(),
-                        annotation -> annotation,
-                        (first, second) -> first));
-
-        // Map to response with annotation status
-        List<DataItemResponse> responses = dataItemsPage.getContent().stream()
-                .map(dataItem -> {
-                    Annotation existingAnnotation = annotationByDataItemId.get(dataItem.getId());
-
-                    return DataItemResponse.builder()
-                            .id(dataItem.getId())
-                            .datasetId(dataItem.getDataset().getId())
-                            .fileName(dataItem.getFileName())
-                            .fileUrl(dataItem.getFileUrl())
-                            .metadata(dataItem.getMetadata())
-                            .hasAnnotation(existingAnnotation != null)
-                            .existingAnnotationId(existingAnnotation != null ? existingAnnotation.getId() : null)
-                            .build();
-                })
-                .collect(Collectors.toList());
-
-        Page<DataItemResponse> responsePage = new PageImpl<>(responses, pageable, dataItemsPage.getTotalElements());
-        return PageResponse.of(responsePage);
     }
 
     /**
