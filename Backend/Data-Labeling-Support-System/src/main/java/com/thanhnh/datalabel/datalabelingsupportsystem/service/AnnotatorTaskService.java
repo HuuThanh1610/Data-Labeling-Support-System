@@ -285,7 +285,7 @@ public class AnnotatorTaskService {
                 .annotatorId(task.getAnnotator().getId())
                 .annotatorName(task.getAnnotator().getFullName())
                 .annotatorEmail(task.getAnnotator().getEmail())
-                .status(task.getStatus().toString())
+            .status(task.getStatus())
                 .assignedDate(task.getStartDate())
                 .dueDate(task.getDueDate())
                 .totalItems(totalItems)

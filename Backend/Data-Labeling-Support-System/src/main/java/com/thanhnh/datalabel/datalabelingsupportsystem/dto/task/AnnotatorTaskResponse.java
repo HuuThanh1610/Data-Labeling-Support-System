@@ -1,11 +1,13 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.dto.task;
 
+import java.time.LocalDateTime;
+
+import com.thanhnh.datalabel.datalabelingsupportsystem.model.AnnotatorTaskStatus;
+
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-
-import java.time.LocalDateTime;
 
 @Data
 @NoArgsConstructor
@@ -20,7 +22,7 @@ public class AnnotatorTaskResponse {
     private Long annotatorId;
     private String annotatorName;
     private String annotatorEmail;
-    private String status; // AnnotatorTaskStatus as String
+    private AnnotatorTaskStatus status;
     private LocalDateTime assignedDate;
     private LocalDateTime dueDate;
     private Long totalItems;
