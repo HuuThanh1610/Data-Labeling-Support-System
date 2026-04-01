@@ -17,6 +17,7 @@
   "#8E44AD",
 ];
 
+// Đổi mã màu hex (#RRGGBB) sang rgba để dùng fill có độ trong suốt.
 export function hexToRgba(hex, alpha = 0.2) {
   const r = parseInt(hex.slice(1, 3), 16);
   const g = parseInt(hex.slice(3, 5), 16);
@@ -24,6 +25,7 @@ export function hexToRgba(hex, alpha = 0.2) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+// Tìm label trong toàn bộ schema theo labelId.
 export function findLabelById(labelId, labelSchema) {
   if (!labelId || !Array.isArray(labelSchema)) return null;
   for (const schema of labelSchema) {
@@ -35,8 +37,10 @@ export function findLabelById(labelId, labelSchema) {
   return null;
 }
 
+// Xác định màu hiển thị cho box theo thứ tự ưu tiên:
+// 1) màu user chọn trên box, 2) màu của label trong schema, 3) fallback theo hash id.
 export function getBoxColor(box, labelSchema) {
-  // Priority màu tùy chỉnh (do user chọn)
+  // Ưu tiên màu tùy chỉnh (do user chọn trực tiếp trên box).
   if (box.color) return box.color;
   if (box.labelId) {
     const label = findLabelById(box.labelId, labelSchema);

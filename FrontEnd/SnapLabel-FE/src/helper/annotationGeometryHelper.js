@@ -1,30 +1,35 @@
+// Chuyển giá trị bất kỳ về số hữu hạn; nếu không hợp lệ thì dùng fallback.
 const toFiniteNumber = (value, fallback = 0) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
 };
 
+// Chuyển giá trị về số dương (>0); dùng cho width/height/scale để tránh chia 0.
 const toPositiveNumber = (value, fallback = 1) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 };
 
+// Công thức kẹp giá trị vào đoạn [min, max].
 export const clampValue = (value, min, max) =>
   Math.min(max, Math.max(min, value));
 
-// Shared label offsets so Fabric canvas and SVG overlay keep the same look.
+// Các offset label dùng chung để Fabric canvas và SVG overlay hiển thị đồng nhất.
 export const BOX_LABEL_TOP_OFFSET = 20;
 export const BOX_LABEL_BOTTOM_OFFSET = 4;
 export const POLYGON_LABEL_TOP_OFFSET = 20;
 export const POLYGON_CANVAS_LABEL_TOP_OFFSET = 19;
 export const POLYGON_LABEL_BOTTOM_OFFSET = 5;
 
+// Công thức "object-contain + center":
+// scale = min(containerW/imageW, containerH/imageH)
+// offsetX/Y = canh giữa phần ảnh đã scale trong container.
 export const getContainImageTransform = ({
   containerWidth,
   containerHeight,
   imageWidth,
   imageHeight,
 }) => {
-  // Match CSS object-contain: keep ratio, center the rendered image.
   const safeContainerWidth = Math.max(0, toFiniteNumber(containerWidth, 0));
   const safeContainerHeight = Math.max(0, toFiniteNumber(containerHeight, 0));
   const safeImageWidth = toPositiveNumber(imageWidth, 1);
@@ -51,6 +56,10 @@ export const getContainImageTransform = ({
   };
 };
 
+// Rút trích bộ transform ảnh từ imageRef:
+// - scaleX/scaleY: hệ số phóng ảnh
+// - offsetX/offsetY: vị trí ảnh trong canvas
+// - renderedWidth/Height: kích thước ảnh sau scale
 export const getImageTransformFromRef = (imageRef) => {
   const width = toPositiveNumber(imageRef?.width, 1);
   const height = toPositiveNumber(imageRef?.height, 1);
@@ -72,10 +81,12 @@ export const getImageTransformFromRef = (imageRef) => {
   };
 };
 
+// Đổi tọa độ rect từ hệ ảnh gốc (pixel) sang hệ canvas:
+// canvasLeft = offsetX + x * scaleX
+// canvasTop = offsetY + y * scaleY
 export const imageRectToCanvasRect = (rect, imageRef) => {
   const { scaleX, scaleY, offsetX, offsetY } = getImageTransformFromRef(imageRef);
 
-  // Stored annotations are image-pixel coordinates -> convert to canvas space.
   return {
     left: offsetX + toFiniteNumber(rect?.x, 0) * scaleX,
     top: offsetY + toFiniteNumber(rect?.y, 0) * scaleY,
@@ -84,10 +95,12 @@ export const imageRectToCanvasRect = (rect, imageRef) => {
   };
 };
 
+// Đổi tọa độ rect từ hệ canvas về hệ ảnh gốc (pixel):
+// x = (left - offsetX) / scaleX
+// y = (top - offsetY) / scaleY
 export const canvasRectToImageRect = (rect, imageRef) => {
   const { scaleX, scaleY, offsetX, offsetY } = getImageTransformFromRef(imageRef);
 
-  // User draws/edits on canvas -> convert back to image-pixel coordinates.
   return {
     x: (toFiniteNumber(rect?.left, 0) - offsetX) / scaleX,
     y: (toFiniteNumber(rect?.top, 0) - offsetY) / scaleY,
@@ -96,6 +109,10 @@ export const canvasRectToImageRect = (rect, imageRef) => {
   };
 };
 
+// Kẹp rect trong biên ảnh:
+// - x,y không vượt ra ngoài ảnh
+// - width,height tối thiểu minWidth/minHeight
+// - width,height tối đa để cạnh phải/dưới không vượt biên.
 export const clampRectToImageBounds = (
   rect,
   imageRef,
@@ -107,7 +124,6 @@ export const clampRectToImageBounds = (
   const boundedX = clampValue(toFiniteNumber(rect?.x, 0), 0, imageWidth - 1);
   const boundedY = clampValue(toFiniteNumber(rect?.y, 0), 0, imageHeight - 1);
 
-  // Keep shape fully inside image and enforce minimum visible size.
   return {
     x: boundedX,
     y: boundedY,
@@ -124,6 +140,7 @@ export const clampRectToImageBounds = (
   };
 };
 
+// Đổi một điểm từ hệ ảnh gốc sang hệ canvas.
 export const imagePointToCanvasPoint = (point, imageRef) => {
   const { scaleX, scaleY, offsetX, offsetY } = getImageTransformFromRef(imageRef);
   return {
@@ -132,6 +149,8 @@ export const imagePointToCanvasPoint = (point, imageRef) => {
   };
 };
 
+// Đổi một điểm từ hệ canvas về hệ ảnh gốc.
+// Nếu clampToImage=true thì tiếp tục kẹp điểm trong [0..width-1], [0..height-1].
 export const canvasPointToImagePoint = (
   point,
   imageRef,
@@ -145,7 +164,6 @@ export const canvasPointToImagePoint = (
 
   if (!clampToImage) return { x, y };
 
-  // Polygon vertices are clamped so dragged handles cannot leave image bounds.
   const maxX = Math.max(1, width - 1);
   const maxY = Math.max(1, height - 1);
   return {
@@ -154,6 +172,7 @@ export const canvasPointToImagePoint = (
   };
 };
 
+// Lấy biên ảnh đang render trên canvas/container sau khi đã apply scale + offset.
 export const getImageBoundsFromRef = (imageRef) => {
   if (!imageRef) return null;
   const { offsetX, offsetY, renderedWidth, renderedHeight } =
@@ -166,6 +185,7 @@ export const getImageBoundsFromRef = (imageRef) => {
   };
 };
 
+// Kiểm tra một điểm có nằm trong vùng bounds hay không.
 export const isPointInsideBounds = (point, bounds) => {
   if (!point || !bounds) return false;
   return (
@@ -176,6 +196,7 @@ export const isPointInsideBounds = (point, bounds) => {
   );
 };
 
+// Kẹp tọa độ điểm vào trong bounds (dùng cho drag/move để không vượt biên ảnh).
 export const clampPointToBounds = (point, bounds) => {
   if (!point || !bounds) return point;
   return {

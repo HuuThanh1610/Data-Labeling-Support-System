@@ -87,7 +87,7 @@ export const useUnifiedAnnotationHandlers = ({
     if (!schema) return;
     let newSelected;
 
-    // Classification mode: force single selection.
+    // Chế độ classification chỉ cho phép chọn một label.
     if (annotationType === "classification") {
       newSelected = [{ schemaId, labelId }];
     } else {
@@ -324,7 +324,7 @@ export const useUnifiedAnnotationHandlers = ({
     };
   };
 
-  // Submit toàn bộ annotation của task: validate -> save từng item -> submit task -> điều hướng về danh sách.
+  // Nộp toàn bộ annotation của task: validate -> save từng item -> submit task -> điều hướng về danh sách.
   const handleSubmitAnnotation = async () => {
     if (readOnly || submitting) return;
 

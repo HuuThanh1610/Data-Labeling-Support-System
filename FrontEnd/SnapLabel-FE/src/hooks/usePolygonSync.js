@@ -6,6 +6,7 @@ import {
 } from "../helper/polygonHelper";
 import { imagePointToCanvasPoint } from "../helper/annotationGeometryHelper";
 
+// Hook đồng bộ danh sách polygon vào Fabric canvas theo item hiện tại.
 export const usePolygonSync = (
   fabricCanvas,
   imageRef,
@@ -16,6 +17,7 @@ export const usePolygonSync = (
   selectedPolygonId = null,
   resolvePolygonLabelPosition = () => ({ x: 0, y: 0 }),
 ) => {
+  // Lọc polygon theo đúng item hiện tại để canvas chỉ render phần đang thao tác.
   const getCurrentItemPolygons = useCallback(() => {
     if (!polygons || !currentItemId) return [];
     return polygons.filter(
@@ -23,6 +25,7 @@ export const usePolygonSync = (
     );
   }, [polygons, currentItemId]);
 
+  // Đồng bộ polygon lên canvas: dọn lớp cũ, vẽ lại polygon/label, thêm vertex handle khi đang chọn.
   const syncPolygons = useCallback(() => {
     if (!fabricCanvas || !imageRef) return;
 
@@ -37,7 +40,7 @@ export const usePolygonSync = (
         try {
           fabricCanvas.remove(object);
         } catch {
-          // Ignore stale canvas object remove errors.
+          // Bỏ qua lỗi khi object cũ đã bị xóa ở vòng render khác.
         }
       });
 
@@ -115,14 +118,14 @@ export const usePolygonSync = (
             });
           }
         } catch {
-          // Ignore invalid polygon render errors for corrupted entries.
+          // Bỏ qua polygon lỗi dữ liệu để không ngắt toàn bộ luồng render.
         }
       });
 
       fabricCanvas.discardActiveObject();
       fabricCanvas.requestRenderAll();
     } catch {
-      // Ignore canvas sync errors and retry on next effect run.
+      // Bỏ qua lỗi sync tạm thời; effect kế tiếp sẽ đồng bộ lại.
     }
   }, [
     fabricCanvas,

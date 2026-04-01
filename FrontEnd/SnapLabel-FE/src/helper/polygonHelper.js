@@ -12,12 +12,14 @@ import {
 
 export const clampPolygonValue = clampValue;
 
+// Tính khoảng cách Euclid giữa 2 điểm trên canvas.
 export const getPolygonDistance = (pointA, pointB) =>
   Math.hypot(
     (pointA?.x || 0) - (pointB?.x || 0),
     (pointA?.y || 0) - (pointB?.y || 0),
   );
 
+// Tính vị trí label polygon gần điểm cao nhất, đồng thời không để label tràn khỏi vùng ảnh render.
 export const resolvePolygonLabelPosition = (
   canvasPoints,
   labelText,
@@ -34,7 +36,7 @@ export const resolvePolygonLabelPosition = (
   const { offsetX, offsetY, renderedWidth } = getImageTransformFromRef(imageRef);
   const estimatedLabelWidth = Math.max(48, String(labelText || "").length * 7 + 10);
   const maxLabelX = Math.max(offsetX, offsetX + renderedWidth - estimatedLabelWidth);
-  // Keep label near top-most vertex while preventing overflow outside rendered image.
+  // Giữ label gần đỉnh cao nhất nhưng không vượt khỏi vùng ảnh đã render.
   const x = clampPolygonValue(topMostPoint.x, offsetX, maxLabelX);
   const y =
     topMostPoint.y - POLYGON_CANVAS_LABEL_TOP_OFFSET < offsetY
@@ -44,6 +46,7 @@ export const resolvePolygonLabelPosition = (
   return { x, y };
 };
 
+// Chọn màu tiếp theo chưa dùng cho polygon mới trong cùng item.
 export const getNextPolygonColor = (currentPolygons = []) => {
   const usedColors = new Set(
     (currentPolygons || [])
@@ -58,6 +61,7 @@ export const getNextPolygonColor = (currentPolygons = []) => {
   return availableColor || BOX_COLORS[0];
 };
 
+// Lấy màu polygon theo label schema (dùng chung logic với box).
 export const getPolygonColor = (polygon, labelSchema) =>
   getBoxColor(polygon, labelSchema);
 

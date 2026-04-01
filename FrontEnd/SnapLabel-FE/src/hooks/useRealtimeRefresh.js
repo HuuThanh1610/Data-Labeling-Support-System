@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { subscribeToTopic } from "../util/realtime/wsClient";
 
+// Chuẩn hóa danh sách topic: bỏ rỗng, trim chuỗi và loại trùng.
 const normalizeTopics = (topics) => {
   const uniqueTopics = new Set(
     (Array.isArray(topics) ? topics : [])
@@ -10,6 +11,8 @@ const normalizeTopics = (topics) => {
   return [...uniqueTopics];
 };
 
+// Hook đăng ký WebSocket topic và gọi onRefresh khi có sự kiện mới.
+// Hỗ trợ debounce để tránh refresh dồn dập khi nhận nhiều message liên tiếp.
 export const useRealtimeRefresh = ({
   topics = [],
   enabled = true,

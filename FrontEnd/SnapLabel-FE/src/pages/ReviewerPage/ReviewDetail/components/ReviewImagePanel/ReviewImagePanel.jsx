@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
-import BBoxOverlay from "./components/BBoxOverlay";
+import BBoxOverlay from "../../../../../components/annotation/BBoxOverlay";
 
 function ReviewImagePanel({ item, imgSize, onImgLoad }) {
   const [zoomScale, setZoomScale] = useState(1);
@@ -35,7 +35,7 @@ function ReviewImagePanel({ item, imgSize, onImgLoad }) {
           {typeLabel}
         </span>
       </div>
-      <div className="relative w-full bg-slate-50 flex-1 min-h-[360px] lg:min-h-0">
+      <div className="relative w-full bg-slate-50 flex-1 min-h-90 lg:min-h-0">
         <TransformWrapper
           key={item.id}
           initialScale={1}

@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
 import BoundingBoxCanvas from "./components/BoundingBoxCanvas/BoundingBoxCanvasRefactored";
 import PolygonCanvas from "./components/PolygonCanvas/PolygonCanvas";
-import BBoxOverlay from "../../../../ReviewerPage/ReviewDetail/components/ReviewImagePanel/components/BBoxOverlay";
+import BBoxOverlay from "../../../../../components/annotation/BBoxOverlay";
 
 // Viewer cho chế độ read-only:
 // - Hiển thị ảnh gốc.
@@ -99,9 +99,8 @@ function ReadOnlyImageViewer({
 
 /**
  * Khung hiển thị ảnh + canvas overlay cho bounding box.
- * Props: item, imgRef, annotationType, imgSize, onImgLoad,
- *        boundingBoxes, selectedBoxId, labelSchema,
- *        onBoxesChange, onBoxSelect
+ * Nhận dữ liệu ảnh hiện tại, trạng thái annotation và callback thao tác box/polygon
+ * để render đúng lớp canvas tương ứng.
  */
 function ImageContainer({
   item,
@@ -148,7 +147,7 @@ function ImageContainer({
 
   return (
     <div className="flex-1 relative bg-slate-50 overflow-hidden">
-      {/* Img luôn render, ẩn khi bounding_box hoặc polygon. No hien khi classfication*/}
+      {/* Ảnh luôn render; ẩn khi bounding_box hoặc polygon, và hiển thị khi classification. */}
       <img
         ref={imgRef}
         src={item.imageUrl}

@@ -14,13 +14,11 @@ import {
 import DrawingControls from "../DrawingControls";
 
 /**
- * BoundingBoxCanvas - Refactored canvas component
- *
- * Now uses separate hooks and components for:
- * - Canvas initialization and image loading
- * - Drawing logic and point management
- * - Bounding box synchronization
- * - UI controls and instructions
+ * Canvas vẽ Bounding Box đã tách nhỏ logic:
+ * - Hook khởi tạo canvas + nạp ảnh
+ * - Hook xử lý thao tác vẽ theo điểm
+ * - Hook đồng bộ box từ state lên Fabric
+ * - UI control (reset zoom, loading, hướng dẫn)
  */
 const BoundingBoxCanvas = ({
   imageUrl,
@@ -39,7 +37,7 @@ const BoundingBoxCanvas = ({
 }) => {
   const canvasRef = useRef(null);
 
-  // Initialize canvas and load image
+  // Khởi tạo Fabric canvas và nạp ảnh nền.
   const {
     fabricCanvas,
     imageRef,
@@ -54,17 +52,17 @@ const BoundingBoxCanvas = ({
     containerHeight,
   );
 
-  // Handle bounding box creation
+  // Tạo box mới từ vùng người dùng vừa vẽ.
   const handleBoxCreate = useCallback(
     (left, top, width, height) => {
       if (!imageRef) return;
 
-      // Drawing happens in canvas space, but API/storage uses image-pixel space.
+      // Người dùng vẽ trong hệ canvas, còn API lưu theo pixel ảnh gốc.
       const pixelCoords = canvasRectToImageRect(
         { left, top, width, height },
         imageRef,
       );
-      // Prevent negative/outside coordinates before saving.
+      // Kẹp tọa độ trước khi lưu để không âm và không vượt biên ảnh.
       const boundedCoords = clampRectToImageBounds(pixelCoords, imageRef, {
         minWidth: 1,
         minHeight: 1,
@@ -136,7 +134,7 @@ const BoundingBoxCanvas = ({
       const canvasHeight =
         Number(activeObject.height ?? 0) * Number(activeObject.scaleY ?? 1);
 
-      // Same conversion path for move/resize so coordinates stay consistent.
+      // Dùng cùng công thức convert cho move/resize để dữ liệu luôn nhất quán.
       const pixelCoords = canvasRectToImageRect(
         {
           left: canvasLeft,
@@ -162,7 +160,7 @@ const BoundingBoxCanvas = ({
     [imageRef, onBoxesChange, boundingBoxes],
   );
 
-  // Drawing hooks - pass fabricCanvas directly, not as ref object
+  // Hook vẽ: truyền trực tiếp fabricCanvas để xử lý sự kiện chuột theo thời gian thực.
   const {
     drawingPoints,
     addDrawingPoint,
@@ -171,7 +169,7 @@ const BoundingBoxCanvas = ({
     clearDrawing,
   } = useCanvasDrawing(fabricCanvas, handleBoxCreate);
 
-  // Bounding box sync hook - pass fabricCanvas directly
+  // Hook đồng bộ box từ state lên canvas.
   useBoundingBoxSync(
     fabricCanvas,
     imageRef,
@@ -206,14 +204,14 @@ const BoundingBoxCanvas = ({
     [getImageBounds],
   );
 
-  // Setup canvas event listeners
+  // Đăng ký toàn bộ sự kiện canvas (chuột, bàn phím, selection).
   useEffect(() => {
     if (!fabricCanvas || !isReady) return;
 
-    // Mouse events
+    // Sự kiện chuột.
     const handleMouseDown = (options) => {
       if (!isDrawing) return;
-      // Don't draw when panning, using middle button, or Space is pressed
+      // Không vẽ khi đang pan, dùng chuột giữa, hoặc đang giữ phím Space.
       if (isPanning || isSpacePressed || options.e.button === 1) return;
       if (!options.target?.boundingBoxId && selectedBoxId !== null) {
         onBoxSelect(null);
@@ -233,7 +231,7 @@ const BoundingBoxCanvas = ({
       updatePreviewLine(clampPointerToImageBounds(pointer));
     };
 
-    // Keyboard events
+    // Sự kiện bàn phím.
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -241,7 +239,7 @@ const BoundingBoxCanvas = ({
       }
     };
 
-    // Selection events
+    // Sự kiện chọn object.
     const handleSelectionCreated = (e) => {
       const activeObject = e.selected[0];
       if (activeObject && activeObject.boundingBoxId) {
@@ -273,7 +271,7 @@ const BoundingBoxCanvas = ({
       updateBoxFromCanvasObject(e.target);
     };
 
-    /// Add listeners
+    // Gắn listener.
     fabricCanvas.on("mouse:down", handleMouseDown);
     fabricCanvas.on("mouse:move", handleMouseMove);
     document.addEventListener("keydown", handleKeyDown);
@@ -282,7 +280,7 @@ const BoundingBoxCanvas = ({
     fabricCanvas.on("object:moving", handleObjectMoving);
     fabricCanvas.on("object:modified", handleObjectModified);
 
-    // Cleanup
+    // Gỡ listener khi unmount hoặc dependency đổi.
     return () => {
       fabricCanvas.off("mouse:down", handleMouseDown);
       fabricCanvas.off("mouse:move", handleMouseMove);

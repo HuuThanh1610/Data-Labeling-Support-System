@@ -254,6 +254,7 @@ const extractCategoryIdsFromAnnotations = (annotations = []) =>
       .filter((labelId) => labelId !== null && labelId !== undefined),
   );
 
+// Dựng payload classification theo chuẩn COCO rút gọn (danh sách labelIds).
 export const buildCocoClassificationResult = (
   item,
   selectedLabels = [],
@@ -272,6 +273,7 @@ export const buildCocoClassificationResult = (
   };
 };
 
+// Dựng payload bounding_box theo COCO (annotations chứa bbox/area/attributes).
 export const buildCocoBoundingBoxResult = (
   item,
   boxes = [],
@@ -305,6 +307,7 @@ export const buildCocoBoundingBoxResult = (
   };
 };
 
+// Dựng payload polygon theo COCO (segmentation + bbox + area).
 export const buildCocoPolygonResult = (
   item,
   polygons = [],
@@ -623,6 +626,7 @@ const parseCocoDatasetStyle = (resultData, categoryById) => {
   };
 };
 
+// Kiểm tra resultData có mang cấu trúc COCO/COCO-like hay không.
 export const isCocoResultData = (resultData) => {
   if (!resultData || typeof resultData !== "object") return false;
   if (String(resultData.format || "").toLowerCase() === "coco") return true;
@@ -630,6 +634,7 @@ export const isCocoResultData = (resultData) => {
   return Array.isArray(resultData.annotations);
 };
 
+// Parse resultData COCO (hoặc format cũ tương thích) về format thống nhất cho UI annotate.
 export const parseCocoResultData = (resultData, options = {}) => {
   if (!resultData || typeof resultData !== "object") return null;
 

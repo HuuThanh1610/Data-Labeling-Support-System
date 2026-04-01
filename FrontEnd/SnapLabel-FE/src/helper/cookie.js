@@ -1,7 +1,9 @@
+// Tạo/cập nhật cookie với số ngày hết hạn tùy chọn.
+// Nếu days = 0 thì tạo cookie theo phiên (tự mất khi đóng trình duyệt).
 export function setCookie(name, value, days = 7) {
   try {
     if (days === 0) {
-      // Session cookie (xóa khi đóng browser)
+      // Cookie theo phiên (xóa khi đóng trình duyệt).
       document.cookie = `${encodeURIComponent(name)}=${encodeURIComponent(
         value,
       )}; path=/; Secure; SameSite=Strict`;
@@ -14,6 +16,7 @@ export function setCookie(name, value, days = 7) {
   } catch (e) {}
 }
 
+// Đọc giá trị cookie theo tên; không có thì trả chuỗi rỗng.
 export function getCookie(name) {
   try {
     return document.cookie.split("; ").reduce((r, v) => {
@@ -25,6 +28,7 @@ export function getCookie(name) {
   }
 }
 
+// Xóa cookie theo tên bằng cách đặt thời điểm hết hạn về quá khứ.
 export function deleteCookie(name) {
   try {
     document.cookie = `${encodeURIComponent(

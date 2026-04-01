@@ -1,8 +1,9 @@
 ﻿import React from "react";
 
 /**
- * Thanh điều hướng: tên file hiện tại + nút Trước / Tiếp.
- * Props: filename, currentIndex, totalCount, onPrevious, onNext
+ * Thanh điều hướng ảnh:
+ * - Hiển thị tên file hiện tại
+ * - Điều hướng ảnh trước/sau trong danh sách
  */
 function ImageNavBar({
   filename,

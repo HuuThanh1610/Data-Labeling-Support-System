@@ -2,8 +2,10 @@
 import { useNavigate } from "react-router-dom";
 
 /**
- * Top header: back button, task name, and progress bar.
- * Props: taskId, annotatedCount, totalCount, progress
+ * Header đầu trang annotate:
+ * - Nút quay lại theo ngữ cảnh (tasks/history/relabel)
+ * - Tiêu đề task hiện tại
+ * - Thanh tiến độ số ảnh đã annotate
  */
 function AnnotationPageHeader({
   taskId,

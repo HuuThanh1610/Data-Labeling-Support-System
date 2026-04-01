@@ -18,7 +18,7 @@ export const saveToStorage = (key, value) => {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // Ignore storage write errors (quota/private mode).
+    // Bỏ qua lỗi ghi localStorage (thường do quota hoặc private mode).
   }
 };
 
@@ -27,7 +27,7 @@ export const removeFromStorage = (key) => {
   try {
     localStorage.removeItem(key);
   } catch {
-    // Ignore localStorage remove errors.
+    // Bỏ qua lỗi xóa key localStorage.
   }
 };
 
@@ -71,7 +71,7 @@ export const saveTaskMetaToSession = (taskId, value) => {
   try {
     sessionStorage.setItem(buildTaskMetaSessionKey(taskId), JSON.stringify(value));
   } catch {
-    // Ignore sessionStorage write errors.
+    // Bỏ qua lỗi ghi sessionStorage.
   }
 };
 
@@ -92,7 +92,7 @@ export const saveTaskStartedAt = (taskId, value) => {
   try {
     localStorage.setItem(buildTaskStartedAtStorageKey(taskId), String(value));
   } catch {
-    // Ignore localStorage write errors.
+    // Bỏ qua lỗi ghi localStorage cho timestamp bắt đầu task.
   }
 };
 

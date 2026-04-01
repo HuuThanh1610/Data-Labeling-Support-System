@@ -15,6 +15,7 @@ const buildBoundingBoxResult = (item, boundingBoxes, labelSchema) =>
 const buildPolygonResult = (item, polygons, labelSchema) =>
   buildCocoPolygonResult(item, polygons, labelSchema);
 
+// Chuẩn hóa id về chuỗi để so sánh an toàn giữa number/string.
 export const toIdKey = (value) => String(value ?? "");
 
 const hasAssignedLabel = (shape) =>
@@ -46,6 +47,7 @@ const collectItemAnnotationStats = (item, boundingBoxes, polygons) => {
   };
 };
 
+// Suy ra annotationType thật sự của item dựa trên dữ liệu hiện có.
 export const resolveItemAnnotationType = (item, boundingBoxes, polygons) => {
   const explicitType = String(item?.annotationType || "").toLowerCase();
   if (
@@ -63,6 +65,7 @@ export const resolveItemAnnotationType = (item, boundingBoxes, polygons) => {
   return "";
 };
 
+// Kiểm tra item đã có annotation hợp lệ hay chưa.
 export const hasItemAnnotation = (item, boundingBoxes, polygons) => {
   const itemType = resolveItemAnnotationType(item, boundingBoxes, polygons);
   const stats = collectItemAnnotationStats(item, boundingBoxes, polygons);
@@ -73,6 +76,7 @@ export const hasItemAnnotation = (item, boundingBoxes, polygons) => {
   return stats.hasLabels || stats.hasLabeledBoxes || stats.hasLabeledPolygons;
 };
 
+// Thống kê shape chưa gán label để cảnh báo trước khi submit.
 export const collectUnlabeledShapeStats = (item, boundingBoxes, polygons) => {
   const itemKey = toIdKey(item?.id);
   const unlabeledBoxes = (boundingBoxes || []).filter(
@@ -93,6 +97,7 @@ export const collectUnlabeledShapeStats = (item, boundingBoxes, polygons) => {
   };
 };
 
+// Lấy id của shape mới nhất thuộc item hiện tại (hữu ích khi auto-select shape vừa tạo).
 export const resolveLatestShapeIdForItem = (shapes, itemId) => {
   const itemKey = toIdKey(itemId);
   const currentItemShapes = (shapes || []).filter(
@@ -102,6 +107,7 @@ export const resolveLatestShapeIdForItem = (shapes, itemId) => {
   return currentItemShapes[currentItemShapes.length - 1]?.id ?? null;
 };
 
+// Dựng resultData theo chuẩn lưu trữ dựa trên annotationType của item.
 export const buildItemResultData = (
   item,
   boundingBoxes,
@@ -134,6 +140,7 @@ export const buildItemResultData = (
   return {};
 };
 
+// Kiểm tra resultData có đại diện cho kiểu bounding_box hay không.
 export const isBoundingBoxResultData = (resultData) => {
   if (!resultData || typeof resultData !== "object") return false;
   if (isCocoResultData(resultData)) {
@@ -151,6 +158,7 @@ export const isBoundingBoxResultData = (resultData) => {
   return hasBoxesArray || hasDirectCoords;
 };
 
+// Kiểm tra resultData có đại diện cho kiểu polygon hay không.
 export const isPolygonResultData = (resultData) => {
   if (!resultData || typeof resultData !== "object") return false;
   if (isCocoResultData(resultData)) {

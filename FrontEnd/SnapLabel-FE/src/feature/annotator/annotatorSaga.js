@@ -74,7 +74,7 @@ function* fetchTasksSaga(action) {
     } else if (scope === "completed" || scope === "overdue") {
       tasks = yield call(fetchMyTasks, scope);
     } else {
-      // Supplemental endpoint for full list.
+      // Endpoint bổ sung để lấy đầy đủ danh sách task.
       tasks = yield call(fetchMyTasks, "all");
     }
 

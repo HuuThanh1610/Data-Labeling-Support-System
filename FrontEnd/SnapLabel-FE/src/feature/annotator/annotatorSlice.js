@@ -24,7 +24,7 @@ const annotatorSlice = createSlice({
   name: "annotator",
   initialState,
   reducers: {
-    // Tasks
+    // Nhóm task
     // Đặt trạng thái loading khi bắt đầu gọi API lấy danh sách task.
     fetchTasksRequest: (state) => {
       state.tasksLoading = true;
@@ -158,7 +158,7 @@ const annotatorSlice = createSlice({
       state.rejectedAnnotationsByTaskId[taskId] = [];
     },
 
-    // My annotations (read-only view)
+    // Annotation của tôi (màn read-only)
     // Bật loading khi bắt đầu tải danh sách annotation của tôi.
     fetchMyAnnotationsRequest: (state) => {
       state.myAnnotationsLoading = true;

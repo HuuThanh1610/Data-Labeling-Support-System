@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { fabric } from "fabric";
 import { getContainImageTransform } from "../helper/annotationGeometryHelper";
 
+// Hook khởi tạo Fabric canvas, nạp ảnh nền, và quản lý zoom/pan dùng chung cho màn annotate.
 export const useCanvasInitialization = (
   canvasRef,
   imageUrl,
@@ -46,7 +47,7 @@ export const useCanvasInitialization = (
         const imgWidth = img.width;
         const imgHeight = img.height;
 
-        // Use one shared formula for "contain + center" to avoid drift across screens.
+        // Dùng chung một công thức "contain + center" để tránh lệch tọa độ giữa các màn hình.
         const { scale: uniformScale, offsetX, offsetY } =
           getContainImageTransform({
             containerWidth: canvasWidth,
@@ -87,7 +88,7 @@ export const useCanvasInitialization = (
 
         setIsReady(true);
       } catch {
-        // Ignore image initialization failures and keep previous state.
+        // Bỏ qua lỗi khởi tạo ảnh và giữ state trước đó.
       }
     });
   }, [fabricCanvas, imageUrl, maxWidth, maxHeight]);
