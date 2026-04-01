@@ -1,6 +1,7 @@
 package com.thanhnh.datalabel.datalabelingsupportsystem.service;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -78,6 +79,9 @@ public class ProjectService {
 
     @Value("${app.consensus.archive-validation-mode:warning}")
     private String consensusArchiveValidationMode;
+
+    @Value("${app.timezone:Asia/Ho_Chi_Minh}")
+    private String appTimeZone;
 
     @Transactional
     public ProjectResponse createProject(CreateProjectRequest request) {
@@ -544,12 +548,21 @@ public class ProjectService {
             return requestedStatus;
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now(resolveZoneId());
         if (startDate.isAfter(now)) {
             return ProjectStatus.DRAFT;
         }
 
         return requestedStatus;
+    }
+
+    private ZoneId resolveZoneId() {
+        try {
+            return ZoneId.of(appTimeZone);
+        } catch (Exception ex) {
+            log.warn("Invalid app.timezone '{}', fallback to system default", appTimeZone);
+            return ZoneId.systemDefault();
+        }
     }
 
     private ProjectResponse mapToResponse(Project project) {

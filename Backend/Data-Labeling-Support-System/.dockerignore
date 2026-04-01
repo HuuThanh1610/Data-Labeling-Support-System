@@ -1,0 +1,14 @@
+target/
+.git/
+.gitignore
+README.md
+.idea/
+*.iml
+*.class
+*.jar
+*.log
+.DS_Store
+node_modules/
+npm-debug.log*
+uploads/
+.mvn/wrapper/maven-wrapper.jar
