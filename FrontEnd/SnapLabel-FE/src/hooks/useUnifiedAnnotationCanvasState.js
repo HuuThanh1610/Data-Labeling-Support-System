@@ -96,6 +96,7 @@ export const useUnifiedAnnotationCanvasState = ({
     });
   }, [annotations, dataItems, boundingBoxes, polygons, PROGRESS_STORAGE_KEY]); // eslint-disable-line
 
+  // Cập nhật danh sách box trên canvas và lưu snapshot local theo task.
   const updateBoundingBoxes = (newBoxes) => {
     if (readOnly) return;
     setBoundingBoxesLocal(newBoxes);
@@ -107,6 +108,7 @@ export const useUnifiedAnnotationCanvasState = ({
     });
   };
 
+  // Cập nhật danh sách polygon trên canvas và lưu snapshot local theo task.
   const updatePolygons = (newPolygons) => {
     if (readOnly) return;
     setPolygonsLocal(newPolygons);
@@ -187,6 +189,7 @@ export const useUnifiedAnnotationCanvasState = ({
       return;
     }
 
+    // Hàm hydrate dữ liệu ban đầu cho canvas tùy theo mode read-only/rework/editable.
     const loadData = async () => {
       setApiError(null);
       try {

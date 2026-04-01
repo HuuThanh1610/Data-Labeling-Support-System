@@ -27,6 +27,7 @@ import { useUnifiedAnnotationHandlers } from "../../../hooks/useUnifiedAnnotatio
 import { useUnifiedAnnotationCanvasState } from "../../../hooks/useUnifiedAnnotationCanvasState";
 import { hydrateCanvasState } from "../../../helper/canvasStateHelper";
 
+// Container chính của màn Unified Annotation: lấy dữ liệu, đồng bộ state và render UI tương ứng.
 const UnifiedAnnotationPage = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
@@ -144,6 +145,7 @@ const UnifiedAnnotationPage = () => {
     ? currentItem?.selectedLabels || []
     : canvasSelectedLabels;
 
+  // Nhận dữ liệu hydrate từ hook canvas và reset các state tạm theo task hiện tại.
   const handleCanvasHydrated = useCallback(
     ({ items = [], schemas = [], currentItemIndex = 0 } = {}) => {
       hydrateCanvasState({
@@ -163,6 +165,7 @@ const UnifiedAnnotationPage = () => {
     [taskId],
   );
 
+  // Cập nhật index item hiện tại (hỗ trợ cả value trực tiếp và updater function).
   const handleCanvasCurrentItemIndexChange = useCallback((nextOrUpdater) => {
     setCanvasCurrentItemIndex(nextOrUpdater);
   }, []);
@@ -373,6 +376,7 @@ const UnifiedAnnotationPage = () => {
     PROGRESS_STORAGE_KEY,
   });
 
+  // Đồng bộ kích thước ảnh thực tế để render khung annotate đúng tỉ lệ.
   const handleImageLoad = () => {
     if (!imgRef.current) return;
     setImgSize({

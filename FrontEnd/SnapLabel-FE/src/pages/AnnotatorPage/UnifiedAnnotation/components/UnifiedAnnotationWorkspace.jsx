@@ -5,6 +5,7 @@ import AnnotationSidebar from "./AnnotationSidebar/AnnotationSidebar";
 import ImageContainer from "./ImageContainer/ImageContainer";
 import ImageNavBar from "./ImageNavBar";
 
+// Dàn layout chính của trang annotate: header, vùng ảnh, action bar và sidebar thao tác.
 const UnifiedAnnotationWorkspace = ({
   taskId,
   annotatedCount,

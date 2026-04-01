@@ -25,24 +25,29 @@ const annotatorSlice = createSlice({
   initialState,
   reducers: {
     // Tasks
+    // Đặt trạng thái loading khi bắt đầu gọi API lấy danh sách task.
     fetchTasksRequest: (state) => {
       state.tasksLoading = true;
       state.tasksError = null;
     },
+    // Lưu danh sách task đã tải thành công.
     fetchTasksSuccess: (state, action) => {
       state.tasksLoading = false;
       state.tasks = action.payload;
     },
+    // Lưu lỗi khi tải danh sách task thất bại.
     fetchTasksFailure: (state, action) => {
       state.tasksLoading = false;
       state.tasksError = action.payload;
     },
+    // Đánh dấu task đang được gọi API start.
     startTaskRequest: (state, action) => {
       const { taskId } = action.payload || {};
       if (!taskId) return;
       state.taskStatusUpdatingById[taskId] = true;
       state.taskStatusErrorById[taskId] = null;
     },
+    // Cập nhật task sau khi start thành công.
     startTaskSuccess: (state, action) => {
       const { taskId, task } = action.payload || {};
       if (!taskId) return;
@@ -55,18 +60,21 @@ const annotatorSlice = createSlice({
         return { ...item, status: "IN_PROGRESS" };
       });
     },
+    // Lưu lỗi start task theo từng taskId.
     startTaskFailure: (state, action) => {
       const { taskId, error } = action.payload || {};
       if (!taskId) return;
       state.taskStatusUpdatingById[taskId] = false;
       state.taskStatusErrorById[taskId] = error || "Failed to start task";
     },
+    // Đánh dấu task đang được gọi API submit.
     submitTaskRequest: (state, action) => {
       const { taskId } = action.payload || {};
       if (!taskId) return;
       state.taskStatusUpdatingById[taskId] = true;
       state.taskStatusErrorById[taskId] = null;
     },
+    // Cập nhật task sau khi submit thành công.
     submitTaskSuccess: (state, action) => {
       const { taskId, task } = action.payload || {};
       if (!taskId) return;
@@ -79,18 +87,21 @@ const annotatorSlice = createSlice({
         return { ...item, status: "SUBMITTED" };
       });
     },
+    // Lưu lỗi submit task theo từng taskId.
     submitTaskFailure: (state, action) => {
       const { taskId, error } = action.payload || {};
       if (!taskId) return;
       state.taskStatusUpdatingById[taskId] = false;
       state.taskStatusErrorById[taskId] = error || "Failed to submit task";
     },
+    // Đánh dấu đang tải chi tiết của một task.
     fetchTaskDetailRequest: (state, action) => {
       const { taskId } = action.payload || {};
       if (!taskId) return;
       state.taskDetailLoadingById[taskId] = true;
       state.taskDetailErrorById[taskId] = null;
     },
+    // Lưu chi tiết task sau khi tải thành công.
     fetchTaskDetailSuccess: (state, action) => {
       const { taskId, task } = action.payload || {};
       if (!taskId) return;
@@ -98,32 +109,38 @@ const annotatorSlice = createSlice({
       state.taskDetailErrorById[taskId] = null;
       state.taskDetailById[taskId] = task || null;
     },
+    // Lưu lỗi khi tải chi tiết task thất bại.
     fetchTaskDetailFailure: (state, action) => {
       const { taskId, error } = action.payload || {};
       if (!taskId) return;
       state.taskDetailLoadingById[taskId] = false;
       state.taskDetailErrorById[taskId] = error || "Failed to load task detail";
     },
+    // Bật trạng thái loading khi bắt đầu lưu annotation.
     saveAnnotationRequest: (state) => {
       state.saveAnnotationLoading = true;
       state.saveAnnotationError = null;
     },
+    // Tắt loading khi lưu annotation thành công.
     saveAnnotationSuccess: (state) => {
       state.saveAnnotationLoading = false;
       state.saveAnnotationError = null;
     },
+    // Lưu lỗi khi lưu annotation thất bại.
     saveAnnotationFailure: (state, action) => {
       state.saveAnnotationLoading = false;
       state.saveAnnotationError =
         action.payload || "Failed to save annotation";
     },
 
+    // Đánh dấu đang tải annotation bị reject theo taskId.
     fetchRejectedAnnotationsRequest: (state, action) => {
       const { taskId } = action.payload || {};
       if (!taskId) return;
       state.rejectedAnnotationsLoadingByTaskId[taskId] = true;
       state.rejectedAnnotationsErrorByTaskId[taskId] = null;
     },
+    // Lưu danh sách annotation bị reject khi tải thành công.
     fetchRejectedAnnotationsSuccess: (state, action) => {
       const { taskId, annotations } = action.payload || {};
       if (!taskId) return;
@@ -131,6 +148,7 @@ const annotatorSlice = createSlice({
       state.rejectedAnnotationsErrorByTaskId[taskId] = null;
       state.rejectedAnnotationsByTaskId[taskId] = annotations || [];
     },
+    // Lưu lỗi khi tải annotation reject thất bại và reset danh sách của task đó.
     fetchRejectedAnnotationsFailure: (state, action) => {
       const { taskId, error } = action.payload || {};
       if (!taskId) return;
@@ -141,10 +159,12 @@ const annotatorSlice = createSlice({
     },
 
     // My annotations (read-only view)
+    // Bật loading khi bắt đầu tải danh sách annotation của tôi.
     fetchMyAnnotationsRequest: (state) => {
       state.myAnnotationsLoading = true;
       state.myAnnotationsError = null;
     },
+    // Lưu danh sách + metadata phân trang annotation của tôi.
     fetchMyAnnotationsSuccess: (state, action) => {
       state.myAnnotationsLoading = false;
       const data = action.payload || {};
@@ -159,15 +179,18 @@ const annotatorSlice = createSlice({
         empty: data.empty,
       };
     },
+    // Lưu lỗi khi tải annotation của tôi thất bại.
     fetchMyAnnotationsFailure: (state, action) => {
       state.myAnnotationsLoading = false;
       state.myAnnotationsError = action.payload;
     },
+    // Xóa toàn bộ dữ liệu annotation cá nhân trên store.
     clearMyAnnotations: (state) => {
       state.myAnnotations = [];
       state.myAnnotationsLoading = false;
       state.myAnnotationsError = null;
     },
+    // Thêm một thông báo mới vào danh sách thông báo của annotator.
     addAnnotatorNotification: (state, action) => {
       const payload = action.payload || {};
       const notification = {
@@ -188,6 +211,7 @@ const annotatorSlice = createSlice({
 
       state.notifications = [notification, ...(state.notifications || [])].slice(0, 30);
     },
+    // Đánh dấu tất cả thông báo của annotator là đã đọc.
     markAllAnnotatorNotificationsAsRead: (state) => {
       state.notifications = (state.notifications || []).map((item) => ({
         ...item,
@@ -224,6 +248,7 @@ export const {
   markAllAnnotatorNotificationsAsRead,
 } = annotatorSlice.actions;
 
+// Lấy danh sách thông báo annotator từ Redux store.
 export const selectAnnotatorNotifications = (state) =>
   state.annotator.notifications || [];
 
