@@ -3,11 +3,17 @@ import { fabric } from "fabric";
 
 // Hook quản lý luồng vẽ box theo nhiều điểm tạm trên Fabric canvas.
 export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
+  // useState: dữ liệu này ảnh hưởng UI/logic hiển thị, nên đổi là component sẽ render lại.
   const [drawingPoints, setDrawingPoints] = useState([]);
-  // Dùng ref thay state để tránh stale closure khi mouse:move chạy liên tục.
+  // useRef: như "hộp giữ đồ" qua nhiều lần render.
+  // Dùng ref cho object tạm vì mouse move chạy liên tục; nếu dùng state sẽ dễ gây render quá nhiều.
+  // Đổi ref.current KHÔNG làm component render lại.
   const tempPolygonRef = useRef(null);
   const tempLineRef = useRef(null);
 
+  // useCallback: giữ ổn định "địa chỉ hàm" giữa các lần render.
+  // Hữu ích khi hàm được dùng trong listener/sự kiện để tránh tạo hàm mới không cần thiết.
+  // Hàm chỉ được tạo lại khi dependency thay đổi.
   // Thêm một điểm vẽ mới.
   const addDrawingPoint = useCallback(
     (pointer) => {
@@ -16,13 +22,13 @@ export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
       const newPoints = [...drawingPoints, pointer];
       setDrawingPoints(newPoints);
 
-      // Xóa polygon tạm trước đó.
+      // Xóa polygon tạm trước đó bằng ref hiện tại.
       if (tempPolygonRef.current) {
         fabricCanvas.remove(tempPolygonRef.current);
         tempPolygonRef.current = null;
       }
 
-      // Xóa preview line khi đã đặt thêm một điểm.
+      // Xóa preview line cũ bằng ref hiện tại.
       if (tempLineRef.current) {
         fabricCanvas.remove(tempLineRef.current);
         tempLineRef.current = null;
@@ -59,7 +65,8 @@ export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
       fabricCanvas.add(circle);
       fabricCanvas.renderAll();
 
-      // Tự động hoàn tất khi đủ 4 điểm — dùng newPoints trực tiếp để tránh stale closure.
+      // Tự động hoàn tất khi đủ 4 điểm.
+      // Dùng newPoints trực tiếp để luôn lấy dữ liệu mới nhất trong lần click hiện tại.
       if (newPoints.length === 4) {
         const xCoords = newPoints.map((p) => p.x);
         const yCoords = newPoints.map((p) => p.y);
@@ -89,12 +96,13 @@ export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
     [fabricCanvas, drawingPoints, onBoxCreate],
   );
 
-  // Preview line từ điểm cuối tới con trỏ — ref đảm bảo luôn xóa đúng line cũ.
+  // Preview line từ điểm cuối tới con trỏ.
+  // Nhờ ref, ta luôn biết line tạm hiện tại là object nào để xóa đúng object đó.
   const updatePreviewLine = useCallback(
     (pointer) => {
       if (!fabricCanvas || drawingPoints.length === 0) return;
 
-      // Xóa line cũ qua ref (không bao giờ stale).
+      // Xóa line cũ qua ref (tránh giữ tham chiếu cũ/stale).
       if (tempLineRef.current) {
         fabricCanvas.remove(tempLineRef.current);
         tempLineRef.current = null;
@@ -119,7 +127,7 @@ export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
     [fabricCanvas, drawingPoints],
   );
 
-  // Hoàn tất phiên vẽ hiện tại.
+  // Hoàn tất phiên vẽ hiện tại (khi user bấm Enter hoặc trigger từ bên ngoài).
   const completeDrawing = useCallback(() => {
     if (!fabricCanvas || drawingPoints.length < 3) return;
     try {
@@ -138,7 +146,10 @@ export const useCanvasDrawing = (fabricCanvas, onBoxCreate) => {
     }
   }, [fabricCanvas, drawingPoints, onBoxCreate]);
 
-  // Xóa toàn bộ trạng thái vẽ tạm hiện tại.
+  // Xóa toàn bộ trạng thái vẽ tạm hiện tại:
+  // - xóa object tạm trên canvas
+  // - reset ref tạm
+  // - reset danh sách điểm đang vẽ
   const clearDrawing = useCallback(() => {
     if (!fabricCanvas) return;
     const toRemove = fabricCanvas.getObjects().filter((o) => o.isTemporary);
